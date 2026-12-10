@@ -12,6 +12,24 @@
 
 本次源码导入必须排除 `ChaiPUA-0.2.7-snow.ttf`：其授权无法确认，主开发已报告排除打包并增加系统字体回退。不要因为完整备份或上游历史中仍有该文件，就把它带入独立公开仓库。
 
+独立仓库若采用干净导入，应记录应用源码基线 `b5b22ef887fa4fd6e4ff98e96b44d52c14c36e20`，以及主开发报告的原生运行库来源 `1da5128d7bd0cacd2427d52181df7013f62010cd`；两者承担不同来源角色，不能只写一个“基于上游”而省略差异。最终组件仍以冻结 provenance 核验。
+
+## 子模块不能当空目录处理
+
+主开发目录的七个子模块尚未初始化，但 Git 索引已记录 `160000` gitlink。普通文件复制不会保留这些引用。新仓库导入须同时保留 `.gitmodules` 和每个 gitlink 的精确提交；不以子模块远端分支最新提交替换。
+
+| 子模块路径 | 冻结前只读核对的提交 |
+| --- | --- |
+| `app/src/main/assets/rime` | `a9d394b6abf1c9223c22830f3e5c6b61b57740c1` |
+| `app/src/main/jni/librime` | `1141816890b0d675dc1223f79cb0bd328d7b3fdd` |
+| `app/src/main/jni/librime-lua` | `ec52e48ea18f11af37717a01c337f853215cf70b` |
+| `app/src/main/jni/librime-lua-deps` | `fa40fadd8af1e5b1fbd55703ccbd54476956d74c` |
+| `app/src/main/jni/librime-octagram` | `dfcc15115788c828d9dd7b4bff68067d3ce2ffb8` |
+| `app/src/main/jni/librime-predict` | `920bd41ebf6f9bf6855d14fbe80212e54e749791` |
+| `app/src/main/jni/snappy` | `6281a07b7e08629884ec93a89fea6e05c62e599c` |
+
+以上是准备阶段索引记录，新冻结清单到达后再次核对。导入后用 `git ls-files --stage` 检查七项模式仍为 `160000`，再验证子模块固定源码可取得。另行提供的原生源码 companion bundle 也须保留，其作用不由空子模块目录替代。
+
 ## 源码导入后的导航
 
 以下路径已在主开发源码只读检查，须以最终导入版本核对：
@@ -77,6 +95,8 @@ Android `apksigner` 的轮换最低 SDK 和 v3/v3.1 方案会影响设备使用�
 确认所有材料后执行[发布流程](release-process.md)，冻结标签与 APK 对应源码。GitHub 自动源码压缩包不包含子模块内容，需提供完整取得方式。
 
 许可审计还在准备 `release/provenance`、`docs/SUPERASSIST-THIRD-PARTY.md`、`scripts/superassist-runtime-sources.py` 及固定源码 companion bundle。应验证每个组件版本、源码哈希、补丁和实际打包对应关系；不要仅保留脚本名称而遗漏源码包或其可取得方式。应用内更新和反馈入口已由主开发报告切换本项目仓库，最终还需在冻结源码中核对 URL。
+
+主开发还新增 `docs/SUPERASSIST-CHANGELOG.md` 和 `docs/superassist-releases/1.0.0.md`。导入后 README 应链接这两个实际文件作为开发修改记录及本版说明，不用本仓库初始占位 CHANGELOG 替代它们；冻结前不复制其变动中内容或宣称其验收完成。
 
 ## 本地完整备份与公开仓库
 
