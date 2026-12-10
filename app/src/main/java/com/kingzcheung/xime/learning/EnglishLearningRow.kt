@@ -136,7 +136,6 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
                                 val text = buildAnnotatedString {
                                     if (word.chunks.size <= 1) append(inlineEnglishDisplay(word.text))
                                     else word.chunks.forEachIndexed { index, chunk ->
-                                        if (index > 0) append("-")
                                         withStyle(SpanStyle(color = chunkColors[index % chunkColors.size])) { append(inlineEnglishDisplay(chunk)) }
                                     }
                                 }

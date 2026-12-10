@@ -4,9 +4,9 @@
   "source_ready": true,
   "release_ready": false,
   "upstream_base_commit": "b5b22ef887fa4fd6e4ff98e96b44d52c14c36e20",
-  "development_snapshot_commit": "44d7e13a81a061618f44f6b392ac25847fcd6589",
+  "development_snapshot_commit": "12796de9c4d1e8347fbfdbfeb47600b06d6c78dd",
   "native_runtime_source_commit": "1da5128d7bd0cacd2427d52181df7013f62010cd",
-  "source_inventory_aggregate_sha256": "8845ec671e5294c569bcf9ea4471e947e7c4e7a44d4b9dc1c2487178f37fae49",
+  "source_inventory_aggregate_sha256": "97a2913b4cb2291a3f19b049823942c4574914e1da921d7ae77c744c0a467f24",
   "source_file_count": 3560,
   "canonicalization": "UTF-8 JSON of {files:[{path,size,sha256,git_mode} sorted by path],gitlinks:[{path,mode,commit} sorted by path]}, ensure_ascii=false, sort_keys=true, separators=(comma,colon), without trailing newline",
   "files": [
@@ -5339,8 +5339,8 @@
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningRow.kt",
-      "size": 19595,
-      "sha256": "6f0754a41472becb7dc318d79d2cc4f248c5904e6c3c8e685c165dd7346e2e4b",
+      "size": 19527,
+      "sha256": "3f6c42487117bd4472dccb90a69189f37da006c74b97014db1e9a4637a170f2c",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -20515,8 +20515,8 @@
     },
     {
       "path": "docs/SUPERASSIST-CHANGELOG.md",
-      "size": 5320,
-      "sha256": "24597de93556a2573f84d13ad046cf477606c7c1321ee21f93bdb41f28075387",
+      "size": 5380,
+      "sha256": "cc4633cc1a4bb637f0e80d01c2996a403b0f8897db6796d4a0c344f312df30fb",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -20970,8 +20970,8 @@
     },
     {
       "path": "docs/superassist-releases/1.0.1.md",
-      "size": 1926,
-      "sha256": "d09f5e69f1eff5124c7122d5d4fd0479889ef8af75aa3918d8cc8959d65a23f5",
+      "size": 1938,
+      "sha256": "675334af5d5b6bc7430fcfcccc85e8cf7e55e5ef8b3beba6300e965c16aca8e5",
       "git_mode": "100644",
       "classification": "reviewed_source_addition"
     },
@@ -25073,24 +25073,18 @@
       "aggregate": "453b7aaae130d19f116bcdfa84d71bf20af7b6a9255eb563c0905bee87b30ad8",
       "development_snapshot_commit": "df06a8f44c1c803e190e1baced4a253bb66bcc82",
       "release_tag": "v1.0.0"
+    },
+    {
+      "public_commit": "fbd16116452913baa7bfe7703f04ba927184e84b",
+      "aggregate": "8845ec671e5294c569bcf9ea4471e947e7c4e7a44d4b9dc1c2487178f37fae49",
+      "development_snapshot_commit": "44d7e13a81a061618f44f6b392ac25847fcd6589",
+      "status": "unreleased 1.0.1 candidate"
     }
   ],
   "incremental_review": {
-    "parent_public_commit": "8bff9ce5aa86edfaadd429baead9db9827baa3ff",
+    "parent_public_commit": "fbd16116452913baa7bfe7703f04ba927184e84b",
     "changed_source_paths": [
-      "app/build.gradle.kts",
-      "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningController.kt",
       "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningRow.kt",
-      "app/src/main/java/com/kingzcheung/xime/learning/InlinePronunciation.kt",
-      "app/src/main/java/com/kingzcheung/xime/learning/LearningLesson.kt",
-      "app/src/main/java/com/kingzcheung/xime/learning/LearningLessonClient.kt",
-      "app/src/main/java/com/kingzcheung/xime/learning/Phonics.kt",
-      "app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt",
-      "app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt",
-      "app/src/main/java/com/kingzcheung/xime/ui/settings/LayoutDisplaySettingsScreen.kt",
-      "app/src/test/java/com/kingzcheung/xime/learning/InlinePronunciationTest.kt",
-      "app/src/test/java/com/kingzcheung/xime/learning/LearningLessonClientTest.kt",
-      "app/src/test/java/com/kingzcheung/xime/learning/LearningLessonTest.kt",
       "docs/SUPERASSIST-CHANGELOG.md",
       "docs/superassist-releases/1.0.1.md"
     ],
@@ -25101,39 +25095,9 @@
     "private_phone_diagnostics_imported": false,
     "line_ending_normalization": [
       {
-        "path": "app/build.gradle.kts",
-        "source_sha256": "3afed2f7ef08f6f5bb4321dd3da93931bec26fbc2dae101947436fc90b369533",
-        "git_blob_sha256": "61d65b828a0373d7bc6010b7b3965ab846d330e3db54e9c75cb1a85d1306baad",
-        "transformation": "CRLF to LF only; matches existing public repository line ending convention"
-      },
-      {
-        "path": "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningController.kt",
-        "source_sha256": "148477c0da648c567111950e0d5bd5e8cf6b32092c682de2c81027253e898fed",
-        "git_blob_sha256": "b755dc4662a7de3ef801becb3d447e7f3eae67f443551a908f2591bd6072e310",
-        "transformation": "CRLF to LF only; matches existing public repository line ending convention"
-      },
-      {
         "path": "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningRow.kt",
-        "source_sha256": "6f0754a41472becb7dc318d79d2cc4f248c5904e6c3c8e685c165dd7346e2e4b",
-        "git_blob_sha256": "ebd51168641d424b8227a399fcf27a21ad4d96940347a93e10b17f0e1828ea06",
-        "transformation": "CRLF to LF only; matches existing public repository line ending convention"
-      },
-      {
-        "path": "app/src/main/java/com/kingzcheung/xime/service/XimeInputMethodService.kt",
-        "source_sha256": "05fd9012341f8da5d595d2e18c2bc2e412bcc048bbaf779aba7c1cdb73b5d20c",
-        "git_blob_sha256": "418d206b27049f31c4b71335f604c13ca7c36e0d7ec5d345af5dcd357f27745d",
-        "transformation": "CRLF to LF only; matches existing public repository line ending convention"
-      },
-      {
-        "path": "app/src/main/java/com/kingzcheung/xime/ui/keyboard/CandidateBar.kt",
-        "source_sha256": "a50013153aaa45dcf2717aa71bb092876b103ff2adde8bb4f87e1813fc836047",
-        "git_blob_sha256": "9d168af966b8edbf2127b0507d564c880e6c9376797335b19ee6f5dac535b7ef",
-        "transformation": "CRLF to LF only; matches existing public repository line ending convention"
-      },
-      {
-        "path": "app/src/main/java/com/kingzcheung/xime/ui/settings/LayoutDisplaySettingsScreen.kt",
-        "source_sha256": "79ebbb939bd4aba0495660a1498abd09c076242760b3fe4a878b150b77fd75d5",
-        "git_blob_sha256": "fc12b568c70659a0ed276aa61e747c9b4e2177980f229c5de6c34840e7846b0f",
+        "source_sha256": "3f6c42487117bd4472dccb90a69189f37da006c74b97014db1e9a4637a170f2c",
+        "git_blob_sha256": "046eaac30964233d8f024d95e2dee8546611f13da7d334d879e8b46d1f1b9419",
         "transformation": "CRLF to LF only; matches existing public repository line ending convention"
       }
     ]
