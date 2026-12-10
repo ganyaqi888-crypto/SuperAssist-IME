@@ -1,0 +1,85 @@
+# 开发接手说明（1.0.0 冻结前草稿）
+
+维护者署名：斗笠夜雨。独立仓库：https://github.com/ganyaqi888-crypto/SuperAssist-IME 。基于 Cyletix/CyIME，保留原作者版权与第三方声明。
+
+## 接手时先确认什么
+
+目前公开 `main` 只有项目说明；新版本源码尚未导入。不要把文档仓库、旧贡献分支或主开发工作目录的当前状态当成同一个冻结版本。
+
+本次版本目标为 `1.0.0 / 20261611`，APK 文件名固定为 `SuperAssist-IME-1.0.0-arm64-v8a.apk`，安装身份为 `com.cyletix.cyime.learning`。源码 namespace 暂保留 `com.kingzcheung.xime`，避免不必要地迁移全部内部代码；namespace 与 Android 安装包名不是同一概念。
+
+应用源码发布以新的 `superassist-ready.json` 为依据。它须说明准确基线/提交、源码白名单及哈希、实际构建输入、依赖来源、APK 哈希和验证记录。此前 `upstream-ready.json` 仅对应旧贡献，不得复用。
+
+本次源码导入必须排除 `ChaiPUA-0.2.7-snow.ttf`：其授权无法确认，主开发已报告排除打包并增加系统字体回退。不要因为完整备份或上游历史中仍有该文件，就把它带入独立公开仓库。
+
+## 源码导入后的导航
+
+以下路径已在主开发源码只读检查，须以最终导入版本核对：
+
+| 路径 | 作用 |
+| --- | --- |
+| `app/build.gradle.kts` | 版本/安装身份、源码生成任务、标准与预制依赖构建路线 |
+| `gradle/libs.versions.toml` | Android SDK 和依赖版本 |
+| `plugins/ai-assistant/` | 内置 Lua 助手、许可与独立测试 |
+| `app/src/main/java/com/kingzcheung/xime/settings/BuiltinAiAssistant.kt` | 内置助手安装和版本升级 |
+| `app/src/main/java/com/kingzcheung/xime/learning/` | 英语学习栏与行为控制 |
+| `app/src/main/java/com/kingzcheung/xime/model/EnglishSpeechModelCatalog.kt` | Kokoro 模型入口、来源和校验 |
+| `app/src/main/java/com/kingzcheung/xime/library/` | 资料库、WebDAV、分享与预览 |
+| `app/src/main/java/com/kingzcheung/xime/settings/PersonalSettingsBackup.kt` | 个性设置备份和恢复 |
+| `app/src/main/java/com/kingzcheung/xime/settings/AutomaticSettingsBackup.kt` | 自动备份协调 |
+| `app/src/main/java/com/kingzcheung/xime/service/ToolbarHeightAdjustment.kt` | 工具栏高度状态 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/ToolbarHeightDrag.kt` | 高度拖动手势 |
+| `app/src/test/` / `app/src/androidTest/` | JVM 与 Android 测试；存在不代表已执行通过 |
+
+## 构建环境与两条路线
+
+冻结前源码配置为 compile SDK 36、target SDK 35、min SDK 28、Java/Kotlin 字节码目标 17、Gradle Wrapper 9.5.0；标准原生路线指定 NDK `29.0.14206865`。实际运行 JDK、Build Tools、CMake 及其他工具版本须由最终构建记录补齐。不要依据字节码目标单独推定所有工具均支持同一 JDK。
+
+源码导入后，可按对应发行提交开始核查（将占位符替换为真实值）：
+
+```text
+git clone --recurse-submodules https://github.com/ganyaqi888-crypto/SuperAssist-IME.git
+cd SuperAssist-IME
+git switch --detach <发行提交>
+git submodule update --init --recursive
+```
+
+标准构建入口为仓库 Gradle Wrapper。以下是待验证的开发命令，不表示此公开仓库已执行成功；本地调试签名与既有安装不兼容时，使用隔离测试环境：
+
+```powershell
+.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:testDebugUnitTest
+```
+
+1. **标准源码路线**：不启用 `learningPreview`，执行原生库、语音、翻译、内置资源等准备任务；需要子模块、工具链、网络依赖和足够空间。本聊天尚未验证该路线完整构建。
+2. **当前预制依赖路线**：`learningPreview=true` 使用指定 assets、JNI 和语音 JAR。源码支持 `superAssistPrebuiltDir`、`superAssistSpeechJar` 指定路径。不能将某台机器已有这些文件等同于公共读者可构建；公开前必须提供确切版本、哈希、来源/源码、构建或合规获取方法，禁止依赖未披露的私人目录。
+
+主线现已采用 Gradle `Zip`/`Sync` 任务按八文件白名单生成内置 AI 助手及资源，具有固定文件顺序/时间设置。不要把上一轮贡献分支的 Python 打包接线原样覆盖回新主线。生成包不包含用户配置，不能将个人导出插件或设置混入资源。
+
+## 验证与改动纪律
+
+- 先保存具体提交、干净/脏工作树状态和构建输入，再解释测试结果。
+- 旧个人版本曾报告 82 项 JVM 测试、646 条 LuaJ 断言通过；它们只证明对应旧快照的记录，不能替代本版重新验证。
+- 本版需要记录两项小米修复和真实微信兼容测试的结果；公开材料只保留脱敏步骤和结论，不上传私人聊天、调试截图或设备标识。
+- 对新包回读版本、包名、ABI、debuggable、APK 哈希和签名；逐机验证旧安装覆盖升级、数据保留及关键功能。
+- 英语栏双击替换不应被误记为发送；长按发送、文件交付、视频原位播放等应分别记录实际行为。
+- 设置自动备份与手动恢复分别验证；云端内容一致不等于某设备已经自动恢复。
+- 不把“构建成功”“设备可运行”“可从公开材料重建”“逐字节可复现”混为同一结论。
+
+## 签名与发布接手
+
+新证书预告 SHA-256 为 `96faa51ab7d40898cfe73bbf0640b3525f67b1e136ac12890d79a8d14d6583f0`。主开发已报告生成从旧个人签名到新签名的轮换谱系，最终 APK 及覆盖安装仍须验证。
+
+私钥、密码、签名配置不得提交。若后续维护者没有发布私钥，可以构建自己的测试包，但不能据此声称能覆盖维护者发行。签名交接应走维护者批准的独立安全渠道，不通过仓库、Issue 或聊天粘贴秘密。
+
+Android `apksigner` 的轮换最低 SDK 和 v3/v3.1 方案会影响设备使用哪个签名，必须记录实际签名命令中的非秘密参数并按目标平台验证。不要把工具默认参数当成所有支持系统的升级保证。参考 [Android 官方工具说明](https://developer.android.com/tools/apksigner)。
+
+确认所有材料后执行[发布流程](release-process.md)，冻结标签与 APK 对应源码。GitHub 自动源码压缩包不包含子模块内容，需提供完整取得方式。
+
+许可审计还在准备 `release/provenance`、`docs/SUPERASSIST-THIRD-PARTY.md`、`scripts/superassist-runtime-sources.py` 及固定源码 companion bundle。应验证每个组件版本、源码哈希、补丁和实际打包对应关系；不要仅保留脚本名称而遗漏源码包或其可取得方式。应用内更新和反馈入口已由主开发报告切换本项目仓库，最终还需在冻结源码中核对 URL。
+
+## 本地完整备份与公开仓库
+
+完整开发仓库、Git 和本地修改记录备份由主开发聊天负责。它可能含构建缓存、设备验证材料或本地配置，不能整体当成公开发布目录。公开源码须按本版清单审核，备份成功不等于隐私审查完成。
+
+既有 CyIME fork 和 Issue #946 保留，独立发行不要求上游先接受。向上游贡献时仍按其流程拆分最小 PR。

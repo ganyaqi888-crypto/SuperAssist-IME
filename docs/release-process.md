@@ -4,6 +4,10 @@
 
 尚无应用 Release。仓库初始提交只包含项目说明和许可材料。新版源码和 APK 必须使用新的冻结交接，不能复用此前 CyIME 贡献的 ready 信号。
 
+本次等待 `superassist-ready.json`：目标 `1.0.0 / 20261611`，文件名 `SuperAssist-IME-1.0.0-arm64-v8a.apk`，包名 `com.cyletix.cyime.learning`。保留包名与签名轮换旨在兼容现有个人安装，具体覆盖升级结果须以新包实装记录为准。
+
+授权未确认的 `ChaiPUA-0.2.7-snow.ttf` 不纳入本独立仓库或发行附件，并核对最终 APK 已排除。主开发准备的 provenance、第三方许可文档、源码获取脚本与固定 companion bundle 应随新版冻结一起审查。
+
 ## 每版应具备的材料
 
 1. **版本身份**：中文名、英文名、独立应用标识、版本名/版本码、架构和最低 Android 版本；自己的图标及公开签名证书 SHA-256。
