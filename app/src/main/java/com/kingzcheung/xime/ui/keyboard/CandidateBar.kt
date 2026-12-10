@@ -600,10 +600,18 @@ fun CandidateBar(
         // 留着的这一行一直在（不是打字时才有），免得每打一个词键盘和应用就上下跳一次；没在打字时是空的一截键盘。
         Box(Modifier.fillMaxWidth().height(stripRowHeight).glassTextHalo(textSurface?.halo).testTag("preedit-strip-row")) {
             if (learningPopup && englishLearning != null) {
-                com.kingzcheung.xime.learning.EnglishLearningRow(englishLearning,
-                    if (learningMode == com.kingzcheung.xime.settings.CandidateCommentContent.BOTH) preeditText else "",
-                    onEditPreedit?.let { edit -> { edit(null) } },
-                    showPinyin = learningMode == com.kingzcheung.xime.settings.CandidateCommentContent.BOTH)
+                // The service reserves the learning row in physical dp. Candidate font zoom must
+                // not inflate its controls/text into that fixed allocation; retain system fontScale.
+                val candidateDensity = LocalDensity.current
+                val learningDensity = androidx.compose.ui.unit.Density(
+                    density = candidateDensity.density / LocalCandidateBarScale.current,
+                    fontScale = candidateDensity.fontScale)
+                androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides learningDensity) {
+                    com.kingzcheung.xime.learning.EnglishLearningRow(englishLearning,
+                        if (learningMode == com.kingzcheung.xime.settings.CandidateCommentContent.BOTH) preeditText else "",
+                        onEditPreedit?.let { edit -> { edit(null) } },
+                        showPinyin = learningMode == com.kingzcheung.xime.settings.CandidateCommentContent.BOTH)
+                }
             } else if (stripInRow && pinyinTabMode) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalPreeditToneText provides toneText) {
                     val (label, corrected) = preeditLineLabel(state, preeditText, protectedVisuals.textColor, protectedVisuals.accentColor)

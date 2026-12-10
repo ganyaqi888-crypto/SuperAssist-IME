@@ -2647,7 +2647,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     !isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active &&
                     !handwritingExpanded && !state.isCompact && !state.voiceCollapsed && !state.showKeyboardResize
                 val preeditStripExtra = if(learningStrip) {
-                    com.kingzcheung.xime.learning.ENGLISH_LEARNING_ROW_DP +
+                    com.kingzcheung.xime.learning.englishLearningRowHeightDp(
+                        learningStripMode == com.kingzcheung.xime.settings.CandidateCommentContent.BOTH,
+                        resources.configuration.fontScale) +
                         (if(englishLearning.phonicsExpanded.value) 180 else 0)
                 } else com.kingzcheung.xime.ui.keyboard.preeditStripRowDp(keyboardPrefs,
                     available = !handwritingExpanded && !state.isCompact && !state.voiceCollapsed && !state.showKeyboardResize &&

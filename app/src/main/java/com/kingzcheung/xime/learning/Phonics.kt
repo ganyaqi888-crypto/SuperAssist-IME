@@ -22,6 +22,7 @@ object Phonics {
     ).flatMap { (letters, choices) -> choices.split('|').map { letters to it.split(' ') } } +
         "bcdfgklmnprstz".map { c -> "$c$c" to listOf(rulesSingle(c)) }
     private fun rulesSingle(c: Char) = when(c) { 'c','k' -> "K"; else -> c.uppercaseChar().toString() }
+    private val rankedRules = rules.sortedByDescending { it.first.length }
 
     fun align(word: String, phones: List<String>): List<Unit> {
         if (!word.matches(Regex("[a-z]+")) || word.length > 30 || phones.isEmpty()) return emptyList()
@@ -31,7 +32,7 @@ object Phonics {
             if (i == word.length) return if (j == phones.size) emptyList() else null
             val key = i to j
             if (memo.containsKey(key)) return memo[key]
-            for ((letters, expected) in rules.sortedByDescending { it.first.length }) {
+            for ((letters, expected) in rankedRules) {
                 if (!word.startsWith(letters, i) || bare.drop(j).take(expected.size) != expected) continue
                 if (letters == "le" && i + 2 != word.length) continue
                 val tail = solve(i + letters.length, j + expected.size) ?: continue

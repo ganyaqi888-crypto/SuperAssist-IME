@@ -816,11 +816,11 @@ private fun LayoutDisplayPage(
                             Text("候选注释内容", style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
                             // 九键「去掉 0 键，回车加高」开着时没有「下一项」，不写九键那半句（用户 11-15）。
-                            Text("显示在原拼音浮签：英文替换拼音；双显示上英文、下拼音。中文候选栏不变。",
+                            Text("开启整句英语学习后，英文与小字中文拟音显示在键盘内部；双显示另留一行中文拼音。中文候选栏保持不变。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp))
                             var learningEnabled by remember { mutableStateOf(prefs.getBoolean("english_learning_enabled", false)) }
-                            SettingsToggleItem(Icons.TwoTone.FormatColorFill, "整句英语学习", "原拼音浮签显示本地英文；双击英文替换，长按左右滑动，点喇叭朗读。", learningEnabled, {
+                            SettingsToggleItem(Icons.TwoTone.FormatColorFill, "整句英语学习", "本地翻译与彩色发音分组；左右滑动看长句，双击替换，长按请求发送，喇叭自然朗读。中文拟音仅作近似辅助。", learningEnabled, {
                                 learningEnabled = it
                                 prefs.edit().putBoolean("english_learning_enabled", it).apply()
                             })
