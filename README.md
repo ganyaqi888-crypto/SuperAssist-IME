@@ -71,6 +71,8 @@
 
 开发者请先阅读 [开发接手说明](docs/development-handoff.md)。其他材料包括 [来源与改动说明](docs/provenance.md)、[公开发布流程](docs/release-process.md)及 [CHANGELOG](CHANGELOG.md)。
 
+本仓库 GitHub Actions 暂时禁用，后续导入的上游 workflow 源码保留供改造。正式 APK 使用本项目本地构建、签名与验收流程发布；当前版本尚待完成上述验收，不通过未改造的上游自动发布流程发包。
+
 ---
 
 SuperAssist IME is an independently maintained Android input method by **斗笠夜雨**, based on **Cyletix/CyIME**, which derives from **Xime**. It is not an official CyIME/Xime release. This repository currently contains project and licensing documentation only. No APK or new application source release is available yet. Applicable GPLv3 and third-party notices will be retained with each release.

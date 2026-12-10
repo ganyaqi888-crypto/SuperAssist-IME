@@ -6,6 +6,12 @@
 
 本次等待 `superassist-ready.json`：目标 `1.0.0 / 20261611`，文件名 `SuperAssist-IME-1.0.0-arm64-v8a.apk`，包名 `com.cyletix.cyime.learning`。保留包名与签名轮换旨在兼容现有个人安装，具体覆盖升级结果须以新包实装记录为准。
 
+## GitHub Actions 与正式 APK 来源
+
+本独立仓库的 GitHub Actions 已通过仓库 API 暂时禁用，并回读确认 `enabled: false`。导入上游 `.github/workflows` 时保留源码供后续改造，不直接启用未经检查的上游构建或自动发布流程。
+
+正式 APK 由本项目本地构建、签名及验收流程产生；各版本验收通过后再按冻结材料发布，不把上游 Actions 的配置或历史成功记录视为本项目发行验证。以后如需启用 Actions，先适配仓库/版本/资源/发布目标和权限，确认不会使用上游发布入口或误发布，再单独启用。本次设置只影响 `ganyaqi888-crypto/SuperAssist-IME`。
+
 授权未确认的 `ChaiPUA-0.2.7-snow.ttf` 不纳入本独立仓库或发行附件，并核对最终 APK 已排除。主开发准备的 provenance、第三方许可文档、源码获取脚本与固定 companion bundle 应随新版冻结一起审查。
 
 ## 每版应具备的材料
