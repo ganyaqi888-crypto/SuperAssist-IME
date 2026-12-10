@@ -78,6 +78,7 @@ git submodule update --init --recursive
 
 - 先保存具体提交、干净/脏工作树状态和构建输入，再解释测试结果。
 - 旧个人版本曾报告 82 项 JVM 测试、646 条 LuaJ 断言通过；它们只证明对应旧快照的记录，不能替代本版重新验证。
+- 最新主开发报告本轮 87 项相关 JVM 测试通过，新签名 v3 与升级链已通过本地验证；手机覆盖升级和微信两项实测尚未完成。结果分层记录见[发布证据草稿](release-evidence-draft.md)。
 - 本版需要记录两项小米修复和真实微信兼容测试的结果；公开材料只保留脱敏步骤和结论，不上传私人聊天、调试截图或设备标识。
 - 对新包回读版本、包名、ABI、debuggable、APK 哈希和签名；逐机验证旧安装覆盖升级、数据保留及关键功能。
 - 英语栏双击替换不应被误记为发送；长按发送、文件交付、视频原位播放等应分别记录实际行为。
@@ -97,6 +98,8 @@ Android `apksigner` 的轮换最低 SDK 和 v3/v3.1 方案会影响设备使用�
 许可审计还在准备 `release/provenance`、`docs/SUPERASSIST-THIRD-PARTY.md`、`scripts/superassist-runtime-sources.py` 及固定源码 companion bundle。应验证每个组件版本、源码哈希、补丁和实际打包对应关系；不要仅保留脚本名称而遗漏源码包或其可取得方式。应用内更新和反馈入口已由主开发报告切换本项目仓库，最终还需在冻结源码中核对 URL。
 
 主开发还新增 `docs/SUPERASSIST-CHANGELOG.md` 和 `docs/superassist-releases/1.0.0.md`。导入后 README 应链接这两个实际文件作为开发修改记录及本版说明，不用本仓库初始占位 CHANGELOG 替代它们；冻结前不复制其变动中内容或宣称其验收完成。
+
+固定源码 companion 已交接并核对大小与哈希。Office `odr-core.wasm` 是本版清单将明确允许的运行文件例外，不能误用上一轮导入脚本的统一二进制拒绝规则。旧生成助手包仍排除，由本版 Gradle 任务生成；所有例外均须绑定新清单，不可扩展成任意二进制复制授权。
 
 ## 本地完整备份与公开仓库
 

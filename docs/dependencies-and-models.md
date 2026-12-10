@@ -21,3 +21,5 @@
 最终发行应附上实际资产/依赖清单以及应用内“关于 → 开源许可证”的对应材料。本说明不是完整 SBOM，也不是全量许可审查已经通过的声明。
 
 主开发正在准备 `release/provenance`、`docs/SUPERASSIST-THIRD-PARTY.md`、`scripts/superassist-runtime-sources.py` 和固定版本的源码 companion bundle。待新冻结清单交接后核对这些材料与实际 APK 的映射，再作为本版对应源码资料发布；当前不把“正在准备”写成已取得或已通过。
+
+最新交接的 `SuperAssist-runtime-sources.zip` 已独立核对为 `198405006` 字节，SHA-256 见[发布证据草稿](release-evidence-draft.md)。归档尚未据此自动导入或公开。主开发已确认 Office `odr-core.wasm` 的 MPL 许可/对应源码，最终新清单会明确允许该文件；应按精确路径、版本和哈希审核，不沿用旧源码贡献中“所有 WASM 均排除”的规则。
