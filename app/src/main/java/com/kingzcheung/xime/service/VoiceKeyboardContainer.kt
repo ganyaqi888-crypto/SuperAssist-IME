@@ -6,6 +6,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import com.kingzcheung.xime.ui.keyboard.ToolbarHeightPointerCapture
 
 class VoiceKeyboardContainer(
     context: Context,
@@ -24,6 +25,8 @@ class VoiceKeyboardContainer(
     /** 手指按下（不是手柄模拟的那一下）：手柄模式退出、焦点框消失。 */
     private val onFingerDown: () -> Unit = {},
 ) : FrameLayout(context) {
+
+    internal val toolbarHeightPointerCapture = ToolbarHeightPointerCapture()
 
     private var discardTouchGesture = false
     private var primaryMouseDown = false
@@ -87,6 +90,7 @@ class VoiceKeyboardContainer(
     }
 
     override fun onDetachedFromWindow() {
+        toolbarHeightPointerCapture.cancel()
         mouseOverKeyboard = false
         primaryMouseDown = false
         super.onDetachedFromWindow()
@@ -98,6 +102,7 @@ class VoiceKeyboardContainer(
         if (!primaryMouseDown || !event.isFromSource(InputDevice.SOURCE_MOUSE) ||
             event.buttonState and MotionEvent.BUTTON_PRIMARY.inv() == 0) return
         primaryMouseDown = false
+        toolbarHeightPointerCapture.cancel()
         discardTouchGesture = true
         val cancel = MotionEvent.obtain(event)
         try {
@@ -126,10 +131,37 @@ class VoiceKeyboardContainer(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> primaryMouseDown = false
         }
         if (discardTouchGesture) {
+            toolbarHeightPointerCapture.cancel()
             if (ev?.actionMasked == MotionEvent.ACTION_UP || ev?.actionMasked == MotionEvent.ACTION_CANCEL) discardTouchGesture = false
             return true
         }
         ev?.let(::logCanceledTouch)
+        if (ev != null && toolbarHeightPointerCapture.isActive) {
+            val action = when {
+                ev.actionMasked == MotionEvent.ACTION_CANCEL ||
+                    ev.flags and MotionEvent.FLAG_CANCELED != 0 -> ToolbarHeightPointerCapture.Action.CANCEL
+                ev.actionMasked == MotionEvent.ACTION_MOVE -> ToolbarHeightPointerCapture.Action.MOVE
+                ev.actionMasked == MotionEvent.ACTION_UP -> ToolbarHeightPointerCapture.Action.UP
+                else -> ToolbarHeightPointerCapture.Action.OTHER
+            }
+            toolbarHeightPointerCapture.dispatch(action, ev.downTime,
+                ev.getPointerId(0), ev.pointerCount, ev.rawY)
+            if (!toolbarHeightPointerCapture.isActive) {
+                android.util.Log.d("ToolbarHeightDrag", "native finish action=${ev.actionMasked}")
+                // The child received DOWN before its hold took ownership. Clear that child
+                // stream after finishing; a synthetic child CANCEL must never be saved as UP.
+                val cancel = MotionEvent.obtain(ev)
+                try {
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                } finally { cancel.recycle() }
+                if (ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    handleActionUp()
+                    onTouchCancel()
+                }
+            }
+            return true
+        }
         ev?.let {
             when (it.action) {
                 MotionEvent.ACTION_DOWN -> {

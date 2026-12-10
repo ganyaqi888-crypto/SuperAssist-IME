@@ -63,3 +63,8 @@ apksigner verify --verbose --print-certs SuperAssist-IME-1.0.0-arm64-v8a.apk
 ```
 
 新证书预告指纹：`96faa51ab7d40898cfe73bbf0640b3525f67b1e136ac12890d79a8d14d6583f0`，最终以发布包回读记录为准。涉及轮换时还应核对目标 Android 版本所用签名方案与谱系，不能只凭一个指纹判断所有旧安装可升级。参见 [Android 官方 apksigner 文档](https://developer.android.com/tools/apksigner)。
+
+
+## 第二次源码增量状态
+
+最新增量验收：主开发报告小米微信测试视频与四向箭头长按拖高已真机通过，用户另行确认实际视频和 PDF 可发送；宿主版本兼容修复和安全清理测试已通过。新公开提交仍须用于最终构建、正式签名及两机覆盖升级、数据和插件验收，当前不创建标签或发布 APK。

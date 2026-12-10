@@ -52,11 +52,17 @@
         android:theme="@style/Theme.Xime"
         tools:targetApi="31">
 
+        <meta-data android:name="com.kingzcheung.xime.PLUGIN_HOST_VERSION" android:value="1.16.8" />
+
         <!-- true only in 装到我的设备 builds (app/build.gradle.kts): adb may then sample where the CPU goes. -->
         <profileable android:shell="${profileableByShell}" tools:targetApi="29" />
 
         <service
             android:name="com.kingzcheung.xime.settings.PersonalSettingsBackupJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <service
+            android:name="com.kingzcheung.xime.library.LibraryMediaStoreCleanupJob"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 

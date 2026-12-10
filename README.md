@@ -6,16 +6,20 @@
 
 ## 1.0.0 源码快照与发布状态
 
+最新增量验收：主开发报告小米微信测试视频与四向箭头长按拖高已真机通过，用户另行确认实际视频和 PDF 可发送；宿主版本兼容修复和安全清理测试已通过。新公开提交仍须用于最终构建、正式签名及两机覆盖升级、数据和插件验收，当前不创建标签或发布 APK。
+
+[附件兼容与安全清理说明](docs/SUPERASSIST-ATTACHMENTS.md)
+
 **完整开发源码快照已导入本仓库；APK 尚未发布，真机验收仍未全部完成。** 本次冻结授权明确区分 `source_ready=true` 与 `release_ready=false`：允许先公开保存源码，不创建 `v1.0.0` 标签或发布旧个人 APK。
 
-源码来自开发快照 `017bd0a363455c6d2fe53791736b074bf3e2279a`，3547 项文件逐项核对哈希，7 个固定子模块引用及 `.gitmodules` 保留。来源与独立文档覆盖记录见 [source-import.json](release/provenance/source-import.json)。最终 APK 将使用本仓库准确提交构建，并在完成设备验收后另行发布。
+源码来自开发快照 `df06a8f44c1c803e190e1baced4a253bb66bcc82`，3553 项文件逐项核对哈希，7 个固定子模块引用及 `.gitmodules` 保留。来源与独立文档覆盖记录见 [source-import.json](release/provenance/source-import.json)。最终 APK 将使用本仓库准确提交构建，并在完成设备验收后另行发布。
 
 - [定制开发记录](docs/SUPERASSIST-CHANGELOG.md)
 - [1.0.0 说明与当前验收边界](docs/superassist-releases/1.0.0.md)
 - [构建与恢复开发环境](docs/SUPERASSIST-BUILD.md)
 - [第三方许可与对应源码](docs/SUPERASSIST-THIRD-PARTY.md)
 
-最新准备记录：主开发报告本轮 **87 项相关 JVM 测试通过**，新正式签名的 v3 与升级链已通过本地验证；手机覆盖升级和微信两项实测仍待完成。固定源码 companion 包的大小与 SHA-256 已在贡献整理环境独立核对，详见[发布证据草稿](docs/release-evidence-draft.md)。这些结果不代表真机验收或公开发行已完成。
+最新准备记录：主开发报告本轮 **87 项相关 JVM 测试通过**，新正式签名的 v3 与升级链已通过本地验证；手机正式覆盖升级仍待完成；微信兼容本轮实测已由主开发和用户报告通过。固定源码 companion 包的大小与 SHA-256 已在贡献整理环境独立核对，详见[发布证据草稿](docs/release-evidence-draft.md)。这些结果不代表真机验收或公开发行已完成。
 
 | 项目 | 当前源码配置 |
 | --- | --- |
@@ -51,7 +55,7 @@
 
 资料库提供文字和附件收藏；备份与资料同步是不同操作。自动个性设置备份需主动开启，恢复由用户手动发起，不会因另一台设备改变设置就自动覆盖本机。页面转图片、Office 排版及跨应用文件交付的实际兼容范围，以最终发行验证为准。
 
-详见 [安装、升级与首次使用](docs/installation.md)。发布前的微信兼容检查和两项小米修复仍在进行，不将历史测试结论视为本版已通过。
+详见 [安装、升级与首次使用](docs/installation.md)。微信附件与拖高兼容修复已有本轮实测结果；最终正式签名包的覆盖升级、数据与插件验收仍待完成。
 
 ## 数据与联网
 
@@ -82,4 +86,4 @@
 
 ---
 
-SuperAssist IME is an independently maintained Android input method by **斗笠夜雨**, based on **Cyletix/CyIME**, which derives from **Xime**. It is not an official CyIME/Xime release. A complete frozen development source snapshot is now included, with fixed submodules and provenance. No APK release or v1.0.0 tag is available yet; device upgrade and WeChat acceptance remain pending. Applicable GPLv3 and third-party notices will be retained with each release.
+SuperAssist IME is an independently maintained Android input method by **斗笠夜雨**, based on **Cyletix/CyIME**, which derives from **Xime**. It is not an official CyIME/Xime release. A complete frozen development source snapshot is now included, with fixed submodules and provenance. No APK release or v1.0.0 tag is available yet; final signed device upgrade acceptance remains pending; current WeChat compatibility checks were reported passed. Applicable GPLv3 and third-party notices will be retained with each release.

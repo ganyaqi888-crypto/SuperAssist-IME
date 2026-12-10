@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.plugin.core.util
 
 import android.content.Context
+import android.content.pm.PackageManager
 
 /**
  * 简单的版本号比较与插件兼容性判定。
@@ -9,13 +10,29 @@ import android.content.Context
  */
 object VersionUtil {
 
-    /** 读取宿主 app 的 versionName。 */
+    internal const val HOST_COMPATIBILITY_META = "com.kingzcheung.xime.PLUGIN_HOST_VERSION"
+
+    /**
+     * 插件 API 兼容版本可以独立于分支的发行版本。只读取本应用已安装清单中的声明，
+     * 不接受插件包、用户偏好或网络覆盖；旧宿主没有声明时继续使用其 versionName。
+     */
     fun getHostVersionName(context: Context): String? {
-        return try {
+        val releaseVersion = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        } catch (e: Exception) {
-            null
-        }
+        }.getOrNull()
+        val compatibilityVersion = runCatching {
+            context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+                .metaData?.getString(HOST_COMPATIBILITY_META)
+        }.getOrNull()
+        return resolveHostVersion(releaseVersion, compatibilityVersion)
+    }
+
+    internal fun resolveHostVersion(releaseVersion: String?, declaredCompatibilityVersion: String?): String? {
+        val declared = declaredCompatibilityVersion?.trim()
+        // An invalid declaration must not reach parse(), whose permissive legacy
+        // fallback would otherwise accept every plugin range.
+        return if (declared != null && declared.matches(Regex("[0-9]+(?:\\.[0-9]+){0,3}")) &&
+            declared.split('.').all { it.toIntOrNull() != null }) declared else releaseVersion
     }
 
     /** 判断宿主版本 [hostVersion] 是否落在插件声明的 [min]/[max] 范围内。min/max 为 null 表示不限。 */

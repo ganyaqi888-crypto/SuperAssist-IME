@@ -94,6 +94,8 @@ Windows PowerShell：
 
 macOS/Linux 使用 `./gradlew` 加同样的参数。`learningPreview` 是当前复用原生运行文件构建路径的历史属性名；不表示必须单独安装另一个学习版应用。它禁用原生重新构建任务，使用刚准备好的资源。计划正式发行标签为 `v1.0.0`（尚未创建；当前仅公开开发源码），应用 ID 保持 `com.cyletix.cyime.learning`。
 
+发行版本号与插件宿主能力号分别管理：`versionName=1.0.0` 用于这一个独立发行版；Manifest 的 `com.kingzcheung.xime.PLUGIN_HOST_VERSION=1.16.8` 用于 Lua 插件的最低宿主版本检查。发布版本重新编号时，不应把已具备的宿主能力一并降低；未来修改插件 API 后，应按实际兼容能力维护该字段。
+
 若希望记录本次发行对应的公开源码提交，可加 `-PsuperAssistSourceRevision=<7到40位Git提交哈希>`，应用显示其前 12 位；省略时使用当前 checkout 的 Git 提交。不要填写其他仓库或不对应本次源码的提交。
 
 可选的独立输出目录示例：

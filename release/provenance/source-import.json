@@ -4,10 +4,10 @@
   "source_ready": true,
   "release_ready": false,
   "upstream_base_commit": "b5b22ef887fa4fd6e4ff98e96b44d52c14c36e20",
-  "development_snapshot_commit": "017bd0a363455c6d2fe53791736b074bf3e2279a",
+  "development_snapshot_commit": "df06a8f44c1c803e190e1baced4a253bb66bcc82",
   "native_runtime_source_commit": "1da5128d7bd0cacd2427d52181df7013f62010cd",
-  "source_inventory_aggregate_sha256": "51185fbb7968e16923c5161b15bc6480ad611f33d81ef0a6775344908c59abbc",
-  "source_file_count": 3547,
+  "source_inventory_aggregate_sha256": "453b7aaae130d19f116bcdfa84d71bf20af7b6a9255eb563c0905bee87b30ad8",
+  "source_file_count": 3553,
   "canonicalization": "UTF-8 JSON of {files:[{path,size,sha256,git_mode} sorted by path],gitlinks:[{path,mode,commit} sorted by path]}, ensure_ascii=false, sort_keys=true, separators=(comma,colon), without trailing newline",
   "files": [
     {
@@ -2420,8 +2420,8 @@
     },
     {
       "path": "app/src/main/AndroidManifest.xml",
-      "size": 29424,
-      "sha256": "20d154d09d333569ddcc6664e0d17a8d535e2133bc7cc1914d32053d03dd25bf",
+      "size": 29736,
+      "sha256": "fac4c85106e257beb1f3725eb4cc8eff64e6dca71d214bd00da8d99a34a15e00",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -5374,8 +5374,8 @@
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/library/LibraryAttachmentProvider.kt",
-      "size": 1334,
-      "sha256": "5fb3ce88d699fba8c04c42e5e7d8319b23c8d0c9c7480942af3ce5fe077a4827",
+      "size": 3496,
+      "sha256": "43dc7b98250e95952315279e0912f361ee382295152a559a034e7bce2d00a6cb",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -5385,6 +5385,20 @@
       "sha256": "af85475279b4651efdaf4a371b0545a49068a3a910ba3c77aa10c7c4af543abb",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
+    },
+    {
+      "path": "app/src/main/java/com/kingzcheung/xime/library/LibraryMediaStoreCleanupJob.kt",
+      "size": 1265,
+      "sha256": "2989a7f97e4742fd3baba376ce1e890ffade31a48ac097aef5c28be916774acf",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
+    },
+    {
+      "path": "app/src/main/java/com/kingzcheung/xime/library/LibraryMediaStoreDelivery.kt",
+      "size": 14439,
+      "sha256": "e0d18ed3f69738f8a7433ff6ce485ef53c203f3267eb4f9b5e7a8e4cb4343f03",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/library/LibraryOfficePreview.kt",
@@ -6907,8 +6921,8 @@
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/service/LibraryAttachmentDelivery.kt",
-      "size": 5095,
-      "sha256": "b5efe8a21def75674634dafcafdd277b39e670a6545310b87762536edd026177",
+      "size": 6704,
+      "sha256": "ecd85f27a555dd6503dfeed1cd458871363e12666682d90a74aaaaed232bf042",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -7124,8 +7138,8 @@
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/service/VoiceKeyboardContainer.kt",
-      "size": 12248,
-      "sha256": "aff8946339f28a59e1f249abf2d58441d56391492873fd0b4e03e18310469b25",
+      "size": 14033,
+      "sha256": "30ecb9fb87150a4f3971c83b89448ce5c1f2524171c045fda20b1a2ed058cad6",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -9889,10 +9903,17 @@
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/ui/keyboard/ToolbarHeightDrag.kt",
-      "size": 5322,
-      "sha256": "363f14748dc61bea566417ef200839b95154a959f0f091354e0b527a5b56b1f7",
+      "size": 7616,
+      "sha256": "99211b3d287a4c959fe97ac13789d0c8f58970f0f8c36e9d28812e142d19afdb",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
+    },
+    {
+      "path": "app/src/main/java/com/kingzcheung/xime/ui/keyboard/ToolbarHeightPointerCapture.kt",
+      "size": 2029,
+      "sha256": "abfccc74033e022faaac9076c937a38967c617190f72a8cfc3d6d7990aa0b517",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/ui/keyboard/VoiceCollapsedPill.kt",
@@ -14072,6 +14093,13 @@
       "sha256": "08476b737b1d67818cd544ca15e1053de50d87bd4fd62c7037393d2cfbd36d49",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
+    },
+    {
+      "path": "app/src/test/java/com/kingzcheung/xime/library/LibraryMediaStorePolicyTest.kt",
+      "size": 6104,
+      "sha256": "6e0fc8429e0db7d13aa63b76bbf8b1eeb0261eb97a886d6e1a6ba71ea058ae6e",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
     },
     {
       "path": "app/src/test/java/com/kingzcheung/xime/library/LibraryRecordTest.kt",
@@ -18379,6 +18407,13 @@
       "classification": "source_documentation_or_resource"
     },
     {
+      "path": "app/src/test/java/com/kingzcheung/xime/ui/keyboard/ToolbarHeightPointerCaptureTest.kt",
+      "size": 3125,
+      "sha256": "771d2fe17e573a80c6797eb95e3b776278ff75c80f06ce6083b21876aef2c8ea",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
+    },
+    {
       "path": "app/src/test/java/com/kingzcheung/xime/ui/keyboard/TouchStatsGestureTest.kt",
       "size": 12381,
       "sha256": "a89708f15f1ac13ead766f453690f2d1e3dc896e19cd9506f24a709280f1346a",
@@ -20423,16 +20458,23 @@
       "classification": "source_documentation_or_resource"
     },
     {
+      "path": "docs/SUPERASSIST-ATTACHMENTS.md",
+      "size": 3994,
+      "sha256": "2271e23753b7a9e2b29b5e80a7e5fe5c131ee55281c9e101eca826ee21c1d8f8",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
+    },
+    {
       "path": "docs/SUPERASSIST-BUILD.md",
-      "size": 10092,
-      "sha256": "402a1db81d8d18037519e5af1632ddc8f12bd4c3c89e267a8c4339d2003fa3b1",
+      "size": 10460,
+      "sha256": "72e635d650658afcfacf66fb064f2056549907455ca8ea7e2d773d8909260170",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
     {
       "path": "docs/SUPERASSIST-CHANGELOG.md",
-      "size": 2732,
-      "sha256": "60701fe323e114a3b8489e641df4a0c2a35ace66e9e62899d15b2ba366055cfa",
+      "size": 4029,
+      "sha256": "59b70abde051303f532431d69627dc192fb574aac7b93c6fc0e3e813bfe02d59",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -21446,8 +21488,8 @@
     },
     {
       "path": "plugin-core/src/main/java/com/kingzcheung/xime/plugin/core/util/VersionUtil.kt",
-      "size": 1995,
-      "sha256": "8168def6a3dd6e72847bb9e4ccbae0c580698d37800e67be8802384a23893482",
+      "size": 3152,
+      "sha256": "8226ce78a9aa5b73cb4821eaeb0c716e34bb2c6d44c6d5d6d52e3ef910e067e2",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -21656,8 +21698,8 @@
     },
     {
       "path": "plugin-core/src/test/java/com/kingzcheung/xime/plugin/core/util/VersionUtilTest.kt",
-      "size": 1986,
-      "sha256": "30ed98dd0d183d4aa87f8ec466d75725d4e65841e9b86cda9b5f9473826abe07",
+      "size": 4006,
+      "sha256": "7f77ae79bc0855137d042c303e2f071435203a8f5151eafa156106e6b7c4ad07",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -24893,7 +24935,7 @@
     {
       "path": "README.md",
       "frozen_sha256": "02e763c464ca01cddd16de841a4bfd406f573a26ca1e426f2dd595368da065b2",
-      "public_worktree_sha256": "328e0101df4f74cef11be45919c537b88234b59bc9fc63a469eb78a0d2096ef6",
+      "public_worktree_sha256": "d7d77c92cea311fe5640e48115cf30e9ade9c0b57a0701f64a7ef318dae31fb3",
       "reason": "Independent branding, truthful source-only publication status, or credential/build ignore protections; no application code changes"
     },
     {
@@ -24904,8 +24946,8 @@
     },
     {
       "path": "docs/SUPERASSIST-BUILD.md",
-      "frozen_sha256": "402a1db81d8d18037519e5af1632ddc8f12bd4c3c89e267a8c4339d2003fa3b1",
-      "public_worktree_sha256": "c4d69bfe0f8c0c35e3f668405fcf519988d4387dc585cadec9bfae9fd4069244",
+      "frozen_sha256": "72e635d650658afcfacf66fb064f2056549907455ca8ea7e2d773d8909260170",
+      "public_worktree_sha256": "0782f4dabfbfb6b6dfa4115ffdf7dbadd56508cefada9b79b2c2f2932ef236ca",
       "reason": "Independent branding, truthful source-only publication status, or credential/build ignore protections; no application code changes"
     },
     {
@@ -24917,7 +24959,7 @@
     {
       "path": "docs/superassist-releases/1.0.0.md",
       "frozen_sha256": "69e59163eb762f5e22225470beadff706cd0bcb6b809b3b23b898e3c50d4241b",
-      "public_worktree_sha256": "bc7f1bd1405f7be93ac380c73fa0f198009521bd2dcb400c3527144c61724ad6",
+      "public_worktree_sha256": "bfc1f095c6ae53a4a1a63f193f704cabdaf2a18d357db7ee28093f7492ee9850",
       "reason": "Independent branding, truthful source-only publication status, or credential/build ignore protections; no application code changes"
     }
   ],
@@ -24930,7 +24972,7 @@
     "docs/release-evidence-draft.md",
     "docs/release-process.md"
   ],
-  "import_policy": "All 3547 source worktree hashes verified before and during import. Application/build/resource worktree bytes preserved except explicitly listed documentation/.gitignore overlays. Git normalizes CRLF text to LF for portable checkouts; exact-hash binary resources and Office/OCR -text attributes remain byte-identical. Gitlinks retained at mode 160000. Private development Git history is not imported.",
+  "import_policy": "All 3553 source worktree hashes verified before and during import. Application/build/resource worktree bytes preserved except explicitly listed documentation/.gitignore overlays. Git normalizes CRLF text to LF for portable checkouts; exact-hash binary resources and Office/OCR -text attributes remain byte-identical. Gitlinks retained at mode 160000. Private development Git history is not imported.",
   "privacy_review": {
     "scan_findings": 46,
     "unresolved_findings": 0,
@@ -24970,5 +25012,35 @@
     "runtime_preparation_passed": 12,
     "backup_tool_passed": 18
   },
-  "pending": "Rebuild formal APK with public source revision; device upgrade/data retention and Xiaomi WeChat acceptance; no v1.0.0 tag or APK publication"
+  "pending": "Rebuild final signed APK using this public source commit; two-device in-place upgrade, data and plugin acceptance. No tag/Release/APK publication.",
+  "previous_source_publications": [
+    {
+      "public_commit": "50f46b7a73ad02d5e26492de24eb6b6ace6e1467",
+      "aggregate": "51185fbb7968e16923c5161b15bc6480ad611f33d81ef0a6775344908c59abbc",
+      "development_snapshot_commit": "017bd0a363455c6d2fe53791736b074bf3e2279a"
+    }
+  ],
+  "incremental_review": {
+    "parent_public_commit": "50f46b7a73ad02d5e26492de24eb6b6ace6e1467",
+    "changed_source_paths": [
+      "app/src/main/AndroidManifest.xml",
+      "app/src/main/java/com/kingzcheung/xime/library/LibraryAttachmentProvider.kt",
+      "app/src/main/java/com/kingzcheung/xime/library/LibraryMediaStoreCleanupJob.kt",
+      "app/src/main/java/com/kingzcheung/xime/library/LibraryMediaStoreDelivery.kt",
+      "app/src/main/java/com/kingzcheung/xime/service/LibraryAttachmentDelivery.kt",
+      "app/src/main/java/com/kingzcheung/xime/service/VoiceKeyboardContainer.kt",
+      "app/src/main/java/com/kingzcheung/xime/ui/keyboard/ToolbarHeightDrag.kt",
+      "app/src/main/java/com/kingzcheung/xime/ui/keyboard/ToolbarHeightPointerCapture.kt",
+      "app/src/test/java/com/kingzcheung/xime/library/LibraryMediaStorePolicyTest.kt",
+      "app/src/test/java/com/kingzcheung/xime/ui/keyboard/ToolbarHeightPointerCaptureTest.kt",
+      "docs/SUPERASSIST-ATTACHMENTS.md",
+      "docs/SUPERASSIST-BUILD.md",
+      "docs/SUPERASSIST-CHANGELOG.md",
+      "plugin-core/src/main/java/com/kingzcheung/xime/plugin/core/util/VersionUtil.kt",
+      "plugin-core/src/test/java/com/kingzcheung/xime/plugin/core/util/VersionUtilTest.kt"
+    ],
+    "all_frozen_file_hashes_verified": true,
+    "acceptance_report": "最新增量验收：主开发报告小米微信测试视频与四向箭头长按拖高已真机通过，用户另行确认实际视频和 PDF 可发送；宿主版本兼容修复和安全清理测试已通过。新公开提交仍须用于最终构建、正式签名及两机覆盖升级、数据和插件验收，当前不创建标签或发布 APK。",
+    "private_phone_diagnostics_imported": false
+  }
 }
