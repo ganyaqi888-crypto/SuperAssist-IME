@@ -1,0 +1,22 @@
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+
+# Build output and local development state
+.gradle/
+.idea/
+**/build/
+*.apk
+*.aab
+*.apks
+*.class
+*.log
+__pycache__/
+outputs/
