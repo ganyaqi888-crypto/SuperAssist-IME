@@ -4,10 +4,10 @@
   "source_ready": true,
   "release_ready": false,
   "upstream_base_commit": "b5b22ef887fa4fd6e4ff98e96b44d52c14c36e20",
-  "development_snapshot_commit": "12796de9c4d1e8347fbfdbfeb47600b06d6c78dd",
+  "development_snapshot_commit": "b37259230fc0ae707d79e9c55f9b9e2d36426835",
   "native_runtime_source_commit": "1da5128d7bd0cacd2427d52181df7013f62010cd",
-  "source_inventory_aggregate_sha256": "97a2913b4cb2291a3f19b049823942c4574914e1da921d7ae77c744c0a467f24",
-  "source_file_count": 3560,
+  "source_inventory_aggregate_sha256": "9d1a17dac751015e2d25620e9dfb896cf375a06dc5bc587ace85e1dbb1425912",
+  "source_file_count": 3562,
   "canonicalization": "UTF-8 JSON of {files:[{path,size,sha256,git_mode} sorted by path],gitlinks:[{path,mode,commit} sorted by path]}, ensure_ascii=false, sort_keys=true, separators=(comma,colon), without trailing newline",
   "files": [
     {
@@ -5332,8 +5332,8 @@
     },
     {
       "path": "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningController.kt",
-      "size": 11924,
-      "sha256": "148477c0da648c567111950e0d5bd5e8cf6b32092c682de2c81027253e898fed",
+      "size": 12565,
+      "sha256": "04b914c25fc3caccaeac80d414540248bedc3557212b36a4353c3cf48efea9d5",
       "git_mode": "100644",
       "classification": "source_documentation_or_resource"
     },
@@ -5362,6 +5362,13 @@
       "path": "app/src/main/java/com/kingzcheung/xime/learning/LearningLessonClient.kt",
       "size": 13880,
       "sha256": "86d1e882f77a88140120c7e4f41789675f8dec420e6455589604981d897e06f2",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
+    },
+    {
+      "path": "app/src/main/java/com/kingzcheung/xime/learning/LearningRefreshGuard.kt",
+      "size": 971,
+      "sha256": "968294888b82b945490db63076e6401872c71f2fbeecf3c3233352bd6f982ccc",
       "git_mode": "100644",
       "classification": "reviewed_source_addition"
     },
@@ -14130,6 +14137,13 @@
       "classification": "reviewed_source_addition"
     },
     {
+      "path": "app/src/test/java/com/kingzcheung/xime/learning/LearningRefreshGuardTest.kt",
+      "size": 4928,
+      "sha256": "8eec74e90141692a27bfa06d18ed2b346101962b102a47f175614aeb0eeeb993",
+      "git_mode": "100644",
+      "classification": "reviewed_source_addition"
+    },
+    {
       "path": "app/src/test/java/com/kingzcheung/xime/library/LibraryDeliveryFilesTest.kt",
       "size": 4983,
       "sha256": "08476b737b1d67818cd544ca15e1053de50d87bd4fd62c7037393d2cfbd36d49",
@@ -20970,8 +20984,8 @@
     },
     {
       "path": "docs/superassist-releases/1.0.1.md",
-      "size": 1938,
-      "sha256": "675334af5d5b6bc7430fcfcccc85e8cf7e55e5ef8b3beba6300e965c16aca8e5",
+      "size": 2115,
+      "sha256": "bb93daeb249f90a8504437deff7f67a248547116a92adc4e1b81cd0bebb42c29",
       "git_mode": "100644",
       "classification": "reviewed_source_addition"
     },
@@ -25079,25 +25093,32 @@
       "aggregate": "8845ec671e5294c569bcf9ea4471e947e7c4e7a44d4b9dc1c2487178f37fae49",
       "development_snapshot_commit": "44d7e13a81a061618f44f6b392ac25847fcd6589",
       "status": "unreleased 1.0.1 candidate"
+    },
+    {
+      "public_commit": "9f3d3a152d14709250763621f33adfe56973da97",
+      "aggregate": "97a2913b4cb2291a3f19b049823942c4574914e1da921d7ae77c744c0a467f24",
+      "development_snapshot_commit": "12796de9c4d1e8347fbfdbfeb47600b06d6c78dd",
+      "status": "unreleased 1.0.1 candidate"
     }
   ],
   "incremental_review": {
-    "parent_public_commit": "fbd16116452913baa7bfe7703f04ba927184e84b",
+    "parent_public_commit": "9f3d3a152d14709250763621f33adfe56973da97",
     "changed_source_paths": [
-      "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningRow.kt",
-      "docs/SUPERASSIST-CHANGELOG.md",
+      "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningController.kt",
+      "app/src/main/java/com/kingzcheung/xime/learning/LearningRefreshGuard.kt",
+      "app/src/test/java/com/kingzcheung/xime/learning/LearningRefreshGuardTest.kt",
       "docs/superassist-releases/1.0.1.md"
     ],
     "all_frozen_file_hashes_verified": true,
-    "current_learning_tests": 40,
-    "failures": 0,
+    "prior_learning_tests": 40,
+    "current_49_learning_tests": "running at source handoff; not yet claimed passed",
     "version": "1.0.1",
     "private_phone_diagnostics_imported": false,
     "line_ending_normalization": [
       {
-        "path": "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningRow.kt",
-        "source_sha256": "3f6c42487117bd4472dccb90a69189f37da006c74b97014db1e9a4637a170f2c",
-        "git_blob_sha256": "046eaac30964233d8f024d95e2dee8546611f13da7d334d879e8b46d1f1b9419",
+        "path": "app/src/main/java/com/kingzcheung/xime/learning/EnglishLearningController.kt",
+        "source_sha256": "04b914c25fc3caccaeac80d414540248bedc3557212b36a4353c3cf48efea9d5",
+        "git_blob_sha256": "02a777040cd05370a2d381a841a827a7b391cebef809b11916f2bc200c1dd5a2",
         "transformation": "CRLF to LF only; matches existing public repository line ending convention"
       }
     ]

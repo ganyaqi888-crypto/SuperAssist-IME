@@ -30,6 +30,7 @@ class EnglishLearningController internal constructor(private val service: XimeIn
     private var lessonGeneration = 0L
     private var job: Job? = null
     private var generation = 0L
+    private val refreshGuard = LearningRefreshGuard()
     private var snapshot: LearningText? = null
     private var connection: InputConnection? = null
     private var composingStart = -1
@@ -44,13 +45,14 @@ class EnglishLearningController internal constructor(private val service: XimeIn
 
     fun selectionChanged(start: Int, end: Int) { composingStart = start; composingEnd = end; refresh() }
 
-    private fun capture(): Pair<LearningText, InputConnection>? {
+    private fun capture(requireSource: Boolean = true): Pair<LearningText, InputConnection>? {
         if (!enabled()) return null
         val ic = service.currentInputConnection ?: return null
         val e = runCatching { ic.getExtractedText(ExtractedTextRequest().apply {
             hintMaxChars = 1024; hintMaxLines = 20; flags = InputConnection.GET_TEXT_WITH_STYLES
         }, 0) }.getOrNull() ?: return null
-        if (e.startOffset != 0 || e.partialStartOffset >= 0 || e.text == null || e.text.length > 512) return null
+        if (e.startOffset != 0 || e.partialStartOffset >= 0 || e.text == null || e.text.length > 512 ||
+            e.selectionStart !in 0..e.text.length || e.selectionEnd !in 0..e.text.length) return null
         val cs = service.candidateState.value
         val first = if (cs.isComposing && !cs.showsCalculator) cs.candidates.firstOrNull().orEmpty() else ""
         val styled = e.text as? Spannable
@@ -60,16 +62,21 @@ class EnglishLearningController internal constructor(private val service: XimeIn
         val end = when { spanEnd >= 0 -> spanEnd; composingEnd >= start -> composingEnd; else -> e.selectionEnd }
         val value = LearningText(e.text.toString(), e.selectionStart, e.selectionEnd, start, end, first,
             cs.inputText, service.uiState.value.inputSessionId)
-        return (value to ic).takeIf { value.source() != null }
+        return (value to ic).takeIf { !requireSource || value.source() != null }
     }
 
-    fun refresh() {
+    /** Repeated callbacks must not erase a lesson or cancel an identical in-flight request.
+     * force is reserved for an explicit retry; ordinary unchanged callbacks never retry failures. */
+    fun refresh(force: Boolean = false) {
+        val active = enabled()
+        val observed = if (active) capture(requireSource = false) else null
+        if (!refreshGuard.shouldRefresh(active, observed?.first, observed?.second, force)) return
         clearLesson()
         generation++
         val epoch = generation
         job?.cancel(); speech.stop()
         snapshot = null; connection = null; result.value = LearningResult()
-        if (!enabled()) return
+        if (!active) return
         job = scope.launch {
             delay(550)
             val (owner, ic) = capture() ?: return@launch
@@ -208,6 +215,6 @@ class EnglishLearningController internal constructor(private val service: XimeIn
         lessonEnglish.value = ""
     }
     private fun toast(text: String) = Toast.makeText(service, text, Toast.LENGTH_SHORT).show()
-    fun reset() { clearLesson(); phonicsExpanded.value = false; generation++; job?.cancel(); result.value = LearningResult(); snapshot = null; connection = null; composingStart = -1; composingEnd = -1; cache.clear(); speech.stop() }
+    fun reset() { refreshGuard.clear(); clearLesson(); phonicsExpanded.value = false; generation++; job?.cancel(); result.value = LearningResult(); snapshot = null; connection = null; composingStart = -1; composingEnd = -1; cache.clear(); speech.stop() }
     fun close() { reset(); scope.cancel(); speech.close() }
 }
