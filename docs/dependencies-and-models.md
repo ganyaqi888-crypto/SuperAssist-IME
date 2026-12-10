@@ -1,6 +1,6 @@
 # 运行库、模型和资源许可（发布准备）
 
-本说明区分执行代码与运行数据，最终以冻结 APK 的组件清单为准。当前没有完成本版全部打包组件的对应源码与许可验收。
+本说明区分执行代码与运行数据，最终以冻结 APK 的组件清单为准。本次源码清单及来源材料已由主开发审阅冻结；最终 APK 尚待按公开提交重建并完成设备验收。详见 [本版第三方材料](SUPERASSIST-THIRD-PARTY.md)。
 
 主开发已报告排除授权无法确认的 `ChaiPUA-0.2.7-snow.ttf`，缺失时回退系统字体。本独立公开仓库也不导入该字体；本地完整历史备份与公开仓库是不同范围。发布前仍须检查最终 APK 文件清单确认排除生效。
 
@@ -20,6 +20,6 @@
 
 最终发行应附上实际资产/依赖清单以及应用内“关于 → 开源许可证”的对应材料。本说明不是完整 SBOM，也不是全量许可审查已经通过的声明。
 
-主开发正在准备 `release/provenance`、`docs/SUPERASSIST-THIRD-PARTY.md`、`scripts/superassist-runtime-sources.py` 和固定版本的源码 companion bundle。待新冻结清单交接后核对这些材料与实际 APK 的映射，再作为本版对应源码资料发布；当前不把“正在准备”写成已取得或已通过。
+已导入 `release/provenance`、`docs/SUPERASSIST-THIRD-PARTY.md`、`scripts/superassist-runtime-sources.py` 及固定版本来源清单。源码 companion bundle 的大小和 SHA-256 已核对；归档计划随未来 APK Release 提供，当前没有 Release 附件，也未把 198 MB 归档加入 Git。
 
-最新交接的 `SuperAssist-runtime-sources.zip` 已独立核对为 `198405006` 字节，SHA-256 见[发布证据草稿](release-evidence-draft.md)。归档尚未据此自动导入或公开。主开发已确认 Office `odr-core.wasm` 的 MPL 许可/对应源码，最终新清单会明确允许该文件；应按精确路径、版本和哈希审核，不沿用旧源码贡献中“所有 WASM 均排除”的规则。
+最新交接的 `SuperAssist-runtime-sources.zip` 已独立核对为 `198405006` 字节，SHA-256 见[发布证据草稿](release-evidence-draft.md)。归档尚未据此自动导入或公开。主开发已确认 Office `odr-core.wasm` 的 MPL 许可/对应源码，本次新清单明确允许并已导入该文件；应按精确路径、版本和哈希审核，不沿用旧源码贡献中“所有 WASM 均排除”的规则。

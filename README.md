@@ -4,13 +4,20 @@
 
 本项目独立维护和发布，**不是 CyIME 或 Xime 官方版本，也不表示获得原作者背书**。原项目版权和第三方许可继续保留。
 
-## 1.0.0 发布准备草稿
+## 1.0.0 源码快照与发布状态
 
-**本页是待冻结版本的文档草稿，不是已发布或已通过全部验收的声明。** 新品牌源码、真实应用兼容测试及签名轮换实装验证仍在主开发环境进行。本仓库尚未发布 APK，也尚未导入对应的新版本应用源码。
+**完整开发源码快照已导入本仓库；APK 尚未发布，真机验收仍未全部完成。** 本次冻结授权明确区分 `source_ready=true` 与 `release_ready=false`：允许先公开保存源码，不创建 `v1.0.0` 标签或发布旧个人 APK。
+
+源码来自开发快照 `017bd0a363455c6d2fe53791736b074bf3e2279a`，3547 项文件逐项核对哈希，7 个固定子模块引用及 `.gitmodules` 保留。来源与独立文档覆盖记录见 [source-import.json](release/provenance/source-import.json)。最终 APK 将使用本仓库准确提交构建，并在完成设备验收后另行发布。
+
+- [定制开发记录](docs/SUPERASSIST-CHANGELOG.md)
+- [1.0.0 说明与当前验收边界](docs/superassist-releases/1.0.0.md)
+- [构建与恢复开发环境](docs/SUPERASSIST-BUILD.md)
+- [第三方许可与对应源码](docs/SUPERASSIST-THIRD-PARTY.md)
 
 最新准备记录：主开发报告本轮 **87 项相关 JVM 测试通过**，新正式签名的 v3 与升级链已通过本地验证；手机覆盖升级和微信两项实测仍待完成。固定源码 companion 包的大小与 SHA-256 已在贡献整理环境独立核对，详见[发布证据草稿](docs/release-evidence-draft.md)。这些结果不代表真机验收或公开发行已完成。
 
-| 项目 | 本次计划值 |
+| 项目 | 当前源码配置 |
 | --- | --- |
 | 中文名 / 英文名 | 超级助手输入法 / SuperAssist IME |
 | 版本名 / 版本码 | `1.0.0` / `20261611` |
@@ -75,4 +82,4 @@
 
 ---
 
-SuperAssist IME is an independently maintained Android input method by **斗笠夜雨**, based on **Cyletix/CyIME**, which derives from **Xime**. It is not an official CyIME/Xime release. This repository currently contains project and licensing documentation only. No APK or new application source release is available yet. Applicable GPLv3 and third-party notices will be retained with each release.
+SuperAssist IME is an independently maintained Android input method by **斗笠夜雨**, based on **Cyletix/CyIME**, which derives from **Xime**. It is not an official CyIME/Xime release. A complete frozen development source snapshot is now included, with fixed submodules and provenance. No APK release or v1.0.0 tag is available yet; device upgrade and WeChat acceptance remain pending. Applicable GPLv3 and third-party notices will be retained with each release.

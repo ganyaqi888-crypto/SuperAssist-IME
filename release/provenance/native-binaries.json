@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "origin": {
+    "project": "Cyletix/CyIME",
+    "release": "1.16.8",
+    "commit": "1da5128d7bd0cacd2427d52181df7013f62010cd",
+    "url": "https://github.com/Cyletix/CyIME/releases/download/1.16.8/CyIME-1.16.8-arm64-v8a.apk",
+    "sha256": "97c2f34f555fa4f13f2d717ad8976c05e2eb6d1dde220f580c92414a501405a3",
+    "bytes": 83593662
+  },
+  "libraries": [
+    {
+      "path": "lib/arm64-v8a/libandroidx.graphics.path.so",
+      "bytes": 10096,
+      "sha256": "41e9a793c43a0f4fddb19e33f346bace464f30f888ba7b9eaf96294ea115bfb6",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libc++_shared.so",
+      "bytes": 1292904,
+      "sha256": "4397241b4bd20a8e579bfb41d21107857e12985f6a01ca0c2a5f83380d1270b4",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libcyime_cpubench.so",
+      "bytes": 350560,
+      "sha256": "1cf58ff2fd4f995bcdf3d3ed13aba64ce4dfbeefc4064175312d010284c382e1",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libcylm.so",
+      "bytes": 1210816,
+      "sha256": "9f164424f8f1951a21f27c0054d4a72c854807fcf813fdfbc5e9c85339aefc15",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libcytranslate.so",
+      "bytes": 1167144,
+      "sha256": "a95f931495a5e87e5af29b04b7fbee09ce7fce2231c5c1e86c2363b3a99eb252",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libhandwriting_jni.so",
+      "bytes": 39768,
+      "sha256": "5448e8932bd4e16a646e1724e33f64d1717612d8d1de76b95c24d51a4f876f77",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libimage_processing_util_jni.so",
+      "bytes": 32528,
+      "sha256": "0292b063fafccf734472cbb59588e756c2dbca907c72021ba6fbf126385508a2",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libonnx_env.so",
+      "bytes": 349320,
+      "sha256": "a23971076085f2494d753c21dc1376c9186d35821681e6f095427e796702c864",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libonnx_jni.so",
+      "bytes": 126448,
+      "sha256": "48a147747104bb4f7a274fab23139a31f39d407a10a2e659b1e395388b849fd9",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libonnxruntime.so",
+      "bytes": 28637280,
+      "sha256": "324679b9a86f3160e36be940e794b507a627c0d34331585df62c7f6be75e8c0f",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libonnxruntime4j_jni.so",
+      "bytes": 83224,
+      "sha256": "88fc443979767e45dbc26d4a4df6892c63adc326604e90b7033a4a970ea3845b",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/librime_jni.so",
+      "bytes": 7929616,
+      "sha256": "e0eb8ceaad3e0fd4c8074e22a985400577552d627b085cf0a6bbd1f8ffe6fa31",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libsherpa-onnx-jni.so",
+      "bytes": 24169352,
+      "sha256": "b4a53d915c19cb6d09b1cdc9a8084be54419b647aab9097ffdfb46f30c3c4dd8",
+      "identical_to_original_apk": true
+    },
+    {
+      "path": "lib/arm64-v8a/libsurface_util_jni.so",
+      "bytes": 4896,
+      "sha256": "a5c9d1928ea92ec7a94dff8cf666e7739cd734198b9f0ae1d4e28ea3c86516ba",
+      "identical_to_original_apk": true
+    }
+  ],
+  "sherpa_aar": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar",
+    "sha256": "b22c3fc1b6a45666d28892bb2f7694beeb77a8362d7ebd77c1a5431ec9435471",
+    "bytes": 38691998,
+    "classes_jar_sha256": "8af5aa647494ec9cb6596959d6d20864377cf4a9dedf1c1b178d936bfb7cea95"
+  },
+  "offline_translation_caveat": "Independent prebuilt URL/hash in original Gradle script differs from the packaged official APK. This release uses the exact original APK file and provides pinned wrapper/slimt source; an independent native rebuild has not been performed."
+}

@@ -17,7 +17,7 @@
 
 上一轮公开贡献参考：[`92b5ab95d96143e7fa755eeea582f59782d9eabc`](https://github.com/ganyaqi888-crypto/CyIME/commit/92b5ab95d96143e7fa755eeea582f59782d9eabc)，含 AI 插件、英语学习/TTS、资料库与预览、设置备份、工具栏高度及宿主集成。该源码仍在原 fork 中保留；上游讨论为 [Issue #946](https://github.com/Cyletix/CyIME/issues/946)。
 
-新品牌版本包含进一步修改，尚未冻结。本仓库不会将上一轮参考提交、个人 APK 或历史测试结论冒充为新版本的对应源码及验收。
+新品牌源码快照已按本次冻结清单导入，APK 发行仍待验收。本仓库不会将上一轮参考提交、个人 APK 或历史测试结论冒充为新版本的对应源码及验收。
 
 主开发指定新版本应用源码基线为 `b5b22ef887fa4fd6e4ff98e96b44d52c14c36e20`，原生运行库来源为 `1da5128d7bd0cacd2427d52181df7013f62010cd`。干净导入需保留 `.gitmodules` 和七个固定 gitlink，并将原生组件映射到对应来源/补丁及源码 companion bundle；最终以本版冻结材料核验。
 

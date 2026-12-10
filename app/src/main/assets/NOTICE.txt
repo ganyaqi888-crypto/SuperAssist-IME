@@ -1,0 +1,181 @@
+NOTICE for SuperAssist IME / 超级助手输入法
+
+SuperAssist IME is independently maintained by 斗笠夜雨, based on Cyletix/CyIME.
+Source and releases: https://github.com/ganyaqi888-crypto/SuperAssist-IME
+This is not an official CyIME or Xime release. Original attribution follows.
+
+CyIME is an Android input method forked from Xime, maintained and developed by Cyletix.
+CyIME source: https://github.com/Cyletix/CyIME
+Upstream Xime by Kor1 (kingzcheung) and contributors: https://github.com/ximeiorg/Xime
+The application is licensed under GNU GPL version 3; see licenses/CyIME-GPL-3.0.txt.
+Original copyright and third-party license notices are retained.
+
+This application uses third-party libraries and code:
+
+================================================================================
+ONNX Runtime
+================================================================================
+
+Source: https://github.com/microsoft/onnxruntime
+License: MIT License
+
+Used for neural network inference in association prediction, punctuation, handwriting and document OCR.
+
+================================================================================
+Librime
+================================================================================
+
+Source: https://github.com/rime/librime
+License: BSD 3-Clause License
+
+Used as the core input method engine.
+
+================================================================================
+AndroidX CameraX 1.6.2
+================================================================================
+
+Source: https://developer.android.com/jetpack/androidx/releases/camera#1.6.2
+Source tree: https://android.googlesource.com/platform/frameworks/support/+/androidx-main/camera/
+Artifacts: camera-camera2, camera-lifecycle, camera-view; transitive CameraX
+artifacts include camera-core, camera-video and camera-camera2-pipe.
+License: Apache-2.0. camera-core also declares BSD-3-Clause for native code.
+Original artifact license texts: licenses/camerax/*-1.6.2.txt.
+LibYuv notice: licenses/camerax/libyuv-BSD-3-Clause.txt.
+LibYuv source/license: https://chromium.googlesource.com/libyuv/libyuv/+/refs/heads/main/LICENSE
+
+Used, without source modification, for the in-app pairing QR camera preview
+and image analysis. QR decoding reuses the application's existing ZXing dependency.
+
+================================================================================
+Offline document OCR
+================================================================================
+
+PP-OCRv5 mobile models, PaddlePaddle; ONNX distribution by RapidAI/RapidOCR v3.9.2.
+Apache-2.0. OpenCV 4.12.0 Android, Apache-2.0, with ONNX Runtime 1.28.0, MIT.
+Source, model hashes, adaptations and full licenses: licenses/ocr/PP-OCR-NOTICE.txt.
+Recognition runs offline when its models are installed. The SuperAssist prebuilt-runtime
+edition does not bundle the PP-OCR models; model availability depends on the selected build.
+
+================================================================================
+Offline translation
+================================================================================
+
+libcytranslate.so is built from slimt (https://github.com/jerinphilip/slimt,
+fork https://github.com/DavidVentura/slimt at fdc0f98706b193bf17cb419f2fe08bf1d9913607),
+GPL-2.0-or-later, by Jerin Philip and contributors, with its bundled SentencePiece
+(browsermt fork, Apache-2.0) and ruy (Google, Apache-2.0). JNI wrapper source:
+tools/offline_translate in the CyIME repository.
+Models (downloaded on request, not bundled): Firefox Translations zh-en and en-zh
+(https://github.com/mozilla/translations), Mozilla, MPL-2.0.
+Translation runs on the device; no text is sent anywhere.
+
+================================================================================
+Offline speech recognition runtime and models
+================================================================================
+
+sherpa-onnx 1.13.8 (k2-fsa), Apache-2.0: https://github.com/k2-fsa/sherpa-onnx
+Full license text: licenses/sherpa-onnx-Apache-2.0.txt. Used for on-device speech
+recognition, voice activity detection and speaker embeddings (caption mode).
+Silero VAD (snakers4/silero-vad), MIT: licenses/silero-vad-MIT.txt.
+
+Models are downloaded on first use, or bundled in the offline edition only:
+- Paraformer streaming zh-en (Alibaba DAMO / FunASR), Apache-2.0; sherpa-onnx export.
+- SenseVoice Small (FunAudioLLM), released under the FunASR model license
+  (attribution and model-name retention required); sherpa-onnx int8 export.
+  https://github.com/FunAudioLLM/SenseVoice
+- Zipformer streaming zh (k2-fsa), Apache-2.0.
+- 3D-Speaker CAM++ speaker embedding zh-cn 16k-common (Alibaba 3D-Speaker), Apache-2.0;
+  ONNX export published by sherpa-onnx. Used only to tell speakers apart in caption mode;
+  voiceprints stay on the device.
+
+================================================================================
+English glide typing word-pair statistics
+================================================================================
+
+english_bigrams.txt, english_contractions.txt and english_glide_words.txt hold word lists and
+word and word-pair frequencies derived (counts only, no text) by tools/glide_lab/build_english_bigrams.py from:
+- Peter Norvig, Natural Language Corpus Data (count_1w.txt, count_2w.txt), MIT License,
+  Copyright (c) 2010-2017 Peter Norvig: https://github.com/norvig/pytudes
+- Cornell Movie-Dialogs Corpus, Cristian Danescu-Niculescu-Mizil and Lillian Lee (2011):
+  https://www.cs.cornell.edu/~cristian/Cornell_Movie-Dialogs_Corpus.html
+
+================================================================================
+Spanish, German, French, Italian, Russian, Vietnamese and Malay word lists
+================================================================================
+
+cyime-words-es-v1.txt, cyime-words-de-v1.txt, cyime-words-fr-v1.txt, cyime-words-it-v1.txt,
+cyime-words-ru-v1.txt, cyime-words-vi-v1.txt and cyime-words-ms-v1.txt are the completion word lists of the
+letter-by-letter languages (one word per line, most frequent first). They are optional market downloads, not part
+of the APK, built by tools/wordlists/build_words.py:
+- Word frequencies: Hermit Dave, FrequencyWords (content/2018/<es|de|fr|it|ru|vi|ms>/<lang>_50k.txt, from
+  OpenSubtitles 2018), commit 525f9b560de45753a5ea01069454e72e9aa541c6. Code MIT; word lists CC-BY-SA-4.0.
+  https://github.com/hermitdave/FrequencyWords
+  The Vietnamese and Malay lists are filtered with the en, id, es, fr, de, it, pt and nl lists of the same
+  commit (only to drop English words, Indonesian spellings and names; nothing from them is shipped).
+- Spelling filter only (not shipped): the LibreOffice spelling dictionaries as packaged in the npm modules
+  dictionary-es 4.0.0, dictionary-de 3.0.0, dictionary-fr 3.0.0, dictionary-it 2.0.0 and dictionary-ru 3.0.0,
+  checked with spylls.
+  https://github.com/wooorm/dictionaries
+
+================================================================================
+Handwriting candidate readings
+================================================================================
+
+handwriting/hanzi_pinyin.tsv (toned pinyin shown beside Chinese handwriting candidates)
+is generated by tools/handwriting_training/build_hanzi_pinyin.py from pinyin-data
+by mozillazg, revision 9d05c9e29cb6a7e5c79f2f5279f5c1014246a19a (pinyin.txt and
+kHanyuPinlu.txt), MIT License, Copyright (c) 2016 mozillazg:
+https://github.com/mozillazg/pinyin-data
+Its data comes from the Unicode Unihan database (Unicode License) and other sources
+listed in that repository.
+
+rime_ice/cyime_standard_readings.txt (readings of the 8105 characters of the Table of
+General Standard Chinese Characters that the bundled character table lacks) is generated
+at build time from app/data/cyime_standard_chars.tsv, which
+tools/dictionaries/standard_chars/build_standard_chars.py builds from pinyin-data by
+mozillazg, revision 9d05c9e29cb6a7e5c79f2f5279f5c1014246a19a (kMandarin_8105.txt and
+kTGHZ2013.txt), MIT License, Copyright (c) 2016 mozillazg. kTGHZ2013 comes from the
+Unicode Unihan database (Unicode License).
+
+emoji/emoji_words_zh.tsv (Chinese search words for the emoji panel) is generated by
+tools/emoji/build_emoji_words.py from the Unicode CLDR Chinese emoji annotations
+(unicode-org/cldr release-49, common/annotations/zh.xml and common/annotationsDerived/zh.xml),
+Copyright (c) 1991-2026 Unicode, Inc., Unicode License v3:
+https://www.unicode.org/license.txt
+The emoji panel is checked against Unicode emoji-test.txt 18.0 (same license).
+
+pinyin/tone_words.tsv (word readings for "Show tones on pinyin") is generated by
+tools/pinyin_tones/build_tone_words.py from the phrase readings bundled with
+python-pinyin (pypinyin) 0.55.0 by mozillazg, MIT License, Copyright (c) 2016 mozillazg:
+https://github.com/mozillazg/python-pinyin
+It keeps only the words whose tones differ from a per-character lookup in
+handwriting/hanzi_pinyin.tsv.
+
+================================================================================
+Chinese association word-completion marks
+================================================================================
+
+association/lccc-base-v1.completions.gz marks which rows of the bundled association table
+finish the last word instead of starting the next one (bits only, no word list). It is
+generated by tools/ime_lab/ngram/tag_word_completions.py using the word list of
+jieba 0.42.1 (jieba/dict.txt), MIT License, Copyright (c) 2013 Sun Junyi:
+https://github.com/fxsjy/jieba
+
+================================================================================
+Natural English speech: optional Kokoro v1.0 download
+================================================================================
+
+The English learning voice uses Kokoro-82M by hexgrad (Apache-2.0), converted
+to ONNX and distributed by k2-fsa/sherpa-onnx. The official multilingual package
+also includes eSpeak NG phoneme/language data (GPL-3.0-or-later) and cppjieba
+dictionary data (MIT); these licenses remain distinct from the model license.
+The model is an optional separate download, not embedded in this APK.
+Sources, exact archive digest and license texts:
+  licenses/Kokoro-NOTICE.txt
+  licenses/Kokoro-Apache-2.0.txt
+  licenses/eSpeak-NG-GPL-3.0.txt
+  licenses/cppjieba-MIT.txt
+https://huggingface.co/hexgrad/Kokoro-82M
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+https://github.com/espeak-ng/espeak-ng
+https://github.com/yanyiwu/cppjieba

@@ -1,0 +1,916 @@
+# Words the user put on the must-pass list where the dictionary order is wrong for him (2026-10-30).
+# Same rule as cyime_domain_terms.tsv: an existing entry is raised to at least this weight, a missing one is added.
+# Each row moves only its own code. text<TAB>code<TAB>weight
+慢慢地	man man de	125647
+好好地	hao hao de	88235
+他也会来的	ta ye hui lai de	20000
+帮我拿个快递	bang wo na ge kuai di	20000
+连上了吗	lian shang le ma	20000
+按钮	an niu	215000
+# Found on the fresh SMS set (2026-10-30): the chat blend floored these to ~100 although rime-ice has them common.
+我了	wo le	9999
+新浪微博	xin lang wei bo	12150
+# His report (2026-10-30): 测完 is not a dictionary word, so the pattern rule cannot form it.
+测完了吗	ce wan le ma	3000
+# GitHub #40 (2026-11-01): both missing from the dictionary; zaicikulimeiyou read 再次苦力没有.
+删后台	shan hou tai	5000
+在词库里没有	zai ci ku li mei you	20000
+# His report (2026-11-03): yijingyongdehenshuangle read 已经用的很爽了 (用的 706440 vs 用得 42575, 很爽 is a word).
+用得很	yong de hen	100000
+# His report (2026-11-06, Q 群): woyongzhizhechengleyigezhichuan read 我用指着成了一个只穿 (纸船 2072 under 只穿 16843,
+# 折成 not in the dictionary, so 指着+成了 won); baomaodeshaonian read 豹猫的少年 (抱猫 not in the dictionary).
+纸船	zhi chuan	20000
+折成	zhe cheng	50000
+折纸船	zhe zhi chuan	3000
+抱猫	bao mao	3000
+# Q 群 2 (2026-11-08): 咾 came only with 生僻字 on, so 咕咾肉 / 菠萝咕咾肉 could not be typed as words or learned.
+# 古老肉 (15) is the common misspelling; 咕咾肉 goes above it. 咾 alone stays low, after the common lao characters.
+咾	lao	50
+咕咾肉	gu lao rou	1000
+菠萝咕咾肉	bo luo gu lao rou	500
+# B站 report (2026-11-10, 微软双拼): cs'qd'dk'ro read 从抢到若 (从强到弱 and 到弱 not in the dictionary). Added with the
+# common 从X到Y/由X到Y opposites; missing ones are added, ones under 200 (tencent placeholders) raised.
+从强到弱	cong qiang dao ruo	5000
+从弱到强	cong ruo dao qiang	5000
+由强到弱	you qiang dao ruo	3000
+由弱到强	you ruo dao qiang	3000
+从深到浅	cong shen dao qian	2000
+从浅到深	cong qian dao shen	2000
+从快到慢	cong kuai dao man	2000
+从慢到快	cong man dao kuai	2000
+从重到轻	cong zhong dao qing	2000
+从轻到重	cong qing dao zhong	2000
+从短到长	cong duan dao chang	2000
+从长到短	cong chang dao duan	2000
+从新到旧	cong xin dao jiu	2000
+从旧到新	cong jiu dao xin	2000
+从好到坏	cong hao dao huai	2000
+从坏到好	cong huai dao hao	2000
+从冷到热	cong leng dao re	2000
+从热到冷	cong re dao leng	2000
+从前到后	cong qian dao hou	2000
+从后到前	cong hou dao qian	2000
+从易到难	cong yi dao nan	2000
+从难到易	cong nan dao yi	2000
+从少到多	cong shao dao duo	2000
+从多到少	cong duo dao shao	2000
+从低到高	cong di dao gao	2000
+从下到上	cong xia dao shang	2000
+从简到繁	cong jian dao fan	2000
+从近到远	cong jin dao yuan	2000
+从远到近	cong yuan dao jin	2000
+从内到外	cong nei dao wai	2000
+从外到内	cong wai dao nei	2000
+从东到西	cong dong dao xi	2000
+从西到东	cong xi dao dong	2000
+从粗到细	cong cu dao xi	2000
+# ime5 (2026-11-11), sentences 豆包 typed right and CyIME did not; the full model's lexicon (万象, cut to 500k) dropped
+# 艳门照 and 天之蓝, and rime-ice lacks 艳门照 and 积食. 积食 goes on the first page of jishi (after 技师), not first.
+艳门照	yan men zhao	500
+天之蓝	tian zhi lan	500
+积食	ji shi	7000
+收个尾	shou ge wei	500
+只见上不见下	zhi jian shang bu jian xia	300
+# 翻来覆去 sank to 4567 in the chat blend; the full model then wrote 翻来复去. Back to its rime-ice count.
+翻来覆去	fan lai fu qu	15765
+# His report (2026-11-17, B 站评论): shenmo gave 神魔 first; many people type 什么 as shen mo. Only this word gets the
+# mo reading; 么 mo itself was tried and dropped (nine-key replay: sentences then ended in 么, 我昨天么 / 满意么).
+什么	shen mo	100000
+# His report (2026-11-19): 蛇喰梦子 (狂赌之渊) could not be typed; 喰 was only in 东京喰种.
+蛇喰梦子	she can meng zi	2000
+# His report (2026-11-19): goushangren gave 狗伤人 first, a tencent entry (138); 够伤人 was not a word, so 够 + 伤人 lost to it.
+够伤人	gou shang ren	1000
+# His report (2026-11-19): with 简拼 on, uia (小鹤双拼) put 是啊 15th; rime-ice rates it 2700 while 对啊 388506, 是呀 263133, 是爱 87317.
+是啊	shi a	300000
+# His report (2026-11-22, 小鹤双拼 yi'jk'hc'hf'do'le): 已经好狠多了 led 已经好很多了. 好很多 had 391 (ext), so Rime's own
+# sentence took 好狠 (7601) + 多了; without the word model, or when learned words fill Rime's few sentences, the word
+# model never sees 好很多. The word model rates 好+很多 2.2 times 好狠 (ln P -11.99 against -12.81): 7601 × 2.2.
+好很多	hao hen duo	17000
+# 词库改进 2026-11-22（Claude 线程，按 tools/ime_lab/lexicon_source.py 的约定流程，不用外部 API）：日常/网络/办公/医疗常用词
+# 在同码里被冷僻词压住，或词库没有。权重规则：该码别的词都 <300 → 3000；否则 min(3000, 第一名/2)，不抢第一；
+# 明显比当前第一名常用的（新冠>信管、下单>下蛋、微博>微薄、飞书>飞鼠、闭环>鼻环、整活>正火、余票>鱼漂）= 第一名 + 1；
+# 规范词形低于同音异形词的（《第一批异形词整理表》/现汉）= 异形词 + 1。
+新冠	xin guan	3126
+下单	xia dan	11058
+整活	zheng huo	1053
+余票	yu piao	839
+微博	wei bo	56823
+飞书	fei shu	1470
+闭环	bi huan	1126
+嫉妒	ji du	35520
+推诿	tui wei	3024
+疲沓	pi ta	31
+核酸	he suan	3000
+爆雷	bao lei	3000
+全栈	quan zhan	2033
+拉取	la qu	3000
+闭源	bi yuan	639
+抄底	chao di	3000
+定投	ding tou	1559
+生成式	sheng cheng shi	3000
+私信	si xin	3000
+天哪	tian na	3000
+番剧	fan ju	3000
+补牙	bu ya	3000
+胃镜	wei jing	3000
+双减	shuang jian	3000
+美瞳	mei tong	2922
+训练集	xun lian ji	3000
+拉群	la qun	3000
+春招	chun zhao	3000
+撸铁	lu tie	3000
+# 词库改进 2026-11-22 第二批（单独一个提交，门槛不过就整批回退）：这些常用词在 rime-ice 原表里远高于同码词，
+# 被 70/30 聊天混合压到第二（支付<制服、优惠<又会、到账<道长、发货<发火）。逐个判断后只恢复日常/购物/办公/医疗里
+# 明显更常用的；去世/放假/毛衣/安利/一秒 这类聊天里本来就多的不动。权重 = 当前第一名 + 1，只动本码。
+支付	zhi fu	89693
+优惠	you hui	127421
+宽带	kuan dai	15691
+注销	zhu xiao	16941
+中介	zhong jie	56164
+发货	fa huo	48055
+折扣	zhe kou	28518
+指数	zhi shu	26457
+部位	bu wei	84016
+图形	tu xing	21767
+单击	dan ji	52978
+幅度	fu du	65467
+股价	gu jia	51120
+全套	quan tao	18085
+精度	jing du	34668
+凭证	ping zheng	31183
+源码	yuan ma	20223
+额度	e du	39564
+口服	kou fu	29232
+补办	bu ban	13952
+到账	dao zhang	8820
+献血	xian xue	7905
+上月	shang yue	20106
+眼科	yan ke	7775
+个税	ge shui	6608
+减税	jian shui	7449
+抽签	chou qian	6426
+结清	jie qing	2930
+协商	xie shang	48753
+# 九键只打 5268436 一个词时首选按词典权重（t9/whole_word_weight_margin），老陈原是 1 会被老臣顶掉；仍低于老臣 1162；谢了 101445 比写了 276909 差一点点在阈值外（2026-11-25）。
+老陈	lao chen	800
+谢了	xie le	110000
+# 同码里语料次数明显更多、却被混合权重压到很低的常用词（2026-11-26 他报：jidao 时 寄到 几道 挤到 都排在 记到 前面）。
+# 原因：聊天词频是按旧权重先切词再数的（chat_word_counts.py），原表权重低的词每次都被拆开（记到→记+到），一次没数到，
+# 混合后从雾凇的 1180 掉到 34。同样被压的词用统一规则找：电脑在不切词的原始语料（LCCC×3、五个新来源×3、字幕×1）里数每个
+# 同码词的单独出现次数（去掉跨词边界的、被更长词典词整段盖住的；多音词按雾凇读音占比分），脚本
+# /mnt/project-files/homophone-counts-1126/count_homophones.py。入选条件：次数≥150；生成权重/雾凇权重 比同码中位数低 10 倍以上
+# （说明是混合压坏的）；不是「词+虚字」碎片。新权重 = 能越过的同码词里最高的 + 1：只越过 次数不到它 2/3、且雾凇权重不超过它 30 倍的词，
+# 越不过的词一律不动。601 个候选逐条审，人名、游戏名、半截词、粗口和生僻古语不收，留 92 个。记到 次数 2332 少于 寄到 2726，所以排第二。
+到时	dao shi	57064
+链接	lian jie	225139
+发色	fa se	1187
+傻子	sha zi	20957
+激光	ji guang	29044
+笑喷	xiao pen	1735
+道家	dao jia	1310
+网暴	wang bao	858
+美到	mei dao	6063
+倒放	dao fang	12705
+涨粉	zhang fen	990
+上完	shang wan	26743
+功耗	gong hao	5557
+趋势	qu shi	18388
+记到	ji dao	29328
+偷拍	tou pai	7283
+生理	sheng li	20002
+低于	di yu	35078
+小便	xiao bian	7746
+气到	qi dao	1918
+下到	xia dao	12838
+锁死	suo si	1398
+社死	she si	1406
+死死	si si	8279
+研学	yan xue	4810
+气泡	qi pao	8492
+斑点	ban dian	7557
+划走	hua zou	448
+征途	zheng tu	6459
+应激	ying ji	5404
+声带	sheng dai	4698
+版号	ban hao	1085
+鸡瘟	ji wen	6028
+狂犬	kuang quan	3650
+放人	fang ren	1041
+喉结	hou jie	1649
+小视频	xiao shi pin	2477
+锁头	suo tou	2811
+替考	ti kao	2481
+鸡胸	ji xiong	7896
+韩流	han liu	12019
+问完	wen wan	2376
+头型	tou xing	793
+配图	pei tu	2867
+失语	shi yu	9068
+下火	xia huo	1055
+变现	bian xian	1412
+系上	ji shang	6614
+鸡块	ji kuai	2745
+余晖	yu hui	11295
+高寿	gao shou	6321
+扎带	za dai	4372
+药学	yao xue	209
+缴税	jiao shui	3298
+挤出来	ji chu lai	2094
+实操	shi cao	1557
+押题	ya ti	914
+刻章	ke zhang	3461
+话很多	hua hen duo	895
+堵死	du si	1083
+驱虫	qu chong	787
+盲道	mang dao	470
+非典	fei dian	3036
+头孢	tou bao	468
+洗到	xi dao	4171
+硬化	ying hua	5617
+冒头	mao tou	76
+筋膜	jin mo	6262
+靠上	kao shang	3005
+治标	zhi biao	2212
+土鸡	tu ji	9092
+临期	lin qi	7436
+户头	hu tou	3010
+加塞	jia sai	885
+盲文	mang wen	3227
+虎口	hu kou	238
+妇科	fu ke	2288
+巧思	qiao si	599
+时运	shi yun	5586
+远视	yuan shi	915
+商科	shang ke	2119
+余弦	yu xian	5196
+痱子	fei zi	567
+史学	shi xue	94
+逐字	zhu zi	5963
+阿胶	e jiao	1438
+腱鞘	jian qiao	61
+乌梅	wu mei	989
+流行语	liu xing yu	4673
+死缓	si huan	607
+检疫	jian yi	193
+听诊	ting zhen	754
+# 用户贡献词库（2026-11-27 同步，106 人、7281 词，至少 3 人用过的 1392 个，tools/dict_contribute/aggregate.py 合并脱敏）。
+# 1324 个已经是同码第一，60 个排第二、第三是正常的同音顺序（那个/哪个、他的/她的）。同码几个词都有人贡献的，人数差都在一两个人，
+# 不拿来调顺序。下面三个是贡献的人和语料次数一致、而词权明显偏低的，排到同码那个词前面一名：
+# 这个是 语料 51162 次、这个事 5148 次（这个是 原来 34）；里的 87918 次、离得 1541 次（里的 原来 100）；
+# 模板 有人按 mo ban 打（三个人都这样），词库只有 mu ban，mo ban 只有 末班。
+这个是	zhe ge shi	8273
+里的	li de	20576
+模板	mo ban	11446
+# 九键、14 键同按键不同拼音的词（2026-11-27 他报：九键 326426 出 蛋糕 不出 方案）。办法和 tools/ime_lab/general_corpus_fix.py
+# 完全一样，只是分组从「同全拼」换成「同九键数字 / 同 14 键按键」：组里生成后排第一的词和雾凇原表排第一的词不同时，
+# 按维基、字幕、聊天三类语料（count_keys.py 的 own 次数）各算每百万出现率再平均，雾凇那个词至少高 2 倍，才提到
+# 第一名的 1.2 倍 + 1，不超过它的雾凇原权重。这里比原办法更严：三类语料都得同意（原办法两类），「词+虚字」碎片不提；
+# 不越过同全拼里出现率更高的词，也不越过 domain_terms 等表里定过的词（声母 仍在 圣母 前）。共 526 个。
+# 方案 不在里面：雾凇原表 蛋糕 815478 > 方案 500755，三类平均也是 蛋糕 高（81.2 对 58.7，只有维基 方案 多），按这个办法不动。
+以及	yi ji	503319
+语言	yu yan	500868
+全体	quan ti	323818
+死亡	si wang	276491
+此时	ci shi	276091
+院长	yuan zhang	257409
+独立	du li	216764
+音频	yin pin	178899
+乐器	yue qi	161600
+坦克	tan ke	120517
+子弹	zi dan	117195
+宗教	zong jiao	88924
+请勿	qing wu	88795
+粉丝	fen si	76391
+法庭	fa ting	74025
+炸弹	zha dan	73132
+化疗	hua liao	66022
+小姐	xiao jie	65152
+领带	ling dai	63725
+美女	mei nv	62732
+起诉	qi su	59279
+账号	zhang hao	56253
+细菌	xi jun	56037
+制裁	zhi cai	55376
+高潮	gao chao	55322
+比尔	bi er	53437
+预算	yu suan	53171
+硬币	ying bi	53090
+医疗	yi liao	51320
+欲望	yu wang	44602
+死于	si yu	44557
+速率	su lv	43773
+推翻	tui fan	41939
+胶囊	jiao nang	40315
+沙特	sha te	39570
+至尊	zhi zun	37963
+内战	nei zhan	37315
+轮廓	lun kuo	36623
+汤姆	tang mu	35866
+却无	que wu	35062
+杀死	sha si	33916
+堂堂	tang tang	33724
+原名	yuan ming	33280
+产量	chan liang	28415
+佛祖	fo zu	27692
+但看	dan kan	27387
+激情	ji qing	27179
+自杀	zi sha	27155
+癌症	ai zheng	26905
+而当	er dang	26621
+傲慢	ao man	26078
+实战	shi zhan	25202
+头皮	tou pi	24884
+逆转	ni zhuan	24495
+乐曲	yue qu	24038
+花冠	hua guan	24001
+形态	xing tai	23833
+缺席	que xi	23404
+混合	hun he	22911
+香烟	xiang yan	22340
+渴求	ke qiu	22237
+瘫痪	tan huan	22027
+辩护	bian hu	21991
+刑法	xing fa	21861
+辐射	fu she	20581
+捐款	juan kuan	20479
+毛发	mao fa	20359
+约翰	yue han	19723
+西面	xi mian	19579
+脚本	jiao ben	19103
+比照	bi zhao	18746
+神经	shen jing	18721
+神殿	shen dian	18701
+翻版	fan ban	18507
+追击	zhui ji	18261
+巨龙	ju long	18177
+总督	zong du	18092
+紫外线	zi wai xian	16835
+死神	si shen	16127
+处女	chu nv	16037
+敏感	min gan	15986
+血压	xue ya	15890
+脑残	nao can	15188
+缺口	que kou	14763
+破败	po bai	14485
+表皮	biao pi	14476
+奶妈	nai ma	14405
+宫女	gong nv	14396
+天宫	tian gong	13804
+草木	cao mu	13743
+洗钱	xi qian	13729
+撕裂	si lie	13576
+刺痛	ci tong	12490
+挂钩	gua gou	12074
+单选	dan xuan	11954
+乌拉	wu la	11880
+讨伐	tao fa	11865
+天皇	tian huang	11443
+封杀	feng sha	11341
+操纵	cao zong	10833
+打滚	da gun	10693
+轮到	lun dao	10679
+皮质	pi zhi	10597
+夏娃	xia wa	10378
+奸臣	jian chen	10331
+讲演	jiang yan	10292
+做空	zuo kong	10237
+马修	ma xiu	10034
+卡比	ka bi	9999
+解散	jie san	9991
+名女	ming nv	9921
+采样	cai yang	9873
+伊藤	yi teng	9837
+金榜	jin bang	9791
+神剑	shen jian	9610
+共产	gong chan	9445
+贪污	tan wu	9358
+瑞斯	rui si	9337
+千分	qian fen	9202
+凌云	ling yun	9045
+推拿	tui na	8998
+鲁尼	lu ni	8731
+欧文	ou wen	8437
+关山	guan shan	8078
+老君	lao jun	7869
+靠自己	kao zi ji	7802
+国耻	guo chi	7759
+见者	jian zhe	7719
+普京	pu jing	7714
+内乱	nei luan	7561
+软骨	ruan gu	7561
+恒河	heng he	7485
+反扑	fan pu	7091
+老二	lao er	6914
+婊子	biao zi	6902
+神功	shen gong	6845
+滚出	gun chu	6755
+法律上	fa lv shang	6535
+美色	mei se	6442
+快板	kuai ban	6173
+奥斯曼	ao si man	6172
+三品	san pin	6082
+爱琴	ai qin	6001
+赤壁	chi bi	5933
+竹林	zhu lin	5915
+天尊	tian zun	5788
+水月	shui yue	5714
+全写	quan xie	5674
+泻药	xie yao	5465
+吞吐	tun tu	5318
+连珠	lian zhu	5230
+猛男	meng nan	5067
+下意识	xia yi shi	5018
+圣母	sheng mu	4999
+人渣	ren zha	4975
+索隆	suo long	4970
+但做	dan zuo	4881
+锦囊	jin nang	4881
+滚烫	gun tang	4859
+淋巴	lin ba	4783
+刮痧	gua sha	4715
+安南	an nan	4594
+米格	mi ge	4565
+喷水	pen shui	4365
+滚出去	gun chu qu	4335
+舱里	cang li	4323
+迷幻	mi huan	4321
+投射	tou she	4304
+万民	wan min	4256
+射杀	she sha	4249
+巨怪	ju guai	4135
+旅团	lv tuan	4135
+攫取	jue qu	4084
+诺克	nuo ke	4076
+胡桃	hu tao	3971
+衰竭	shuai jie	3790
+亲口	qin kou	3781
+友谊赛	you yi sai	3674
+邮轮	you lun	3602
+尿酸	niao suan	3579
+蒙哥	meng ge	3542
+日升	ri sheng	3518
+烂泥	lan ni	3382
+血栓	xie shuan	3305
+保密局	bao mi ju	3274
+选矿	xuan kuang	3243
+中排	zhong pai	3219
+倒台	dao tai	3134
+崖壁	ya bi	3087
+生与死	sheng yu si	3071
+塔吊	ta diao	3046
+许先生	xu xian sheng	3022
+谷仓	gu cang	3005
+苏联人	su lian ren	2941
+特灵	te ling	2923
+插卡	cha ka	2818
+药剂师	yao ji shi	2654
+抽干	chou gan	2638
+远东	yuan dong	2631
+脱氧	tuo yang	2576
+激烈程度	ji lie cheng du	2565
+民选	min xuan	2519
+乱局	luan ju	2453
+退团	tui tuan	2357
+夺权	duo quan	2266
+白猫	bai mao	2255
+奎因	kui yin	2242
+娃娃脸	wa wa lian	2138
+组织方	zu zhi fang	2109
+盗窃案	dao qie an	2074
+赢下	ying xia	2059
+亚铁	ya tie	2045
+获得性	huo de xing	2013
+痛批	tong pi	1953
+皱皮	zhou pi	1835
+细针	xi zhen	1821
+石绿	shi lv	1810
+中间站	zhong jian zhan	1801
+别亲	bie qin	1783
+哼出	heng chu	1766
+雄黄	xiong huang	1645
+拉法	la fa	1525
+明太祖	ming tai zu	1521
+虎妞	hu niu	1429
+口边	kou bian	1400
+所流	suo liu	1328
+做黄	zuo huang	1312
+耗油量	hao you liang	1305
+王庭	wang ting	1277
+干呕	gan ou	1259
+大学者	da xue zhe	1180
+医学系	yi xue xi	1117
+统摄	tong she	1106
+死拼	si pin	1081
+赤潮	chi chao	1078
+无烟煤	wu yan mei	1042
+火雷	huo lei	1029
+连山	lian shan	1018
+第六卷	di liu juan	1017
+纪念奖	ji nian jiang	1015
+通缩	tong suo	1012
+污水管	wu shui guan	1007
+高房价	gao fang jia	1003
+酒色	jiu se	991
+本手	ben shou	982
+到文件	dao wen jian	949
+舞蹈界	wu dao jie	944
+蛇毒	she du	842
+六十三	liu shi san	790
+集体意识	ji ti yi shi	776
+黑方	hei fang	728
+克虏伯	ke lu bo	698
+乐见	le jian	698
+存世	cun shi	661
+连词	lian ci	610
+非死不可	fei si bu ke	598
+特将	te jiang	578
+连接点	lian jie dian	569
+现实化	xian shi hua	535
+亲爹	qin die	514
+鱼骨头	yu gu tou	424
+啪啪啪	pa pa pa	377
+李梅	li mei	363
+生长激素	sheng zhang ji su	278
+肠胃炎	chang wei yan	275
+第五十	di wu shi	275
+教务长	jiao wu zhang	260
+法学系	fa xue xi	256
+小姐姐	xiao jie jie	256
+幼年时	you nian shi	256
+娱乐室	yu le shi	253
+美国籍	mei guo ji	251
+机械系	ji xie xi	248
+已出版	yi chu ban	245
+练习赛	lian xi sai	241
+歧视性	qi shi xing	239
+按法律	an fa lv	237
+九天玄女	jiu tian xuan nv	237
+抢了先	qiang le xian	237
+造核弹	zao he dan	237
+橡胶树	xiang jiao shu	237
+飞行队	fei xing dui	232
+六千元	liu qian yuan	232
+三十六年	san shi liu nian	232
+临死时	lin si shi	227
+令人尊敬	ling ren zun jing	227
+远渡重洋	yuan du chong yang	227
+补给线	bu ji xian	223
+大砍刀	da kan dao	221
+弹道导弹	dan dao dao dan	221
+公告牌	gong gao pai	221
+卡拉扬	ka la yang	221
+武术界	wu shu jie	221
+扯闲篇	che xian pian	214
+固定器	gu ding qi	214
+建筑系	jian zhu xi	214
+军团长	jun tuan zhang	214
+六百年	liu bai nian	214
+敏感区	min gan qu	214
+十月十日	shi yue shi ri	214
+选举制度	xuan ju zhi du	214
+战败后	zhan bai hou	214
+站得住	zhan de zhu	214
+历史观	li shi guan	207
+参照系	can zhao xi	206
+储备库	chu bei ku	206
+居住于	ju zhu yu	206
+墨水笔	mo shui bi	206
+数量比	shu liang bi	206
+统计图	tong ji tu	206
+系教授	xi jiao shou	206
+西印度	xi yin du	206
+新开辟	xin kai pi	206
+大麻花	da ma hua	193
+反向传播	fan xiang chuan bo	193
+斗牛舞	dou niu wu	193
+辅助系统	fu zhu xi tong	193
+工字钢	gong zi gang	193
+混合气	hun he qi	193
+急行军	ji xing jun	193
+建立关系	jian li guan xi	193
+老母鸡	lao mu ji	193
+卢俊义	lu jun yi	193
+塞拉斯	sai la si	193
+批条子	pi tiao zi	193
+潜在性	qian zai xing	193
+视觉艺术	shi jue yi shu	193
+突击手	tu ji shou	193
+味道鲜	wei dao xian	193
+无连接	wu lian jie	193
+无信仰	wu xin yang	193
+族元素	zu yuan su	193
+先遣队	xian qian dui	193
+消炎药	xiao yan yao	193
+谢菲尔德	xie fei er de	193
+移动性	yi dong xing	193
+滞留时间	zhi liu shi jian	193
+仲裁法	zhong cai fa	193
+自成体系	zi cheng ti xi	193
+大名府	da ming fu	189
+新建议	xin jian yi	176
+代表建议	dai biao jian yi	164
+体温度	ti wen du	163
+副指挥	fu zhi hui	158
+自由鸟	zi you niao	152
+苦杏仁	ku xing ren	149
+法律化	fa lv hua	146
+控制组	kong zhi zu	145
+检疫部门	jian yi bu men	141
+连续犯	lian xu fan	141
+军事学校	jun shi xue xiao	139
+控制终端	kong zhi zhong duan	139
+三巨头	san ju tou	139
+黑盒子	hei he zi	137
+金斯利	jin si li	137
+商业交易	shang ye jiao yi	136
+市场监督	shi chang jian du	136
+卢瑟福	lu se fu	135
+打江山	da jiang shan	134
+当年度	dang nian du	134
+金融报	jin rong bao	134
+策划员	ce hua yuan	133
+电力线	dian li xian	133
+游戏速度	you xi su du	133
+攻击机	gong ji ji	131
+混合机	hun he ji	131
+交易网站	jiao yi wang zhan	131
+因受到	yin shou dao	130
+启动机	qi dong ji	129
+洋红色	yang hong se	128
+只需用	zhi xu yong	128
+重大胜利	zhong da sheng li	128
+运行轨道	yun xing gui dao	127
+成长于	cheng zhang yu	125
+老战士	lao zhan shi	125
+内在关系	nei zai guan xi	125
+变阻器	bian zu qi	123
+军事任务	jun shi ren wu	123
+每回合	mei hui he	123
+以感谢	yi gan xie	123
+运营部	yun ying bu	123
+只满足	zhi man zu	123
+白银市	bai yin shi	122
+生理性	sheng li xing	121
+自然带	zi ran dai	121
+高效性	gao xiao xing	119
+军事教育	jun shi jiao yu	119
+可燃性	ke ran xing	119
+脓疱	nong pao	119
+宣传媒体	xuan chuan mei ti	118
+立即执行	li ji zhi xing	117
+半月板	ban yue ban	116
+节流阀	jie liu fa	116
+统计法	tong ji fa	116
+校长助理	xiao zhang zhu li	116
+小茴香	xiao hui xiang	116
+数百亿	shu bai yi	115
+信息素	xin xi su	115
+军事人员	jun shi ren yuan	113
+靠背椅	kao bei yi	113
+少年队	shao nian dui	113
+十三大	shi san da	113
+警示语	jing shi yu	112
+译制片	yi zhi pian	112
+时速达	shi su da	111
+实验组	shi yan zu	111
+大降价	da jiang jia	110
+数学语言	shu xue yu yan	110
+所在地点	suo zai di dian	110
+世界形势	shi jie xing shi	109
+国际站	guo ji zhan	107
+取得一致	qu de yi zhi	107
+实地测试	shi di ce shi	107
+消耗战	xiao hao zhan	107
+小吃部	xiao chi bu	107
+乐曲声	yue qu sheng	107
+月光曲	yue guang qu	107
+场效应	chang xiao ying	106
+麦克雷	mai ke lei	106
+已落实	yi luo shi	106
+据初步	ju chu bu	105
+无根据	wu gen ju	105
+做生日	zuo sheng ri	105
+交互系统	jiao hu xi tong	104
+电力线路	dian li xian lu	103
+建立者	jian li zhe	103
+难以接近	nan yi jie jin	103
+西藏人	xi zang ren	103
+土地租赁	tu di zu lin	101
+医疗系统	yi liao xi tong	101
+中和剂	zhong he ji	101
+议会制	yi hui zhi	100
+正离子	zheng li zi	100
+天山雪	tian shan xue	99
+前五强	qian wu qiang	98
+医疗体系	yi liao ti xi	98
+项目单	xiang mu dan	98
+自高自大	zi gao zi da	98
+大体积	da ti ji	97
+汉族人	han zu ren	97
+死读书	si du shu	97
+沿河路	yan he lu	95
+贴附	tie fu	95
+陨石雨	yun shi yu	95
+故事集	gu shi ji	94
+前进到	qian jin dao	94
+辩论时	bian lun shi	93
+郭子仪	guo zi yi	93
+延期到	yan qi dao	93
+自自然然	zi zi ran ran	93
+病例数	bing li shu	92
+鼓励性	gu li xing	92
+演奏技巧	yan zou ji qiao	92
+提取率	ti qu lv	92
+艺术展览	yi shu zhan lan	92
+尤里卡	you li ka	92
+登记员	deng ji yuan	91
+呼叫器	hu jiao qi	91
+以一年	yi yi nian	91
+鱼跃龙门	yu yue long men	91
+间质性	jian zhi xing	89
+收录于	shou lu yu	89
+直接性	zhi jie xing	89
+自白书	zi bai shu	89
+雕刻师	diao ke shi	88
+未来主义	wei lai zhu yi	88
+中文大学	zhong wen da xue	88
+扮演角色	ban yan jue se	87
+敏感程度	min gan cheng du	87
+做丈夫	zuo zhang fu	87
+强刺激	qiang ci ji	86
+五年期	wu nian qi	86
+舟船	zhou chuan	86
+回旋曲	hui xuan qu	85
+始皇帝	shi huang di	85
+世界奇观	shi jie qi guan	85
+碳化物	tan hua wu	85
+中印关系	zhong yin guan xi	85
+管制区	guan zhi qu	83
+河堤上	he di shang	83
+坦克师	tan ke shi	83
+劳改犯	lao gai fan	82
+民告官	min gao guan	82
+气象厅	qi xiang ting	82
+野小子	ye xiao zi	82
+公交系统	gong jiao xi tong	81
+技术局	ji shu ju	81
+私人化	si ren hua	81
+诈骗者	zha pian zhe	80
+阴阳界	yin yang jie	80
+大好处	da hao chu	79
+各线路	ge xian lu	79
+气候学	qi hou xue	79
+广成子	guang cheng zi	76
+结网	jie wang	75
+纪先生	ji xian sheng	75
+商讨对策	shang tao dui ce	75
+遗传信息	yi chuan xin xi	75
+异戊二烯	yi wu er xi	75
+投票箱	tou piao xiang	74
+逐渐得到	zhu jian de dao	74
+珍珠鸡	zhen zhu ji	73
+珠宝盒	zhu bao he	73
+自治领	zi zhi ling	73
+参照点	can zhao dian	70
+期期艾艾	qi qi ai ai	70
+胭脂鱼	yan zhi yu	69
+珍宝岛	zhen bao dao	69
+印第安语	yin di an yu	68
+湖心岛	hu xin dao	65
+清唱剧	qing chang ju	65
+今日事	jin ri shi	63
+铜版画	tong ban hua	63
+高氯酸	gao lv suan	62
+电报局	dian bao ju	61
+枉费心机	wang fei xin ji	59
+宋元	song yuan	58
+安乐椅	an le yi	55
+千斤重担	qian jin zhong dan	55
+湿度计	shi du ji	53
+玩电子	wan dian zi	52
+阿萨姆	a sa mu	51
+宣传性	xuan chuan xing	51
+区委员	qu wei yuan	47
+吸烟室	xi yan shi	47
+案后	an hou	40
+# 词库收了整句、却没收同音的常用那一句（2026-11-26 研究线程：你厕所上好了吗 → 伤好了吗，词库有 伤好了吗 没有 上好了吗）。
+# 有整条就不再造句，所以常用的那句根本出不来。怎么找的：词库里 4 字以上、以 吗/了/吧/呢/没有/啊… 结尾的整句 23,468 条，
+# 每条换一个更常用的同音字或同音双字词，造出词库里没有的写法 140,285 种；电脑在原始语料里数两边次数（count_strings.py，
+# clean 列：前一个字和第一个字能组成常用词的那次不算，我们都没有 不算 们都没有）。另一句至少 10 次且是整句条目的 1.5 倍以上的
+# 才补；只差 的/得/地 的不补。逐条审，去掉半截句（实是什么、些什么啊）、粗口、生造的，留 115 条。权重放在原条目上面、
+# 不到它的两倍：原权重 ×（1 + 另一句次数 /（两边次数 + 1））。原条目不删。上好了吗 不在里面：语料里 伤好了吗 30 次、上好了吗 9 次。
+他为什么	ta wei shen me	601
+就起来了	jiu qi lai le	154
+就不会了	jiu bu hui le	491
+就下来了	jiu xia lai le	391
+就上来了	jiu shang lai le	377
+宝宝怎么	bao bao zen me	240
+在看什么	zai kan shen me	349
+跳出来了	tiao chu lai le	5381
+已经疯了	yi jing feng le	431
+带回来了	dai hui lai le	328
+记起来了	ji qi lai le	206
+梦到我了	meng dao wo le	449
+都不会了	dou bu hui le	417
+不知什么	bu zhi shen me	367
+意思都没	yi si dou mei	241
+收不住了	shou bu zhu le	1044
+就悲剧了	jiu bei ju le	449
+昨晚没有	zuo wan mei you	399
+长起来了	zhang qi lai le	241
+我回复了	wo hui fu le	412
+太悲剧了	tai bei ju le	410
+不起你了	bu qi ni le	414
+等出来了	deng chu lai le	255
+你在家啊	ni zai jia a	182
+受不住了	shou bu zhu le	946
+不像话了	bu xiang hua le	241
+我想他了	wo xiang ta le	394
+那下雪了	na xia xue le	388
+他不爱我了	ta bu ai wo le	395
+听习惯了	ting xi guan le	206
+书太多了	shu tai duo le	201
+穿过去了	chuan guo qu le	381
+叫做什么	jiao zuo shen me	407
+不想等了	bu xiang deng le	222
+我悲剧了	wo bei ju le	352
+卖的什么	mai de shen me	344
+意识都没	yi shi dou mei	249
+他背叛了	ta bei pan le	425
+你就得瑟吧	ni jiu de se ba	374
+都花完了	dou hua wan le	373
+有一个月了	you yi ge yue le	1153
+即使到了	ji shi dao le	338
+些什么呀	xie shen me ya	727
+已经养了	yi jing yang le	163
+在做些什么	zai zuo xie shen me	340
+不说算了	bu shuo suan le	178
+答应了吗	da ying le ma	230
+太啰嗦了	tai luo suo le	43
+你不会了	ni bu hui le	349
+你悲剧了	ni bei ju le	367
+老实呆着吧	lao shi dai zhe ba	363
+路上了吗	lu shang le ma	148
+那下雨了	na xia yu le	336
+一直到了	yi zhi dao le	344
+当做什么	dang zuo shen me	353
+太苏了吧	tai su le ba	55
+太哇塞了	tai wa sai le	71
+我要删了	wo yao shan le	11
+关她什么	guan ta shen me	988
+不出了吗	bu chu le ma	177
+带不了了	dai bu liao le	322
+打错了吗	da cuo le ma	204
+老师了吧	lao shi le ba	209
+答应了吧	da ying le ba	205
+我们有吗	wo men you ma	2
+揪起来了	jiu qi lai le	153
+约出来了	yue chu lai le	22
+我问他了	wo wen ta le	322
+那什么啊	na shen me a	323
+你在家嘛	ni zai jia ma	173
+被充值了	bei chong zhi le	327
+露出来吧	lu chu lai ba	306
+不能再熟了	bu neng zai shu le	211
+反应什么	fan ying shen me	300
+啰嗦什么	luo suo shen me	339
+又受到了	you shou dao le	1406
+撑不下了	cheng bu xia le	204
+登机了吧	deng ji le ba	329
+冲不动了	chong bu dong le	143
+心里是什么	xin li shi shen me	273
+被打上了	bei da shang le	213
+性格好吧	xing ge hao ba	172
+拽起来了	zhuai qi lai le	24
+别啰嗦了	bie luo suo le	355
+又便宜了	you bian yi le	316
+太吊了吧	tai diao le ba	282
+吊炸天了	diao zha tian le	200
+我接触了	wo jie chu le	330
+包的是什么	bao de shi shen me	4
+这就起了	zhe jiu qi le	282
+你很拽啊	ni hen zhuai a	20
+不隔脚吗	bu ge jiao ma	94
+你养了吗	ni yang le ma	163
+又省下了	you sheng xia le	226
+长了不少啊	zhang le bu shao a	299
+太素了吧	tai su le ba	48
+不说他了	bu shuo ta le	322
+窜起来了	cuan qi lai le	137
+又发不了	you fa bu le	30
+劈哩叭啦	pi li ba la	10
+这是成了	zhe shi cheng le	303
+早就签了	zao jiu qian le	132
+反应了什么	fan ying le shen me	283
+我带着呢	wo dai zhe ne	239
+噗出来了	pu chu lai le	20
+话就是了	hua jiu shi le	13
+滋滋啦啦	zi zi la la	104
+办完了吧	ban wan le ba	216
+给复活了	gei fu huo le	262
+自己宰了	zi ji zai le	280
+麻将糊了	ma jiang hu le	160
+啰嗦死了	luo suo si le	306
+你带着吧	ni dai zhe ba	297
+和好了吧	he hao le ba	201
+定酒店了吗	ding jiu dian le ma	285

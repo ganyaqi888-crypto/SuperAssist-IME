@@ -1,0 +1,19 @@
+id: org.cyime.community.ai_assistant
+name: AI 全能助手
+icon: "AI"
+description: 独立问答、自定义提示词技能、连续对话与确定性本地计算。技能下拉选择后生成，分析与可复制回复分区显示。复制、插入与替换由用户点击触发，不自动发送消息。
+version: 0.1.5
+type: tool
+activation: multi
+entry: main.lua
+minHostVersion: 1.16.8
+toolbarButtons:
+  - id: org.cyime.community.ai_assistant:open
+    label: AI 助手
+    action: open_panel
+network:
+  allowCustomHosts: true
+capabilities:
+  tool:
+    display: passive
+    context: field

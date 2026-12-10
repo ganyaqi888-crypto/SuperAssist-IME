@@ -1,0 +1,413 @@
+{
+  "schema": 1,
+  "licenses": [
+    {
+      "path": "app/src/main/assets/licenses/office/pugixml-1.15-MIT.txt",
+      "url": "https://raw.githubusercontent.com/zeux/pugixml/v1.15/LICENSE.md",
+      "sha256": "0d0b3772af2fa45628a548a3b34583707ebcc68bb6f83ec48ca273aab4a510f1",
+      "bytes": 1079
+    },
+    {
+      "path": "app/src/main/assets/licenses/office/botan-3.14.1-BSD.txt",
+      "url": "https://raw.githubusercontent.com/randombit/botan/3.14.1/license.txt",
+      "sha256": "758ea6b4a65d5611bf79c24920f92473ef44bdde0b3b97fa578470a0ffc34f14",
+      "bytes": 1311
+    },
+    {
+      "path": "app/src/main/assets/licenses/office/fmt-11.2.0-MIT.txt",
+      "url": "https://raw.githubusercontent.com/fmtlib/fmt/11.2.0/LICENSE",
+      "sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8",
+      "bytes": 1431
+    },
+    {
+      "path": "app/src/main/assets/licenses/office/md4c-0.5.2-MIT.txt",
+      "url": "https://raw.githubusercontent.com/mity/md4c/release-0.5.2/LICENSE.md",
+      "sha256": "d30937367d5413e7eaa218b1640b8946ff76fd34d97152f6979fd96169d5d0fc",
+      "bytes": 1096
+    },
+    {
+      "path": "app/src/main/assets/licenses/office/miniz-3.1.1-MIT.txt",
+      "url": "https://raw.githubusercontent.com/richgel999/miniz/3.1.1/LICENSE",
+      "sha256": "0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3",
+      "bytes": 1184
+    },
+    {
+      "path": "app/src/main/assets/licenses/office/nlohmann-json-3.12.0-MIT.txt",
+      "url": "https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT",
+      "sha256": "46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+      "bytes": 1076
+    },
+    {
+      "path": "app/src/main/assets/licenses/office/openjpeg-2.5.4-BSD.txt",
+      "url": "https://raw.githubusercontent.com/uclouvain/openjpeg/v2.5.4/LICENSE",
+      "sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6",
+      "bytes": 2112
+    },
+    {
+      "path": "app/src/main/assets/licenses/office/utfcpp-4.0.9-BSL.txt",
+      "url": "https://raw.githubusercontent.com/nemtrif/utfcpp/v4.0.9/LICENSE",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "bytes": 1338
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/slimt-COPYRIGHT.txt",
+      "url": "https://raw.githubusercontent.com/DavidVentura/slimt/fdc0f98706b193bf17cb419f2fe08bf1d9913607/COPYRIGHT",
+      "sha256": "721a6489c332a985450438b16be6f3662a6bf012abfd840fd5506fb4044ef277",
+      "bytes": 1421
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/espeak-ng-GPL-3.0.txt",
+      "url": "https://raw.githubusercontent.com/csukuangfj/espeak-ng/ed530aa113046142eb5115cf2fc9157854d0ffe1/COPYING",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "bytes": 35147
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/onnxruntime-1.28.0-MIT.txt",
+      "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.0/LICENSE",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "bytes": 1073
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/boost-1.89.0-BSL.txt",
+      "url": "https://raw.githubusercontent.com/boostorg/boost/boost-1.89.0/LICENSE_1_0.txt",
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "bytes": 1338
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/llvm-libcxx-NOTICE.txt",
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-20.1.4/libcxx/LICENSE.TXT",
+      "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+      "bytes": 16703
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/slimt-GPL-2.0.txt",
+      "url": "https://raw.githubusercontent.com/DavidVentura/slimt/fdc0f98706b193bf17cb419f2fe08bf1d9913607/LICENSE",
+      "bytes": 18092,
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/piper-phonemize-MIT.txt",
+      "url": "https://raw.githubusercontent.com/csukuangfj/piper-phonemize/f3ff95afc03640bc1399e113e83361192a2fafb4/LICENSE.md",
+      "bytes": 1071,
+      "sha256": "13746d509d74e55ea2265fbef204bb7cdbf84a8315b0207e988326cb54387028"
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/piper-uni-algo.txt",
+      "url": "https://raw.githubusercontent.com/csukuangfj/piper-phonemize/f3ff95afc03640bc1399e113e83361192a2fafb4/licenses/uni-algo/LICENSE.md",
+      "bytes": 2208,
+      "sha256": "c55648b02873556d6ab2de14938998101fda3a0f293337542af9196435def318"
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/librime-LICENSE.txt",
+      "source_archive": "librime-1141816890b0.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/ximeiorg/librime/tar.gz/1141816890b0d675dc1223f79cb0bd328d7b3fdd",
+      "sha256": "f67d27a6d2d586fcfed4b4c886a83747095396a39b6641e18e855086be2ec400",
+      "bytes": 1513
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/librime-include-COPYING.darts-clone.txt",
+      "source_archive": "librime-1141816890b0.tar.gz",
+      "source_member": "include/COPYING.darts-clone",
+      "url": "https://codeload.github.com/ximeiorg/librime/tar.gz/1141816890b0d675dc1223f79cb0bd328d7b3fdd",
+      "sha256": "11bf6ca180d01e60656cd3cbe65cff95b738afe4ca5a8a66b9dd1ec594a41d2f",
+      "bytes": 1481
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/librime-lua-LICENSE.txt",
+      "source_archive": "librime-lua-ec52e48ea18f.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/hchunhui/librime-lua/tar.gz/ec52e48ea18f11af37717a01c337f853215cf70b",
+      "sha256": "c6bd4f58b13ae9d45c5e53adddeea5049114a25862797c6c6f64920431eea249",
+      "bytes": 1520
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/Lua-5.4-MIT.txt",
+      "source_archive": "librime-lua-deps-fa40fadd8af1.tar.gz",
+      "source_member": "lua5.4/lua.h (license block)",
+      "url": "https://codeload.github.com/hchunhui/librime-lua/tar.gz/fa40fadd8af1e5b1fbd55703ccbd54476956d74c",
+      "sha256": "3095b996addbc7d4b0414ef55166b00b91bff8709a79b667e7177ff0430a366c",
+      "bytes": 1262
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/librime-octagram-LICENSE.txt",
+      "source_archive": "librime-octagram-dfcc15115788.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/lotem/librime-octagram/tar.gz/dfcc15115788c828d9dd7b4bff68067d3ce2ffb8",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "bytes": 35147
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/librime-predict-LICENSE.txt",
+      "source_archive": "librime-predict-920bd41ebf6f.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/rime/librime-predict/tar.gz/920bd41ebf6f9bf6855d14fbe80212e54e749791",
+      "sha256": "9b1bbdf15a381884b47dfd9422e68f6382170b2841c476afc076f2d448c7a59f",
+      "bytes": 1502
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/snappy-COPYING.txt",
+      "source_archive": "snappy-6281a07b7e08.tar.gz",
+      "source_member": "COPYING",
+      "url": "https://codeload.github.com/google/snappy/tar.gz/6281a07b7e08629884ec93a89fea6e05c62e599c",
+      "sha256": "55172044f7e241207117448a4d9d6ba1d0925c8ad66b5d4c08c70adfa9cc3de6",
+      "bytes": 2645
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/snappy-COPYING.notestdata.txt",
+      "source_archive": "snappy-6281a07b7e08.tar.gz",
+      "source_member": "COPYING.notestdata",
+      "url": "https://codeload.github.com/google/snappy/tar.gz/6281a07b7e08629884ec93a89fea6e05c62e599c",
+      "sha256": "5221a36a801b981fbdfda7b87db64cff231a3b88223a066c325411b539df796f",
+      "bytes": 1475
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/glog-COPYING.txt",
+      "source_archive": "glog-7b134a5c82c0.tar.gz",
+      "source_member": "COPYING",
+      "url": "https://codeload.github.com/google/glog/tar.gz/7b134a5c82c0c0b5698bb6bf7a835b230c5638e4",
+      "sha256": "136d48dea7a681413691f3db3098f6cf5ffaa3119d96d97bb83b8cff3ce38c4a",
+      "bytes": 1479
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/leveldb-LICENSE.txt",
+      "source_archive": "leveldb-99b3c03b3284.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/google/leveldb/tar.gz/99b3c03b3284f5886f9ef9a4ef703d57373e61be",
+      "sha256": "ccc19f1da0798ed666609b65a5b44dd8b3abe6fc08b9c0592eb76e82e174db19",
+      "bytes": 1484
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/yaml-cpp-LICENSE.txt",
+      "source_archive": "yaml-cpp-2f86d13775d1.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/jbeder/yaml-cpp/tar.gz/2f86d13775d119edbb69af52e5f566fd65c6953b",
+      "sha256": "aa6fcc27be034e41e21dd832f9175bfe694a48491d9e14ff0fa278e19ad14f1b",
+      "bytes": 1061
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/marisa-trie-COPYING.md.txt",
+      "source_archive": "marisa-trie-3e87d53b78e1.tar.gz",
+      "source_member": "COPYING.md",
+      "url": "https://codeload.github.com/s-yata/marisa-trie/tar.gz/3e87d53b78e15f2f43783d5e376561a8c9722051",
+      "sha256": "edf58dab34c3dc239ba4ba2d5d3d844d8c5b442aa4dd1149fac81b2d8c6cb8d1",
+      "bytes": 2275
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/opencc-LICENSE.txt",
+      "source_archive": "opencc-e9f3bb3fa1d0.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/BYVoid/OpenCC/tar.gz/e9f3bb3fa1d058fe2fd4f096503222854bdc31ab",
+      "sha256": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
+      "bytes": 9165
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/opencc-deps-darts-clone-0.32h-COPYING.md.txt",
+      "source_archive": "opencc-e9f3bb3fa1d0.tar.gz",
+      "source_member": "deps/darts-clone-0.32h/COPYING.md",
+      "url": "https://codeload.github.com/BYVoid/OpenCC/tar.gz/e9f3bb3fa1d058fe2fd4f096503222854bdc31ab",
+      "sha256": "c6ab19db56ed127201dfb05346ea702ab53c4e387f43eafc343a7f4c2f2ae91e",
+      "bytes": 1320
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/slimt-COPYRIGHT.txt",
+      "source_archive": "slimt-fdc0f98706b1.tar.gz",
+      "source_member": "COPYRIGHT",
+      "url": "https://codeload.github.com/DavidVentura/slimt/tar.gz/fdc0f98706b193bf17cb419f2fe08bf1d9913607",
+      "sha256": "721a6489c332a985450438b16be6f3662a6bf012abfd840fd5506fb4044ef277",
+      "bytes": 1421
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/slimt-LICENSE.txt",
+      "source_archive": "slimt-fdc0f98706b1.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/DavidVentura/slimt/tar.gz/fdc0f98706b193bf17cb419f2fe08bf1d9913607",
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "bytes": 18092
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sentencepiece-LICENSE.txt",
+      "source_archive": "sentencepiece-8cbdf1379428.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/browsermt/sentencepiece/tar.gz/8cbdf13794284c30877936f91c6f31e2c1d5aef7",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/ruy-LICENSE.txt",
+      "source_archive": "ruy-c04e5e52ae6b.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/google/ruy/tar.gz/c04e5e52ae6b144f74ac032652e3c538bda15c9b",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-onnx-LICENSE.txt",
+      "source_archive": "sherpa-onnx-11afbd009a7f.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/k2-fsa/sherpa-onnx/tar.gz/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/espeak-ng-COPYING.txt",
+      "source_archive": "espeak-ng-ed530aa11304.tar.gz",
+      "source_member": "COPYING",
+      "url": "https://codeload.github.com/csukuangfj/espeak-ng/tar.gz/ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "bytes": 35147
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/espeak-ng-COPYING.APACHE.txt",
+      "source_archive": "espeak-ng-ed530aa11304.tar.gz",
+      "source_member": "COPYING.APACHE",
+      "url": "https://codeload.github.com/csukuangfj/espeak-ng/tar.gz/ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/espeak-ng-COPYING.BSD2.txt",
+      "source_archive": "espeak-ng-ed530aa11304.tar.gz",
+      "source_member": "COPYING.BSD2",
+      "url": "https://codeload.github.com/csukuangfj/espeak-ng/tar.gz/ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "sha256": "a8b0c1c7d7af6c0415c068be8cf373799d1a42b0707b79dc4ccfcaf593cd902d",
+      "bytes": 1244
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/espeak-ng-COPYING.UCD.txt",
+      "source_archive": "espeak-ng-ed530aa11304.tar.gz",
+      "source_member": "COPYING.UCD",
+      "url": "https://codeload.github.com/csukuangfj/espeak-ng/tar.gz/ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "sha256": "be029c50df83105a810e391778b6edcb522d6cb4b4e142332aca54437a499bf7",
+      "bytes": 2788
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/piper-phonemize-LICENSE.md.txt",
+      "source_archive": "piper-phonemize-f3ff95afc036.tar.gz",
+      "source_member": "LICENSE.md",
+      "url": "https://codeload.github.com/csukuangfj/piper-phonemize/tar.gz/f3ff95afc03640bc1399e113e83361192a2fafb4",
+      "sha256": "13746d509d74e55ea2265fbef204bb7cdbf84a8315b0207e988326cb54387028",
+      "bytes": 1071
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/opendocument-core-LICENSE.txt",
+      "source_archive": "opendocument-core-03f676ce16e8.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/opendocument-app/OpenDocument.core/tar.gz/03f676ce16e8f2d1a46290391580d2c361e19e95",
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "bytes": 16726
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/cpuinfo-LICENSE.txt",
+      "source_archive": "cpuinfo-082deffc80ce.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://codeload.github.com/pytorch/cpuinfo/tar.gz/082deffc80ce517f81dc2f3aebe6ba671fcd09c9",
+      "sha256": "8e7e60636c3aa0cb03571a1a841ce5697f9551ff92b3c426c2561613d15ade70",
+      "bytes": 1424
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/cpuinfo-deps-clog-LICENSE.txt",
+      "source_archive": "cpuinfo-082deffc80ce.tar.gz",
+      "source_member": "deps/clog/LICENSE",
+      "url": "https://codeload.github.com/pytorch/cpuinfo/tar.gz/082deffc80ce517f81dc2f3aebe6ba671fcd09c9",
+      "sha256": "68a14c3e79add023eecd83d611e73f05b8bf1d16852efeb7eb4033a96736da9e",
+      "bytes": 1384
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-kaldi-native-fbank-LICENSE.txt",
+      "source_archive": "sherpa-kaldi-native-fbank.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://github.com/csukuangfj/kaldi-native-fbank/archive/refs/tags/v1.22.3.tar.gz",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-kaldi-decoder-LICENSE.txt",
+      "source_archive": "sherpa-kaldi-decoder.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://github.com/k2-fsa/kaldi-decoder/archive/refs/tags/v0.3.0.tar.gz",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-simple-sentencepiece-LICENSE.txt",
+      "source_archive": "sherpa-simple-sentencepiece.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://github.com/pkufool/simple-sentencepiece/archive/refs/tags/v0.7.tar.gz",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "bytes": 11357
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-json-LICENSE.MIT.txt",
+      "source_archive": "sherpa-json.tar.gz",
+      "source_member": "LICENSE.MIT",
+      "url": "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz",
+      "sha256": "46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603",
+      "bytes": 1076
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-hclust-cpp-LICENSE.txt",
+      "source_archive": "sherpa-hclust-cpp.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://github.com/csukuangfj/hclust-cpp/archive/refs/tags/2026-02-25.tar.gz",
+      "sha256": "e361d842da1d290351860ad6dcce2673a1e42e4f873a3ae1ff4eb92c6adaa882",
+      "bytes": 1483
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-eigen-COPYING.APACHE.txt",
+      "source_archive": "sherpa-eigen.tar.gz",
+      "source_member": "COPYING.APACHE",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+      "sha256": "03379001a7b12a2ec997a25554247d985270b353c10d5bafee9ac8d6519820b7",
+      "bytes": 11362
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-eigen-COPYING.BSD.txt",
+      "source_archive": "sherpa-eigen.tar.gz",
+      "source_member": "COPYING.BSD",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+      "sha256": "51928dce36213c5333ba3172e847d735d4c6e9b7ff2722a326c49067155b82eb",
+      "bytes": 1517
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-eigen-COPYING.MINPACK.txt",
+      "source_archive": "sherpa-eigen.tar.gz",
+      "source_member": "COPYING.MINPACK",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+      "sha256": "c87b7f8ee88f6195e91743820c00354833583aef091b72e2d4a49c8e28e798a0",
+      "bytes": 2193
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-eigen-COPYING.MPL2.txt",
+      "source_archive": "sherpa-eigen.tar.gz",
+      "source_member": "COPYING.MPL2",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+      "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+      "bytes": 16727
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-eigen-COPYING.README.txt",
+      "source_archive": "sherpa-eigen.tar.gz",
+      "source_member": "COPYING.README",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+      "sha256": "db640ff2bd90c6abd6a4d3fbb351e0ee4d555417cf840492054d1cbb2ea85644",
+      "bytes": 264
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-eigen-LICENSE.txt",
+      "source_archive": "sherpa-eigen.tar.gz",
+      "source_member": "LICENSE",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+      "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+      "bytes": 16725
+    },
+    {
+      "path": "app/src/main/assets/licenses/native/sherpa-openfst-COPYING.txt",
+      "source_archive": "sherpa-openfst.tar.gz",
+      "source_member": "COPYING",
+      "url": "https://github.com/csukuangfj/openfst/archive/refs/tags/v1.8.5-2026-07-09.tar.gz",
+      "sha256": "4300529197035fd3452350718a0b8cee984e9412c9932d7f35fcde849fc97a4b",
+      "bytes": 559
+    }
+  ]
+}

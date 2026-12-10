@@ -1,0 +1,75 @@
+# App ProGuard rules
+-dontobfuscate
+
+-optimizations !class/merging/*
+
+# Keep utility classes used by Application and services
+-keep class com.kingzcheung.xime.util.** { *; }
+
+# luaj 插件运行时: 库注册依赖反射（bind 通过 getConstructor/getMethod 按名查找实现类），
+# R8 无法静态发现 Bit32LibV 等实现类，整体保留不裁剪
+-keep class org.luaj.vm2.** { *; }
+
+# luaj 可选依赖（Android 上不存在）：JSR-223 script / bcel 后端 / JDK 内部类
+-dontwarn javax.script.**
+-dontwarn org.apache.bcel.**
+-dontwarn com.sun.nio.file.**
+-dontwarn kotlin.Cloneable$DefaultImpls
+
+# Keep Kotlin stdlib classes used by plugins via parent classloader
+# Plugins use compileOnly(plugin-core), so Kotlin stdlib resolves from host app.
+# R8 strips unused stdlib methods — these rules ensure plugins can call them.
+-keep class kotlin.Metadata { *; }
+
+-keep class com.kingzcheung.xime.plugin.** { *; }
+-keepclassmembers class com.kingzcheung.xime.plugin.** { *; }
+
+-keep class com.kingzcheung.xime.rime.** { *; }
+-keep class com.kingzcheung.xime.**Jni** { *; }
+
+-keepattributes SourceFile,LineNumberTable
+
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean
+
+-processkotlinnullchecks remove
+# Kotlin configuration fields are read by sherpa-onnx JNI.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+
+# Kokoro JNI calls invoke(float[]) on this callback by its JVM signature.
+# Keeping only the sherpa API does not protect the anonymous callback from R8
+# deleting/rewriting its typed invoke method (the erased Function1 bridge remains).
+-keep class com.kingzcheung.xime.learning.NeuralEnglishSpeaker$* {
+    java.lang.Integer invoke(float[]);
+}
+
+# OCR native bindings construct these classes and access their members by name.
+-keep class ai.onnxruntime.** { *; }
+-keep class org.opencv.** { *; }
+
+# CPU 测速：电脑上的校准脚本用 app_process 直接跑 main（tools/ime_lab/cpu_bench_calibrate.py），正式包也要留着。
+-keep class com.kingzcheung.xime.runtime.adaptation.CpuBenchmark {
+    public static void main(java.lang.String[]);
+    native <methods>;
+}
+
+# 九键主体 T9KeyboardContent 和它的 lambda 钉住，不让 R8 往里内联、不改参数表（11-30 正式包一弹九键就闪退）。
+# R8 把几十个 lambda 内联进这个可组合函数后，它用到 257 个寄存器（上一个包正好 256）；最后一个参数 $changed 落在 v256，
+# R8 却把它直接写进只有 8 位寄存器号的指令（and-int），256 截成了 v0，v0 里是 shadowShapeRadius（Float），ART 校验报
+# 「register v0 has type Float but expected Integer」，整个 T9KeyboardLayoutKt 类加载不了。T9 代码没人改，是别处改动
+# （表情三个补丁）让寄存器多了一个才碰上。钉住后 lambda 留在外面，这个函数是 247 个寄存器。方法体照常优化、照常裁剪。
+# 以后任何带参数的方法在正式包里到 257 个寄存器都可能这样崩：出包后可用 dexdump 看 registers，接近 256 的要拆。
+-keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.keyboard.T9KeyboardLayoutKt {
+    *** T9KeyboardContent*(...);
+}
+
+# KeyboardView 的内容 lambda 同理（12-01）：加了键盘下方那排按钮后它到了 261 个寄存器（上一个包 252）。
+# 那一排的外壳挪成单独函数 KeyboardBottomRowHost 后还有 257，所以把 KeyboardView 和它的 lambda 也钉住，
+# 不让 R8 把里层 lambda 再内联进外层。
+-keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.keyboard.KeyboardViewKt {
+    *** KeyboardView*(...);
+    *** KeyboardBottomRowHost*(...);
+    *** KeyboardVoiceNoticeLayer*(...);
+    *** KeyboardSchemePreparingLayer*(...);
+    *** KeyboardDeployOverlay*(...);
+}

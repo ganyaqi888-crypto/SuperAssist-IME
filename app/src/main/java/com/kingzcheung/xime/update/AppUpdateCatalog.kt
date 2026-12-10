@@ -1,0 +1,146 @@
+package com.kingzcheung.xime.update
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/** 本项目在 GitHub 发布的 Android 正式版。 */
+data class AppRelease(
+    val version: String,
+    val tag: String,
+    val pageUrl: String,
+    /** 这台设备该装的安装包（同版本类型、同架构）；发布里没有时为 null，只能去发布页。 */
+    val asset: AppReleaseAsset?,
+    /**
+     * 这一版和中间跳过的各版的发布说明（Release 正文，即 docs/<x.y.z>.md），新的在前；
+     * 只收比现在装的新的版本，见 [AppUpdateCatalog.latest] 的 current。取不到时为空。
+     */
+    val notes: List<ReleaseNote> = emptyList(),
+    /** 同架构的另一种版本：装着完整版时是轻量版，装着轻量版时是完整版；发布里没有时为 null。用户可以改下这一个。 */
+    val otherEdition: AppReleaseAsset? = null,
+) {
+    /** 改下另一种版本（轻量版 ↔ 完整版）。 */
+    fun switchEdition(): AppRelease = copy(asset = otherEdition, otherEdition = asset)
+}
+
+data class AppReleaseAsset(
+    val name: String,
+    val url: String,
+    val sizeBytes: Long,
+    val sha256: String?,
+    /** [url] 下不动时依次换的线路；只在有 sha256 时使用，下载后照样校验。 */
+    val mirrors: List<String> = emptyList(),
+)
+
+/** 仅接受本分支的正式版和安装包；上游 CyIME 的版本、签名及功能集与本应用不同。 */
+object AppUpdateCatalog {
+    const val REPOSITORY_URL = "https://github.com/ganyaqi888-crypto/SuperAssist-IME"
+    const val RELEASES_API = "https://api.github.com/repos/ganyaqi888-crypto/SuperAssist-IME/releases?per_page=30"
+    const val RELEASES_PAGE = "$REPOSITORY_URL/releases"
+
+    // 保留调用形状；地区偏好只影响模型下载，不能切换应用更新所属的仓库。
+    @Suppress("UNUSED_PARAMETER")
+    fun releasesPage(domestic: Boolean): String = RELEASES_PAGE
+
+    fun githubAssetUrl(tag: String, name: String) = "$RELEASES_PAGE/download/$tag/$name"
+
+    /** 安装包名带 -full 的是完整版（内置模型）。 */
+    fun isFullEdition(asset: AppReleaseAsset): Boolean = apkName.find(asset.name)?.groupValues?.get(2) == "-full"
+
+    /**
+     * F-Droid 和用它仓库的客户端。从这些商店装的包由商店推送更新：F-Droid 收录规则不许应用绕过商店自己下载安装新版，
+     * 应用里就不查也不下。
+     */
+    private val STORE_INSTALLERS = setOf(
+        "org.fdroid.fdroid",
+        "org.fdroid.basic",
+        "org.fdroid.fdroid.privileged",
+        "com.looker.droidify",
+        "com.machiav3lli.fdroid",
+    )
+
+    fun isStoreInstaller(installer: String?): Boolean = installer in STORE_INSTALLERS
+
+    private val androidTag = Regex("""^v?(\d+\.\d+\.\d+)$""")
+    // 正式文件名含版本及架构；不接受调试包、其他项目或标签不符的包。
+    private val apkName = Regex("""^SuperAssist-IME-(\d+\.\d+\.\d+)(-full)?-(arm64-v8a|armeabi-v7a|x86_64|x86|universal)\.apk$""")
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun parseVersion(text: String): List<Int> =
+        Regex("""^v?(\d+(?:\.\d+)*)""").find(text.trim())?.groupValues?.get(1)
+            ?.split('.')?.map { it.toIntOrNull() ?: 0 } ?: emptyList()
+
+    fun compareVersions(a: String, b: String): Int {
+        val x = parseVersion(a)
+        val y = parseVersion(b)
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val diff = x.getOrElse(i) { 0 }.compareTo(y.getOrElse(i) { 0 })
+            if (diff != 0) return diff
+        }
+        return 0
+    }
+
+    fun isNewer(candidate: String, current: String): Boolean =
+        parseVersion(candidate).isNotEmpty() && compareVersions(candidate, current) > 0
+
+    /**
+     * 发布列表里版本号最大的 Android 正式版。[full] 是否完整版（内置模型），[abis] 设备支持的架构，按偏好排序；
+     * 安装包按这两项挑，找不到时退到 universal，再没有就只给发布页。同架构的另一种版本放在 [AppRelease.otherEdition]，
+     * 用户想换（完整版换轻量版省空间，或反过来）时可以改下它。
+     * 给了 [current]（现在装的版本）时，[AppRelease.notes] 收齐比它新、到最新这一版为止的各版说明，让用户更新前先看改了什么。
+     */
+    fun latest(releasesJson: String, full: Boolean, abis: List<String>, current: String? = null): AppRelease? {
+        val releases = json.parseToJsonElement(releasesJson) as? JsonArray ?: return null
+        val parsed = releases.mapNotNull { (it as? JsonObject)?.let { release -> parseRelease(release, full, abis) } }
+        val newest = parsed.maxWithOrNull { a, b -> compareVersions(a.version, b.version) } ?: return null
+        if (current == null) return newest
+        val notes = parsed
+            .filter { isNewer(it.version, current) && compareVersions(it.version, newest.version) <= 0 }
+            .flatMap { it.notes }
+            .distinctBy { it.version }
+            .sortedWith { a, b -> compareVersions(b.version, a.version) }
+        return newest.copy(notes = notes)
+    }
+
+    private fun parseRelease(release: JsonObject, full: Boolean, abis: List<String>): AppRelease? {
+        if (release.flag("draft") || release.flag("prerelease")) return null
+        val tag = release.text("tag_name") ?: return null
+        val version = androidTag.find(tag)?.groupValues?.get(1) ?: return null
+        val page = "$RELEASES_PAGE/tag/$tag"
+        if (release.text("html_url")?.let { it != page } == true) return null
+        val assets = runCatching { release["assets"]?.jsonArray }.getOrNull().orEmpty()
+            .mapNotNull { it as? JsonObject }
+            .mapNotNull { asset ->
+                val name = asset.text("name") ?: return@mapNotNull null
+                val match = apkName.find(name) ?: return@mapNotNull null
+                if (match.groupValues[1] != version) return@mapNotNull null
+                val url = asset.text("browser_download_url") ?: return@mapNotNull null
+                if (url != githubAssetUrl(tag, name)) return@mapNotNull null
+                val sha = asset.text("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
+                Triple(match.groupValues[2] == "-full", match.groupValues[3], AppReleaseAsset(name, url, asset.number("size") ?: 0L, sha))
+            }
+        fun pick(edition: Boolean): AppReleaseAsset? = (abis + "universal").firstNotNullOfOrNull { abi ->
+            assets.firstOrNull { it.first == edition && it.second == abi }?.third
+        }
+        val note = release.text("body")?.trim()?.takeIf { it.isNotEmpty() }?.let { ReleaseNote(version, it) }
+        return AppRelease(version, tag, page, pick(full), listOfNotNull(note), pick(!full))
+    }
+
+    private fun JsonObject.text(key: String): String? =
+        runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull()
+
+    private fun JsonObject.flag(key: String): Boolean =
+        runCatching { this[key]?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: false
+
+    private fun JsonObject.number(key: String): Long? =
+        runCatching { this[key]?.jsonPrimitive?.longOrNull }.getOrNull()
+
+    /** 下载目录里留下的安装包名对应的版本；用来清掉已经装上的旧包。 */
+    fun versionOfApk(fileName: String): String? =
+        Regex("""^SuperAssist-IME-(\d+\.\d+\.\d+)(?:-full)?-(?:arm64-v8a|armeabi-v7a|x86_64|x86|universal)\.apk(?:\.part)?$""").find(fileName)?.groupValues?.get(1)
+}

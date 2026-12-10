@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "package": {
+    "name": "@opendocument/odr-core",
+    "version": "7.12.6",
+    "url": "https://registry.npmjs.org/@opendocument/odr-core/-/odr-core-7.12.6.tgz",
+    "bytes": 2557801,
+    "sha256": "71fa3a178ea6ccba4f3968a93b3dbdc768fb2613dabba5085da80087c8287a97",
+    "integrity": "sha512-rjxnuY3jjBFZFrC/mflfphpQlB874FpNCyE5kpRxAScyF3/UXupc/p7uFZ16A0whNKrBoJJmVw4+13VmmwVRgA==",
+    "source_commit": "03f676ce16e8f2d1a46290391580d2c361e19e95",
+    "license": "MPL-2.0"
+  },
+  "files": [
+    {
+      "path": "index.js",
+      "archive_path": "package/index.js",
+      "bytes": 13410,
+      "sha256": "f7c38e05d928aeb670e712bbbe58cf20b54d3d780ee77d7e6e2ac3afbf83031f"
+    },
+    {
+      "path": "odr-core.mjs",
+      "archive_path": "package/odr-core.mjs",
+      "bytes": 96227,
+      "sha256": "82f54e937fa243e61e0fed6be31e886364e3d9252e75fa1b5cbb43f19c9478d6"
+    },
+    {
+      "path": "odr-core.wasm",
+      "archive_path": "package/odr-core.wasm",
+      "bytes": 6774620,
+      "sha256": "0f90ff50d0efe27035e4dfd025fd193a20673698015bddde379fa70a733b350a"
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "parents": {
+    "cyime-original-tree": {
+      "metadata_url": "https://api.github.com/repos/Cyletix/CyIME/git/trees/1da5128d7bd0cacd2427d52181df7013f62010cd?recursive=1",
+      "pins": [
+        {
+          "path": "app/src/main/assets/rime",
+          "commit": "a9d394b6abf1c9223c22830f3e5c6b61b57740c1"
+        },
+        {
+          "path": "app/src/main/jni/librime",
+          "commit": "1141816890b0d675dc1223f79cb0bd328d7b3fdd"
+        },
+        {
+          "path": "app/src/main/jni/librime-lua",
+          "commit": "ec52e48ea18f11af37717a01c337f853215cf70b"
+        },
+        {
+          "path": "app/src/main/jni/librime-lua-deps",
+          "commit": "fa40fadd8af1e5b1fbd55703ccbd54476956d74c"
+        },
+        {
+          "path": "app/src/main/jni/librime-octagram",
+          "commit": "dfcc15115788c828d9dd7b4bff68067d3ce2ffb8"
+        },
+        {
+          "path": "app/src/main/jni/librime-predict",
+          "commit": "920bd41ebf6f9bf6855d14fbe80212e54e749791"
+        },
+        {
+          "path": "app/src/main/jni/snappy",
+          "commit": "6281a07b7e08629884ec93a89fea6e05c62e599c"
+        }
+      ]
+    },
+    "librime-tree": {
+      "metadata_url": "https://api.github.com/repos/ximeiorg/librime/git/trees/1141816890b0d675dc1223f79cb0bd328d7b3fdd?recursive=1",
+      "pins": [
+        {
+          "path": "deps/glog",
+          "commit": "7b134a5c82c0c0b5698bb6bf7a835b230c5638e4"
+        },
+        {
+          "path": "deps/googletest",
+          "commit": "f8d7d77c06936315286eb55f8de22cd23c188571"
+        },
+        {
+          "path": "deps/leveldb",
+          "commit": "99b3c03b3284f5886f9ef9a4ef703d57373e61be"
+        },
+        {
+          "path": "deps/marisa-trie",
+          "commit": "3e87d53b78e15f2f43783d5e376561a8c9722051"
+        },
+        {
+          "path": "deps/opencc",
+          "commit": "e9f3bb3fa1d058fe2fd4f096503222854bdc31ab"
+        },
+        {
+          "path": "deps/yaml-cpp",
+          "commit": "2f86d13775d119edbb69af52e5f566fd65c6953b"
+        }
+      ]
+    },
+    "slimt-tree": {
+      "metadata_url": "https://api.github.com/repos/DavidVentura/slimt/git/trees/fdc0f98706b193bf17cb419f2fe08bf1d9913607?recursive=1",
+      "pins": [
+        {
+          "path": "3rd-party/ruy",
+          "commit": "c04e5e52ae6b144f74ac032652e3c538bda15c9b"
+        },
+        {
+          "path": "3rd-party/sentencepiece",
+          "commit": "8cbdf13794284c30877936f91c6f31e2c1d5aef7"
+        }
+      ]
+    },
+    "ruy": {
+      "url": "https://api.github.com/repos/google/ruy/git/trees/c04e5e52ae6b144f74ac032652e3c538bda15c9b?recursive=1",
+      "submodules": [
+        {
+          "path": "third_party/cpuinfo",
+          "mode": "160000",
+          "type": "commit",
+          "sha": "082deffc80ce517f81dc2f3aebe6ba671fcd09c9"
+        },
+        {
+          "path": "third_party/googletest",
+          "mode": "160000",
+          "type": "commit",
+          "sha": "6c58c11d5497b6ee1df3cb400ce30deb72fc28c0"
+        }
+      ]
+    },
+    "snappy": {
+      "url": "https://api.github.com/repos/google/snappy/git/trees/6281a07b7e08629884ec93a89fea6e05c62e599c?recursive=1",
+      "submodules": [
+        {
+          "path": "third_party/benchmark",
+          "mode": "160000",
+          "type": "commit",
+          "sha": "b20cea674170b2ba45da0dfaf03953cdea473d0d"
+        },
+        {
+          "path": "third_party/googletest",
+          "mode": "160000",
+          "type": "commit",
+          "sha": "b796f7d44681514f58a683a3a71ff17c94edb0c1"
+        }
+      ]
+    },
+    "leveldb": {
+      "url": "https://api.github.com/repos/google/leveldb/git/trees/99b3c03b3284f5886f9ef9a4ef703d57373e61be?recursive=1",
+      "submodules": [
+        {
+          "path": "third_party/benchmark",
+          "mode": "160000",
+          "type": "commit",
+          "sha": "bf585a2789e30585b4e3ce6baf11ef2750b54677"
+        },
+        {
+          "path": "third_party/googletest",
+          "mode": "160000",
+          "type": "commit",
+          "sha": "c27acebba3b3c7d94209e0467b0a801db4af73ed"
+        }
+      ]
+    }
+  },
+  "test_only_not_needed_for_production": [
+    "snappy/third_party/benchmark",
+    "snappy/third_party/googletest",
+    "leveldb/third_party/benchmark",
+    "leveldb/third_party/googletest",
+    "ruy/third_party/googletest"
+  ],
+  "note": "These gitlinks are preserved for audit and recursive git checkout. Runtime source archives are listed separately; production builds disable these upstream benchmark/test targets."
+}

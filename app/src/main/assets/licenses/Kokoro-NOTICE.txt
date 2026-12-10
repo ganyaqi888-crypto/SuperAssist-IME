@@ -1,0 +1,27 @@
+Kokoro natural English speech (optional model download)
+=====================================================
+
+Kokoro-82M v1.0 weights and voices by hexgrad: Apache License 2.0.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://github.com/hexgrad/kokoro
+Full model license: licenses/Kokoro-Apache-2.0.txt.
+
+The optional ONNX package is distributed by the sherpa-onnx project:
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+https://github.com/k2-fsa/sherpa-onnx/tree/master/scripts/kokoro/v1.0
+Archive: kokoro-multi-lang-v1_0.tar.bz2 (349886476 bytes)
+SHA-256: 60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+CyIME uses the unmodified official model and voice table (speaker 3, af_heart).
+The package is downloaded separately, not embedded in the APK.
+
+The package includes eSpeak NG phoneme and language data. eSpeak NG is licensed
+under the GNU General Public License, version 3 or later; its license must not
+be replaced by the Kokoro model's Apache license.
+Upstream source and copyright notices: https://github.com/espeak-ng/espeak-ng
+Full license: licenses/eSpeak-NG-GPL-3.0.txt.
+
+The full upstream multilingual package also includes cppjieba dictionary data;
+CyIME's English voice uses the English lexicon and eSpeak NG data.
+cppjieba: MIT License, https://github.com/yanyiwu/cppjieba
+Full license: licenses/cppjieba-MIT.txt.
+Upstream dictionary notices remain in the downloaded package's dict directory.

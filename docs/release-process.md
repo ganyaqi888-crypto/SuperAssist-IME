@@ -2,9 +2,9 @@
 
 ## 当前发布状态
 
-尚无应用 Release。仓库初始提交只包含项目说明和许可材料。新版源码和 APK 必须使用新的冻结交接，不能复用此前 CyIME 贡献的 ready 信号。
+完整开发源码快照现已导入，尚无应用 Release。本次新冻结明确 `source_ready=true`、`release_ready=false`；源码先公开保存，APK 需使用公开提交重建并完成设备验收。不能复用旧贡献的 ready 信号放行 APK。
 
-本次等待 `superassist-ready.json`：目标 `1.0.0 / 20261611`，文件名 `SuperAssist-IME-1.0.0-arm64-v8a.apk`，包名 `com.cyletix.cyime.learning`。保留包名与签名轮换旨在兼容现有个人安装，具体覆盖升级结果须以新包实装记录为准。
+本次依据 `superassist-ready.json` 的源码就绪部分：目标 `1.0.0 / 20261611`，文件名 `SuperAssist-IME-1.0.0-arm64-v8a.apk`，包名 `com.cyletix.cyime.learning`。保留包名与签名轮换旨在兼容现有个人安装，具体覆盖升级结果须以新包实装记录为准。
 
 ## GitHub Actions 与正式 APK 来源
 

@@ -4,11 +4,11 @@
 
 ## 接手时先确认什么
 
-目前公开 `main` 只有项目说明；新版本源码尚未导入。不要把文档仓库、旧贡献分支或主开发工作目录的当前状态当成同一个冻结版本。
+本仓库现已导入新冻结的完整开发源码及七个固定子模块引用。开发快照为 `017bd0a363455c6d2fe53791736b074bf3e2279a`；原始文件清单聚合 SHA-256 为 `51185fbb7968e16923c5161b15bc6480ad611f33d81ef0a6775344908c59abbc`。独立文档覆盖另有记录，不把它与原始清单哈希混为一谈。APK 尚未发布。
 
 本次版本目标为 `1.0.0 / 20261611`，APK 文件名固定为 `SuperAssist-IME-1.0.0-arm64-v8a.apk`，安装身份为 `com.cyletix.cyime.learning`。源码 namespace 暂保留 `com.kingzcheung.xime`，避免不必要地迁移全部内部代码；namespace 与 Android 安装包名不是同一概念。
 
-应用源码发布以新的 `superassist-ready.json` 为依据。它须说明准确基线/提交、源码白名单及哈希、实际构建输入、依赖来源、APK 哈希和验证记录。此前 `upstream-ready.json` 仅对应旧贡献，不得复用。
+本次依据新的 `superassist-ready.json` 中 `source_ready=true` 和 `release_ready=false` 导入源码。它明确允许源码先公开，但正式 APK 还需用公开提交重建并完成设备验收；不以旧 `upstream-ready.json` 放行。实际构建步骤优先阅读 [SUPERASSIST-BUILD.md](SUPERASSIST-BUILD.md)。
 
 本次源码导入必须排除 `ChaiPUA-0.2.7-snow.ttf`：其授权无法确认，主开发已报告排除打包并增加系统字体回退。不要因为完整备份或上游历史中仍有该文件，就把它带入独立公开仓库。
 
@@ -95,9 +95,9 @@ Android `apksigner` 的轮换最低 SDK 和 v3/v3.1 方案会影响设备使用�
 
 确认所有材料后执行[发布流程](release-process.md)，冻结标签与 APK 对应源码。GitHub 自动源码压缩包不包含子模块内容，需提供完整取得方式。
 
-许可审计还在准备 `release/provenance`、`docs/SUPERASSIST-THIRD-PARTY.md`、`scripts/superassist-runtime-sources.py` 及固定源码 companion bundle。应验证每个组件版本、源码哈希、补丁和实际打包对应关系；不要仅保留脚本名称而遗漏源码包或其可取得方式。应用内更新和反馈入口已由主开发报告切换本项目仓库，最终还需在冻结源码中核对 URL。
+已导入 `release/provenance`、[第三方说明](SUPERASSIST-THIRD-PARTY.md)、`scripts/superassist-runtime-sources.py` 及固定源码获取清单；companion bundle 大小和哈希已核对，计划随未来 APK Release 附上，当前没有发行附件。应验证每个组件版本、源码哈希、补丁和实际打包对应关系；不要仅保留脚本名称而遗漏源码包或其可取得方式。应用内更新和反馈入口已由主开发报告切换本项目仓库，最终还需在冻结源码中核对 URL。
 
-主开发还新增 `docs/SUPERASSIST-CHANGELOG.md` 和 `docs/superassist-releases/1.0.0.md`。导入后 README 应链接这两个实际文件作为开发修改记录及本版说明，不用本仓库初始占位 CHANGELOG 替代它们；冻结前不复制其变动中内容或宣称其验收完成。
+README 已链接[实际开发记录](SUPERASSIST-CHANGELOG.md)和[1.0.0 版本说明](superassist-releases/1.0.0.md)。本版说明已加上源码已公开、APK 未发布及设备验收未完成的状态标识，不把功能实现说明当成真机通过记录。
 
 固定源码 companion 已交接并核对大小与哈希。Office `odr-core.wasm` 是本版清单将明确允许的运行文件例外，不能误用上一轮导入脚本的统一二进制拒绝规则。旧生成助手包仍排除，由本版 Gradle 任务生成；所有例外均须绑定新清单，不可扩展成任意二进制复制授权。
 

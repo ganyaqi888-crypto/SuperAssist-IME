@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+   Android 11 and lower (API 30-) full-backup rules. Devices on API 31+ read
+   data_extraction_rules.xml instead; keep both in step.
+   Caption-mode voiceprints and transcripts (other people's speech) never leave the device:
+   they are excluded from cloud backup so a reinstall or a new phone starts clean.
+   Clipboard history and pins (accounts, passwords, addresses) and the Windows pairing
+   keys stay on this device for the same reason.
+-->
+<full-backup-content>
+    <exclude domain="file" path="speaker" />
+    <exclude domain="file" path="caption" />
+    <exclude domain="file" path="caption_tuning" />
+    <exclude domain="file" path="clipboard_images" />
+    <exclude domain="file" path="ReplyLibraryDelivery" />
+    <exclude domain="database" path="clipboard.db" />
+    <exclude domain="database" path="clipboard.db-wal" />
+    <exclude domain="database" path="clipboard.db-shm" />
+    <exclude domain="database" path="clipboard_history.db" />
+    <exclude domain="database" path="clipboard_history.db-wal" />
+    <exclude domain="database" path="clipboard_history.db-shm" />
+    <exclude domain="file" path="clipboard_kept" />
+    <exclude domain="sharedpref" path="clipboard_prefs.xml" />
+    <exclude domain="sharedpref" path="clipboard_board.xml" />
+    <exclude domain="sharedpref" path="clipboard_images.xml" />
+    <exclude domain="sharedpref" path="windows_device_pairing.xml" />
+    <exclude domain="sharedpref" path="webdav_sync.xml" />
+</full-backup-content>

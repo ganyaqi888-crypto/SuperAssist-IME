@@ -1,0 +1,6 @@
+OpenDocument.core 7.12.6 / @opendocument/odr-core
+Copyright OpenDocument contributors. Mozilla Public License 2.0 (LICENSE).
+The engine files index.js, odr-core.mjs, odr-core.wasm are distributed unmodified.
+Corresponding source: https://github.com/opendocument-app/OpenDocument.core/tree/v7.12.6
+Package: https://www.npmjs.com/package/@opendocument/odr-core/v/7.12.6
+CyIME viewer integration is separate from these engine files.

@@ -1,0 +1,11 @@
+
+# Preserve the exact upstream Japanese dictionaries and notices.
+app/src/main/assets/rime_japanese/jaroomaji.* -whitespace
+app/src/main/assets/rime_japanese/README.md -whitespace
+app/src/main/assets/rime_japanese/LICENSE -whitespace
+# OCR 字符表按字节和目录 sha256 一致；Windows 上不能换成 CRLF (安装包直接打工作区文件)。
+app/src/main/assets/ocr/ppocr-v5/* -text
+# Preserve the verified, unmodified upstream Office engine bytes on Windows.
+app/src/learning/assets/library-office/index.js -text
+app/src/learning/assets/library-office/odr-core.mjs -text
+app/src/learning/assets/library-office/odr-core.wasm -text

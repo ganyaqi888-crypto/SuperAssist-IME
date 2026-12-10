@@ -1,0 +1,321 @@
+{
+  "schema": 1,
+  "scope": "Pinned official source archives supplementing the matching SuperAssist IME source release. No model weight or user-data downloads.",
+  "sources": [
+    {
+      "id": "cyime-native",
+      "repository": "https://github.com/Cyletix/CyIME",
+      "commit": "1da5128d7bd0cacd2427d52181df7013f62010cd",
+      "url": "https://codeload.github.com/Cyletix/CyIME/tar.gz/1da5128d7bd0cacd2427d52181df7013f62010cd",
+      "file": "cyime-native-1da5128d7bd0.tar.gz",
+      "purpose": "Exact source release matching the unmodified original APK; public source bundle uses native/build subset only",
+      "sha256": "11fee4e7778cd474076854a7b0333148b24c3a17d0f763f48212cc734adbafec",
+      "bytes": 92705907
+    },
+    {
+      "id": "librime",
+      "repository": "https://github.com/ximeiorg/librime",
+      "commit": "1141816890b0d675dc1223f79cb0bd328d7b3fdd",
+      "url": "https://codeload.github.com/ximeiorg/librime/tar.gz/1141816890b0d675dc1223f79cb0bd328d7b3fdd",
+      "file": "librime-1141816890b0.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "9a6c20dc8ae9634a57035f354023872f05e8f45432ca1a103845266f4046f3ee",
+      "bytes": 2676264
+    },
+    {
+      "id": "librime-lua",
+      "repository": "https://github.com/hchunhui/librime-lua",
+      "commit": "ec52e48ea18f11af37717a01c337f853215cf70b",
+      "url": "https://codeload.github.com/hchunhui/librime-lua/tar.gz/ec52e48ea18f11af37717a01c337f853215cf70b",
+      "file": "librime-lua-ec52e48ea18f.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "73247eb0b506934f8518459d303fe4a31f681a9c1623867b20889a985c4b6e8e",
+      "bytes": 50524
+    },
+    {
+      "id": "librime-lua-deps",
+      "repository": "https://github.com/hchunhui/librime-lua",
+      "commit": "fa40fadd8af1e5b1fbd55703ccbd54476956d74c",
+      "url": "https://codeload.github.com/hchunhui/librime-lua/tar.gz/fa40fadd8af1e5b1fbd55703ccbd54476956d74c",
+      "file": "librime-lua-deps-fa40fadd8af1.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "70f43164aaec58a22cb92774d61b19d206563cc62a08954832c2dfd416cf8fd8",
+      "bytes": 409251
+    },
+    {
+      "id": "librime-octagram",
+      "repository": "https://github.com/lotem/librime-octagram",
+      "commit": "dfcc15115788c828d9dd7b4bff68067d3ce2ffb8",
+      "url": "https://codeload.github.com/lotem/librime-octagram/tar.gz/dfcc15115788c828d9dd7b4bff68067d3ce2ffb8",
+      "file": "librime-octagram-dfcc15115788.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "7da3df7a5dae82557f7a4842b94dfe81dd21ef7e036b132df0f462f2dae18393",
+      "bytes": 17426
+    },
+    {
+      "id": "librime-predict",
+      "repository": "https://github.com/rime/librime-predict",
+      "commit": "920bd41ebf6f9bf6855d14fbe80212e54e749791",
+      "url": "https://codeload.github.com/rime/librime-predict/tar.gz/920bd41ebf6f9bf6855d14fbe80212e54e749791",
+      "file": "librime-predict-920bd41ebf6f.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "38b2f32254e1a35ac04dba376bc8999915c8fbdb35be489bffdf09079983400c",
+      "bytes": 9790
+    },
+    {
+      "id": "snappy",
+      "repository": "https://github.com/google/snappy",
+      "commit": "6281a07b7e08629884ec93a89fea6e05c62e599c",
+      "url": "https://codeload.github.com/google/snappy/tar.gz/6281a07b7e08629884ec93a89fea6e05c62e599c",
+      "file": "snappy-6281a07b7e08.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "43d65fa3861c4054f3e0ce4368fa030fc3ff9a7acd2681a3ae413c619ceb8200",
+      "bytes": 1110845
+    },
+    {
+      "id": "glog",
+      "repository": "https://github.com/google/glog",
+      "commit": "7b134a5c82c0c0b5698bb6bf7a835b230c5638e4",
+      "url": "https://codeload.github.com/google/glog/tar.gz/7b134a5c82c0c0b5698bb6bf7a835b230c5638e4",
+      "file": "glog-7b134a5c82c0.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "9c48c7c631be5af3502a19d06ebdb5c2f67d8d0bf216f896848089c1792e6193",
+      "bytes": 182928
+    },
+    {
+      "id": "leveldb",
+      "repository": "https://github.com/google/leveldb",
+      "commit": "99b3c03b3284f5886f9ef9a4ef703d57373e61be",
+      "url": "https://codeload.github.com/google/leveldb/tar.gz/99b3c03b3284f5886f9ef9a4ef703d57373e61be",
+      "file": "leveldb-99b3c03b3284.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "bc87b9bbc5674c91246a89813355e78401759761342cc049e1c3d56350a8a9d1",
+      "bytes": 243094
+    },
+    {
+      "id": "yaml-cpp",
+      "repository": "https://github.com/jbeder/yaml-cpp",
+      "commit": "2f86d13775d119edbb69af52e5f566fd65c6953b",
+      "url": "https://codeload.github.com/jbeder/yaml-cpp/tar.gz/2f86d13775d119edbb69af52e5f566fd65c6953b",
+      "file": "yaml-cpp-2f86d13775d1.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "923b2298148581b14ef21d9ce29d83eca102ff671a547dfdbd227245a199bcd8",
+      "bytes": 1050633
+    },
+    {
+      "id": "googletest",
+      "repository": "https://github.com/google/googletest",
+      "commit": "f8d7d77c06936315286eb55f8de22cd23c188571",
+      "url": "https://codeload.github.com/google/googletest/tar.gz/f8d7d77c06936315286eb55f8de22cd23c188571",
+      "file": "googletest-f8d7d77c0693.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "7ff5db23de232a39cbb5c9f5143c355885e30ac596161a6b9fc50c4538bfbf01",
+      "bytes": 868904
+    },
+    {
+      "id": "marisa-trie",
+      "repository": "https://github.com/s-yata/marisa-trie",
+      "commit": "3e87d53b78e15f2f43783d5e376561a8c9722051",
+      "url": "https://codeload.github.com/s-yata/marisa-trie/tar.gz/3e87d53b78e15f2f43783d5e376561a8c9722051",
+      "file": "marisa-trie-3e87d53b78e1.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "c24516edc43be8049ef4e23e50a574d4670036fe3595c49c0f01d4d87ce58f57",
+      "bytes": 212943
+    },
+    {
+      "id": "opencc",
+      "repository": "https://github.com/BYVoid/OpenCC",
+      "commit": "e9f3bb3fa1d058fe2fd4f096503222854bdc31ab",
+      "url": "https://codeload.github.com/BYVoid/OpenCC/tar.gz/e9f3bb3fa1d058fe2fd4f096503222854bdc31ab",
+      "file": "opencc-e9f3bb3fa1d0.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "903c03e92c18c3573b72431e16af3e641e87911236e9fbe4a562e6fde469e215",
+      "bytes": 11792375
+    },
+    {
+      "id": "slimt",
+      "repository": "https://github.com/DavidVentura/slimt",
+      "commit": "fdc0f98706b193bf17cb419f2fe08bf1d9913607",
+      "url": "https://codeload.github.com/DavidVentura/slimt/tar.gz/fdc0f98706b193bf17cb419f2fe08bf1d9913607",
+      "file": "slimt-fdc0f98706b1.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "b49c8d3b9fc2294cfbc0619e04334b381a017a14cd6c4cc2b92df88452811072",
+      "bytes": 222047
+    },
+    {
+      "id": "sentencepiece",
+      "repository": "https://github.com/browsermt/sentencepiece",
+      "commit": "8cbdf13794284c30877936f91c6f31e2c1d5aef7",
+      "url": "https://codeload.github.com/browsermt/sentencepiece/tar.gz/8cbdf13794284c30877936f91c6f31e2c1d5aef7",
+      "file": "sentencepiece-8cbdf1379428.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "9886d4590faaae5f795ed2e4991f109d84ea3d18f84e7012adc70f969bbd7bf1",
+      "bytes": 11956597
+    },
+    {
+      "id": "ruy",
+      "repository": "https://github.com/google/ruy",
+      "commit": "c04e5e52ae6b144f74ac032652e3c538bda15c9b",
+      "url": "https://codeload.github.com/google/ruy/tar.gz/c04e5e52ae6b144f74ac032652e3c538bda15c9b",
+      "file": "ruy-c04e5e52ae6b.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "b28e82104e1f13c4377ee8709a4f46aef84c2337a3e6b4928badf0fa1dfa2618",
+      "bytes": 282514
+    },
+    {
+      "id": "sherpa-onnx",
+      "repository": "https://github.com/k2-fsa/sherpa-onnx",
+      "commit": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "url": "https://codeload.github.com/k2-fsa/sherpa-onnx/tar.gz/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "file": "sherpa-onnx-11afbd009a7f.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "0a8db6c55dd318f4a688faba85f7760b99a6c92e8ef8864479d418531bee1ac2",
+      "bytes": 11645413
+    },
+    {
+      "id": "espeak-ng",
+      "repository": "https://github.com/csukuangfj/espeak-ng",
+      "commit": "ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "url": "https://codeload.github.com/csukuangfj/espeak-ng/tar.gz/ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "file": "espeak-ng-ed530aa11304.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "3606d2bf55b3d7e6f1a0685e5d1a83c24f96197ada93b849a4dbfe7b34baf0d9",
+      "bytes": 16321364
+    },
+    {
+      "id": "piper-phonemize",
+      "repository": "https://github.com/csukuangfj/piper-phonemize",
+      "commit": "f3ff95afc03640bc1399e113e83361192a2fafb4",
+      "url": "https://codeload.github.com/csukuangfj/piper-phonemize/tar.gz/f3ff95afc03640bc1399e113e83361192a2fafb4",
+      "file": "piper-phonemize-f3ff95afc036.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "257a121c1edc30b13363079abe7bbed16b194ebb8df6a861ee39e733f42bf708",
+      "bytes": 9789906
+    },
+    {
+      "id": "opendocument-core",
+      "repository": "https://github.com/opendocument-app/OpenDocument.core",
+      "commit": "03f676ce16e8f2d1a46290391580d2c361e19e95",
+      "url": "https://codeload.github.com/opendocument-app/OpenDocument.core/tar.gz/03f676ce16e8f2d1a46290391580d2c361e19e95",
+      "file": "opendocument-core-03f676ce16e8.tar.gz",
+      "purpose": "Native/runtime corresponding source; pinned recursive dependencies or official release source",
+      "sha256": "8e53dfad8fe20d086780aab5876f9cc10336cd6bf18c6abdc0b818d90590b7c1",
+      "bytes": 2936869
+    },
+    {
+      "id": "cpuinfo",
+      "repository": "https://github.com/pytorch/cpuinfo",
+      "commit": "082deffc80ce517f81dc2f3aebe6ba671fcd09c9",
+      "url": "https://codeload.github.com/pytorch/cpuinfo/tar.gz/082deffc80ce517f81dc2f3aebe6ba671fcd09c9",
+      "file": "cpuinfo-082deffc80ce.tar.gz",
+      "purpose": "Pinned native runtime or bundled dictionary source",
+      "sha256": "4379348ec3127b37e854a0a66f85ea1d3c606e5f3a6dce235dc9c69ce663c026",
+      "bytes": 3503935
+    },
+    {
+      "id": "rime-wubi",
+      "repository": "https://github.com/kingzcheung/rime-wubi",
+      "commit": "a9d394b6abf1c9223c22830f3e5c6b61b57740c1",
+      "url": "https://codeload.github.com/kingzcheung/rime-wubi/tar.gz/a9d394b6abf1c9223c22830f3e5c6b61b57740c1",
+      "file": "rime-wubi-a9d394b6abf1.tar.gz",
+      "purpose": "Pinned native runtime or bundled dictionary source",
+      "sha256": "2533df433545a86080f393c7d7665e8774b3f09e4a729c6a4192179897610004",
+      "bytes": 5594923
+    },
+    {
+      "id": "sherpa-kaldi-native-fbank",
+      "repository": "https://github.com/csukuangfj/kaldi-native-fbank",
+      "version": "refs/tags/v1.22.3.tar.gz",
+      "url": "https://github.com/csukuangfj/kaldi-native-fbank/archive/refs/tags/v1.22.3.tar.gz",
+      "file": "sherpa-kaldi-native-fbank.tar.gz",
+      "purpose": "Source dependency pinned by sherpa-onnx v1.13.8 CMake; linked on enabled runtime paths",
+      "sha256": "9176cc66fc7ce1edf85cf355b06e320c57db6297df74277f575183468893cf61",
+      "bytes": 71144
+    },
+    {
+      "id": "sherpa-kaldi-decoder",
+      "repository": "https://github.com/k2-fsa/kaldi-decoder",
+      "version": "refs/tags/v0.3.0.tar.gz",
+      "url": "https://github.com/k2-fsa/kaldi-decoder/archive/refs/tags/v0.3.0.tar.gz",
+      "file": "sherpa-kaldi-decoder.tar.gz",
+      "purpose": "Source dependency pinned by sherpa-onnx v1.13.8 CMake; linked on enabled runtime paths",
+      "sha256": "b9f34cfb4fd3b1344100eead79ef4d37aa15962274b9e3056de345021f76a1b0",
+      "bytes": 51199
+    },
+    {
+      "id": "sherpa-simple-sentencepiece",
+      "repository": "https://github.com/pkufool/simple-sentencepiece",
+      "version": "refs/tags/v0.7.tar.gz",
+      "url": "https://github.com/pkufool/simple-sentencepiece/archive/refs/tags/v0.7.tar.gz",
+      "file": "sherpa-simple-sentencepiece.tar.gz",
+      "purpose": "Source dependency pinned by sherpa-onnx v1.13.8 CMake; linked on enabled runtime paths",
+      "sha256": "1748a822060a35baa9f6609f84efc8eb54dc0e74b9ece3d82367b7119fdc75af",
+      "bytes": 355335
+    },
+    {
+      "id": "sherpa-json",
+      "repository": "https://github.com/nlohmann/json",
+      "version": "refs/tags/v3.12.0.tar.gz",
+      "url": "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz",
+      "file": "sherpa-json.tar.gz",
+      "purpose": "Source dependency pinned by sherpa-onnx v1.13.8 CMake; linked on enabled runtime paths",
+      "sha256": "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187",
+      "bytes": 9678593
+    },
+    {
+      "id": "sherpa-hclust-cpp",
+      "repository": "https://github.com/csukuangfj/hclust-cpp",
+      "version": "refs/tags/2026-02-25.tar.gz",
+      "url": "https://github.com/csukuangfj/hclust-cpp/archive/refs/tags/2026-02-25.tar.gz",
+      "file": "sherpa-hclust-cpp.tar.gz",
+      "purpose": "Source dependency pinned by sherpa-onnx v1.13.8 CMake; linked on enabled runtime paths",
+      "sha256": "8f14e024c709d73afb40ae69cb22de4b73dba67cbce40f2e518813da8139ab56",
+      "bytes": 22523
+    },
+    {
+      "id": "sherpa-eigen",
+      "repository": "https://gitlab.com/libeigen/eigen/-",
+      "version": "5.0.1/eigen-5.0.1.tar.gz",
+      "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz",
+      "file": "sherpa-eigen.tar.gz",
+      "purpose": "Source dependency pinned by sherpa-onnx v1.13.8 CMake; linked on enabled runtime paths",
+      "sha256": "e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec",
+      "bytes": 2967272
+    },
+    {
+      "id": "sherpa-openfst",
+      "repository": "https://github.com/csukuangfj/openfst",
+      "version": "refs/tags/v1.8.5-2026-07-09.tar.gz",
+      "url": "https://github.com/csukuangfj/openfst/archive/refs/tags/v1.8.5-2026-07-09.tar.gz",
+      "file": "sherpa-openfst.tar.gz",
+      "purpose": "Source dependency pinned by sherpa-onnx v1.13.8 CMake; linked on enabled runtime paths",
+      "sha256": "2ff712a32952fcb01d351121a6bc8ccf4fdc6b2aa06ce8df2b3095dedd518c0e",
+      "bytes": 1501685
+    },
+    {
+      "id": "boost",
+      "repository": "https://github.com/boostorg/boost",
+      "version": "1.89.0",
+      "url": "https://github.com/boostorg/boost/releases/download/boost-1.89.0/boost-1.89.0-cmake.tar.xz",
+      "file": "boost-1.89.0-cmake.tar.xz",
+      "purpose": "Rime native production dependency pinned by Boost.cmake",
+      "sha256": "67acec02d0d118b5de9eb441f5fb707b3a1cdd884be00ca24b9a73c995511f74",
+      "bytes": 102078704
+    }
+  ],
+  "cyime_subset_policy": {
+    "reason": "Avoid redistributing unrelated original binary assets, including the Chai PUA font of unclear file-level license.",
+    "included": "JNI source, patches, native build logic, tools/offline_translate and top-level build descriptors",
+    "excluded_extensions": [
+      ".so",
+      ".a",
+      ".ttf",
+      ".otf",
+      ".onnx",
+      ".apk",
+      ".aar",
+      ".bin",
+      ".jar"
+    ]
+  }
+}
