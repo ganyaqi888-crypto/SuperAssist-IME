@@ -7,7 +7,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationIcon>../SuperAssist.ico</ApplicationIcon>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <Company>SuperAssist IME</Company>
     <Product>超级助手输入法</Product>
     <ApplicationManifest>companion.manifest</ApplicationManifest>
@@ -21,6 +21,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../app/src/learning/assets/habits/phrase-v1.tsv" LogicalName="SuperAssist.PhrasesV1" />
     <Compile Include="*.cs;Clipboard/**/*.cs;Library/**/*.cs;Translation/**/*.cs" Exclude="**/tests/**;**/obj/**;**/bin/**"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Reference Include="Microsoft.ML.OnnxRuntime" HintPath="$(Inputs)/Microsoft.ML.OnnxRuntime.dll" Private="true"/>

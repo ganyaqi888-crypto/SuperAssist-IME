@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Lang = SuperAssist.Language;
 
 namespace SuperAssist;
 
@@ -19,7 +20,14 @@ public sealed class TranslationPanel : UserControl, IDisposable
     private readonly DraftTranslator translator;
     private readonly TextBox source = Editor(false);
     private readonly TextBox answer = Editor(true);
-    private readonly ComboBox mode = Choices("自动中英互译","翻成中文","翻成英文");
+    private readonly ComboBox mode = Choices("离线 · 中英","AI · 多语言");
+    private readonly ComboBox from = LanguagePicker("原文语言");
+    private readonly ComboBox to = LanguagePicker("译文语言");
+    private readonly TextBlock corrected = Label("");
+    private readonly Button translate = ActionButton("离线翻译");
+    private readonly StackPanel ai = new();
+    private readonly TextBlock service = Label("");
+    private bool selecting;
     private readonly ComboBox skill = Choices("整句校译","原文纠错","商务润色","自由问答");
     private readonly TextBox endpoint = new() { MinWidth = 260, Margin = new Thickness(4) };
     private readonly TextBox model = new() { MinWidth = 120, Margin = new Thickness(4) };
@@ -34,12 +42,18 @@ public sealed class TranslationPanel : UserControl, IDisposable
     private object? voice;
     private int revision;
 
+    private static ComboBox LanguagePicker(string tooltip) => new()
+    {
+        Width = 150, MaxDropDownHeight = 325, IsTextSearchEnabled = true,
+        Padding = new Thickness(7,5,7,5), Margin = new Thickness(3), ToolTip = tooltip
+    };
+
     private static TextBox Editor(bool readOnly) => new()
     {
         AcceptsReturn = true, IsReadOnly = readOnly, TextWrapping = TextWrapping.Wrap,
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 84, MaxHeight = 180,
         FontSize = 16, Padding = new Thickness(9), Margin = new Thickness(0,4,0,6),
-        MaxLength = 50000, IsUndoEnabled = !readOnly
+        IsUndoEnabled = !readOnly
     };
     private static TextBlock Label(string text) => new()
     {
@@ -69,32 +83,42 @@ public sealed class TranslationPanel : UserControl, IDisposable
         Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content };
         content.Children.Add(new WrapPanel { Children =
         {
-            mode, ActionButton("离线翻译", (_,_) => Start(false, false)),
-            ActionButton("停止", (_,_) => Cancel()), ActionButton("清空", (_,_) => source.Clear())
+            mode, from, ActionButton("互换", (_,_) => Swap()), to
         }});
+        content.Children.Add(Label("原文"));
         content.Children.Add(source);
+        content.Children.Add(ai);
+        content.Children.Add(new WrapPanel { Children =
+        {
+            translate, ActionButton("停止", (_,_) => Cancel()), ActionButton("清空", (_,_) => source.Clear())
+        }});
         content.Children.Add(status);
+        corrected.Visibility = Visibility.Collapsed;
+        content.Children.Add(corrected);
+        content.Children.Add(Label("译文 / 处理结果"));
         content.Children.Add(answer);
         content.Children.Add(new WrapPanel { Children =
         {
             copy, read, slow, ActionButton("停止朗读", (_,_) => Silence()),
             ActionButton("听读原文", (_,_) => Speak(source.Text))
         }});
-        content.Children.Add(Label("离线模型可能误译。发送前请核对否定词、金额、币种、交期和运费。"));
+        content.Children.Add(Label("AI 与离线模型都有可能误译。发送前请核对否定词、金额、币种、交期和运费。"));
         var options = new StackPanel();
         options.Children.Add(Label("填写兼容 Chat Completions 的完整 HTTPS 地址，包含 /chat/completions。"));
+        options.Children.Add(ActionButton("使用 DeepSeek 官方接口", (_,_) => SetDeepSeek()));
         options.Children.Add(endpoint);
         options.Children.Add(new WrapPanel { Children =
         {
             Label("模型"), model, Label("密钥"), key,
             ActionButton("加密保存", (_,_) => SaveProfile()), ActionButton("移除设置", (_,_) => ForgetProfile())
         }});
-        content.Children.Add(new Expander { Header = "配置 AI 服务", Content = options, Margin = new Thickness(4,8,4,6) });
-        content.Children.Add(new WrapPanel { Children =
-        {
-            skill, ActionButton("发送给 AI", (_,_) => Start(true, false))
-        }});
-        content.Children.Add(settingsStatus);
+        ai.Children.Add(new WrapPanel { Children = { skill, service } });
+        ai.Children.Add(new Expander { Header = "配置 AI 服务", Content = options, Margin = new Thickness(4) });
+        ai.Children.Add(settingsStatus);
+        SetDeepSeek();
+        LoadProfile();
+        ResetLanguages();
+        UpdateService();
         copy.IsEnabled = read.IsEnabled = false;
         copy.Click += (_,_) =>
         {
@@ -102,23 +126,97 @@ public sealed class TranslationPanel : UserControl, IDisposable
             catch { Show("剪贴板暂时被占用，请稍后重试。",true); }
         };
         read.Click += (_,_) => Speak(answer.Text);
-        source.TextChanged += (_,_) => Start(false, true);
-        mode.SelectionChanged += (_,_) => Start(false, true);
-        endpoint.TextChanged += (_,_) => key.Clear();
+        translate.Click += (_,_) => Start(Online, false);
+        source.TextChanged += (_,_) => Refresh();
+        mode.SelectionChanged += (_,_) => { ResetLanguages(); Refresh(); };
+        skill.SelectionChanged += (_,_) =>
+        {
+            from.IsEnabled = to.IsEnabled = !Online || skill.SelectedIndex == 0;
+            Refresh();
+        };
+        from.SelectionChanged += (_,_) => Refresh();
+        to.SelectionChanged += (_,_) => Refresh();
+        endpoint.TextChanged += (_,_) => { key.Clear(); UpdateService(); if (Online) Cancel(); };
+        model.TextChanged += (_,_) => { UpdateService(); if (Online) Cancel(); };
+        key.PasswordChanged += (_,_) => { if (Online) Cancel(); };
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) return;
             if (pending != null) Cancel();
             else Silence();
         };
-        LoadProfile();
     }
+
+    private bool Online => mode.SelectedIndex == 1;
+    private void SetDeepSeek()
+    {
+        endpoint.Text = AssistantProfile.DeepSeek;
+        model.Text = AssistantProfile.DefaultModel;
+    }
+
+    private void UpdateService()
+    {
+        string host = new AssistantProfile(endpoint.Text.Trim(), "", "").Address?.IdnHost ?? "请检查地址";
+        service.Text = host + " · 点击后发送，最多 3 次请求，可能收费";
+    }
+
+    private void ResetLanguages()
+    {
+        selecting = true;
+        try
+        {
+            var a = from.SelectedItem as Lang;
+            var b = to.SelectedItem as Lang;
+            // Preserve an explicit pair across mode switches. Unsupported directions
+            // stay selected so the offline validator can explain the limitation.
+            var languages = Online ? Lang.All : Lang.Local;
+            Lang[] ChoicesFor(Lang auto, Lang? previous) =>
+                previous != null && !previous.IsAutomatic && !languages.Contains(previous)
+                    ? languages.Append(previous).Prepend(auto).ToArray() : languages.Prepend(auto).ToArray();
+            from.ItemsSource = ChoicesFor(Lang.Detect, a);
+            to.ItemsSource = ChoicesFor(Lang.AutoTarget, b);
+            from.SelectedItem = a ?? Lang.Detect;
+            to.SelectedItem = b ?? Lang.AutoTarget;
+            ai.Visibility = Online ? Visibility.Visible : Visibility.Collapsed;
+            translate.Content = Online ? "发送给 AI" : "离线翻译";
+            from.IsEnabled = to.IsEnabled = !Online || skill.SelectedIndex == 0;
+        }
+        finally { selecting = false; }
+    }
+
+    private void Swap()
+    {
+        if (!from.IsEnabled || from.SelectedItem is not Lang a || to.SelectedItem is not Lang b) return;
+        if (a.IsAutomatic && Online)
+        {
+            Show("请先指定原文语言，再互换方向。");
+            return;
+        }
+        selecting = true;
+        var target = Lang.ResolveTarget(a, b, source.Text);
+        from.SelectedItem = target;
+        to.SelectedItem = a.IsAutomatic ? target == Lang.English ? Lang.Chinese : Lang.English : a;
+        selecting = false;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        if (selecting || disposed) return;
+        if (!Online) { Start(false, true); return; }
+        Cancel();
+        Show(skill.SelectedIndex == 0 ? "中文先校对，再翻译和复核。其他语言的质量取决于模型。" : "点击发送后处理。");
+    }
+
+    public void FocusDraft() => Dispatcher.InvokeAsync(() => { if (!disposed) source.Focus(); },
+        System.Windows.Threading.DispatcherPriority.Input);
 
     public void PreviewDraft(string text)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.InvokeAsync(() => PreviewDraft(text)); return; }
         if (disposed) return;
-        if (source.Text == text) Start(false, true);
+        mode.SelectedIndex = 0;
+        if (source.Text == text) Refresh();
         else source.Text = text ?? "";
     }
 
@@ -135,6 +233,8 @@ public sealed class TranslationPanel : UserControl, IDisposable
         pending = null;
         Silence();
         answer.Clear();
+        corrected.Text = "";
+        corrected.Visibility = Visibility.Collapsed;
         copy.IsEnabled = read.IsEnabled = false;
         Show("草稿仅在本机编辑。");
     }
@@ -147,14 +247,19 @@ public sealed class TranslationPanel : UserControl, IDisposable
         Cancel();
         var text = source.Text;
         if (string.IsNullOrWhiteSpace(text)) return;
+        if (text.Length > (online ? 12000 : 50000))
+        {
+            Show(online ? "AI 每次支持 12000 字符，请分段处理。" : "离线每次支持 5 万字符，请分段处理。", true);
+            return;
+        }
         var id = revision;
-        var direction = (TranslationMode)mode.SelectedIndex;
+        if (from.SelectedItem is not Lang a || to.SelectedItem is not Lang b) return;
         int action = skill.SelectedIndex;
         using var operation = new CancellationTokenSource();
         pending = operation;
         try
         {
-            Show(online ? "正在等待 AI…" : "正在准备离线预览…");
+            Show(online ? "正在处理，请等待 AI 完整返回…" : "正在准备离线预览…");
             if (delay) await Task.Delay(220, operation.Token);
             var progress = new Progress<string>(part =>
             {
@@ -164,11 +269,27 @@ public sealed class TranslationPanel : UserControl, IDisposable
                     Show("正在离线翻译后续段落…");
                 }
             });
-            string result = online
-                ? await DraftTranslator.Assist(Profile(), text, action, direction, operation.Token)
-                : await translator.Offline(text, direction, operation.Token, progress);
-            if (id != revision) return;
-            string warning = online && action == 3 ? "" : await Task.Run(() => DraftReview.Check(text, result),operation.Token);
+            string result, warning;
+            if (online)
+            {
+                var profile = Profile();
+                var response = await Task.Run(() => DraftTranslator.Assist(profile, text, action, a, b, operation.Token), operation.Token);
+                if (id != revision) return;
+                result = response.Text;
+                warning = response.Warning;
+                if (response.Corrected.Length > 0)
+                {
+                    corrected.Text = "AI 校对后  " + response.Corrected;
+                    corrected.Visibility = Visibility.Visible;
+                }
+            }
+            else
+            {
+                var direction = Lang.OfflineDirection(a, b, text);
+                result = await translator.Offline(text, direction, operation.Token, progress);
+                if (id != revision) return;
+                warning = await Task.Run(() => DraftReview.Check(text, result),operation.Token);
+            }
             if (id != revision) return;
             answer.Text = result;
             copy.IsEnabled = read.IsEnabled = warning.Length == 0;
@@ -194,9 +315,7 @@ public sealed class TranslationPanel : UserControl, IDisposable
         try
         {
             var profile = Profile();
-            if (profile.Token.Length == 0 || profile.Model.Length == 0 ||
-                !Uri.TryCreate(profile.Endpoint, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps ||
-                url.UserInfo != "" || url.Fragment != "" || url.Query != "")
+            if (!profile.Valid)
             {
                 settingsStatus.Text = "请填写完整 HTTPS 地址、模型名和密钥。";
                 return;
@@ -232,7 +351,7 @@ public sealed class TranslationPanel : UserControl, IDisposable
     private void ForgetProfile()
     {
         Cancel();
-        endpoint.Clear(); model.Clear(); key.Clear();
+        key.Clear(); SetDeepSeek();
         try
         {
             File.Delete(Vault);

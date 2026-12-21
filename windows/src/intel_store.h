@@ -18,6 +18,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "local_assets.h"
 
 namespace superassist::recovery::intel {
 
@@ -98,9 +99,7 @@ inline std::wstring ModuleDirectory(){
     wchar_t buf[1024]={};
     const DWORD n=GetModuleFileNameW(mod,buf,1024);
     if(n<2||n>=1024)return;
-    std::wstring p(buf,n);
-    const size_t cut=p.find_last_of(L"\\/");
-    if(cut!=std::wstring::npos)cached=p.substr(0,cut);
+    cached=LocalAssetsDirectory(std::filesystem::path(buf).parent_path()).native();
   });
   return cached;
 }

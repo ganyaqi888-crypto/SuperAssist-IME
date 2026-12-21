@@ -82,7 +82,12 @@ inline std::filesystem::path SettingsImage(){
   auto n=instance ? GetModuleFileNameW(instance,buf,1024) : DWORD(0);
   if(!n || n>=1024)return {};
   const std::filesystem::path dll(buf);
-  if(!dll.is_absolute() || _wcsicmp(dll.filename().c_str(),L"SuperAssist.Input.1127.dll") ||
+  #ifdef _WIN64
+  constexpr auto frontend=L"SuperAssist.Input.1127.dll";
+#else
+  constexpr auto frontend=L"SuperAssist.Input.1127.x86.dll";
+#endif
+  if(!dll.is_absolute() || _wcsicmp(dll.filename().c_str(),frontend) ||
      _wcsicmp(dll.parent_path().filename().c_str(),L"ime"))return {};
   return dll.parent_path().parent_path()/L"settings"/L"SuperAssist.Settings.exe";
 }

@@ -48,14 +48,14 @@ inline std::string desired(const fs::path& home){
 }
 inline bool verify(const fs::path& folder){
   const auto list=folder/L"engine.sha256";
-  for(auto dir:{"","core","core/rime-data","core/rime-data/build","dicts"})
+  for(auto dir:{"","core","core/rime-data","core/rime-data/build"})
     if(!regular(folder/dir,true))return false;
   if(!regular(list)||fs::file_size(list)>4096)return false;
   std::ifstream in(list);std::string hash,name;
   for(auto file:{"core_private_server.exe","SuperAssist.Smart.1127.bin","core/rime.dll",
       "core/rime-data/build/superassist_pinyin_5.schema.yaml","core/rime-data/build/default.yaml",
       "core/rime-data/build/pinyin_simp.prism.bin","core/rime-data/build/pinyin_simp.reverse.bin",
-      "core/rime-data/build/pinyin_simp.table.bin","english.txt","dicts/wubi86.tsv","dicts/wubi98.tsv","dicts/cangjie.tsv","dicts/quick.tsv"}){
+      "core/rime-data/build/pinyin_simp.table.bin"}){
     if(!(in>>hash>>name)||name!=file||hash.size()!=64||digest(folder/file)!=hash)return false;
   }
   return !(in>>name);

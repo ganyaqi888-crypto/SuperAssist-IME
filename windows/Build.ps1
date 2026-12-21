@@ -5,7 +5,7 @@ $ErrorActionPreference='Stop'
 if ($Runtime) {$Runtime=(Resolve-Path -LiteralPath $Runtime).Path}
 if(!$NativeOnly){$DesktopRoot=(Resolve-Path -LiteralPath $DesktopRoot).Path}
 Set-Location -LiteralPath $PSScriptRoot
-$common=@('-std=c++17','-static','-O2','-s','-DSUPERASSIST_DESKTOP','-DSUPERASSIST_ENABLE_CONFIRMED_HABITS','-DSUPERASSIST_ENGINE_BUILD=130','-Wl,--no-insert-timestamp')
+$common=@('-std=c++17','-static','-O2','-s','-DSUPERASSIST_DESKTOP','-DSUPERASSIST_ENABLE_CONFIRMED_HABITS','-DSUPERASSIST_ENGINE_BUILD=140','-Wl,--no-insert-timestamp')
 $libs=@('-luuid','-loleaut32','-lole32','-lgdi32','-luser32','-ladvapi32','-lshell32')
 function Build-Native([string[]]$Options){& g++.exe @common @Options @libs;if($LASTEXITCODE){throw 'C++ compilation failed'}}
 if (!$PackageOnly) {
@@ -13,6 +13,9 @@ if (!$PackageOnly) {
   & $Python build_index.py $Runtime
   if ($LASTEXITCODE){throw 'Dictionary generation failed'}
  }
+ $index=(Get-FileHash 'payload/SuperAssist.Smart.1127.bin' -Algorithm SHA256).Hash
+ $digest=([Convert]::FromHexString($index) -join ',')
+ if(!(Get-Content 'src/smart_digest.h' -Raw).Contains("modelSha[32]={"+$digest+"}")){throw 'Index mismatch. Rebuild in a clean directory without -Resume.'}
  & windres.exe notes.rc -O coff -o notes.res
  if ($LASTEXITCODE){throw 'Resource compilation failed'}
  Build-Native @('-municode','src/core_private_server.cpp','src/rime_session.cpp','src/habit_engine.cpp','notes.res','-o','payload/core_private_server.exe')
@@ -31,6 +34,8 @@ try {
  }
 } finally {Remove-Item -LiteralPath "$PSScriptRoot\payload\SuperAssist.Setup.exe"}
 if($NativeOnly){return}
+& $Python smoke.py
+if($LASTEXITCODE){throw 'Packaged backend smoke test failed'}
 $desktopFiles=Get-Content -LiteralPath "$DesktopRoot\inventory.json" -Raw | ConvertFrom-Json -AsHashtable
 if ($desktopFiles.Count -lt 662){throw 'Incomplete desktop package'}
 $files=foreach($entry in $desktopFiles.GetEnumerator()){

@@ -29,6 +29,7 @@ public sealed partial class LibraryPanel
             Button("完成授权",FinishLogin),Button("断开授权",SignOut),baiduName));
         provider.SelectionChanged+=(_,_)=>{
             useBaidu=provider.SelectedIndex==1;
+            StopHabits();
             Array.Clear(scheduled);auto.IsChecked=false;
             status.Text="已切换网盘，自动同步已暂停。";
         };
@@ -72,6 +73,7 @@ public sealed partial class LibraryPanel
     }
     private void SignOut()
     {
+        StopHabits();
         var access=baidu;
         baidu=null;pending=null;code.Clear();BaiduAccess.EndLogin();BaiduAccess.Deactivate();
         Array.Clear(scheduled);auto.IsChecked=false;baiduName.Text="未授权";

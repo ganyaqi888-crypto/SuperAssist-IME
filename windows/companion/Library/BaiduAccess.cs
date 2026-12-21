@@ -85,15 +85,23 @@ internal sealed class BaiduAccess
         Name=info.TryGetProperty("netdisk_name",out var n)?new string(n.ToString().Where(c=>!char.IsControl(c)).Take(80).ToArray()):"百度账号";
         AccountId=uk;token=access;expires=expiry;
     }
+    private readonly SemaphoreSlim tokenLock=new(1,1);
     internal async Task<string> TokenAsync(CancellationToken ct)
     {
-        if(AccountId=="")throw new InvalidDataException("请先登录百度网盘。");
-        if(expires<Now+90000)await Verify(await Exchange("token",new{},ct),ct);
-        return token;
+        await tokenLock.WaitAsync(ct);
+        try
+        {
+            if(AccountId=="")throw new InvalidDataException("请先登录百度网盘。");
+            if(expires<Now+90000)await Verify(await Exchange("token",new{},ct),ct);
+            return token;
+        }
+        finally{tokenLock.Release();}
     }
     internal async Task LogoutAsync(CancellationToken ct)
     {
-        AccountId="";token="";expires=0;validUntil=0;
+        await tokenLock.WaitAsync(ct);
+        try{AccountId="";token="";expires=0;validUntil=0;}
+        finally{tokenLock.Release();}
         await Exchange("revoke",new{},ct);
     }
 }

@@ -36,8 +36,10 @@ internal sealed class InputOptions : UserControl
         finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
     void Heading(string text)=>body.Children.Add(new TextBlock{Text=text,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(8,14,0,8)});
-    public InputOptions()
+    internal string LastNotice=>notice.Text;
+    public InputOptions(string? isolatedHome=null)
     {
+        if(isolatedHome!=null)home=isolatedHome;
         try {Build();}
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -49,6 +51,46 @@ internal sealed class InputOptions : UserControl
         var f=new FileInfo(path);
         if(f.Exists&&(f.Length>max||(f.Attributes&FileAttributes.ReparsePoint)!=0))throw new InvalidDataException();
     }
+    CheckBox? english;
+    ComboBox? gloss,display;
+    public bool Toggle(string id)
+    {
+        if(english==null||gloss==null||display==null)return false;
+        try{
+            bool word=id=="english";
+            var file=word?"input-features.ini":"settings.ini";
+            var values=Load(Path.Combine(home,file));
+            if(word)values["english"]=english.IsChecked==true?"0":"1";
+            else{
+                values["schema"]="1";
+                values["candidate_comment_content"]=gloss.SelectedIndex==1?"pinyin":"gloss";
+                values["candidate_comments"]="show";
+            }
+            Save(file,values.Select(p=>p.Key+"="+p.Value));
+            if(word)english.IsChecked=values["english"]=="1";
+            else{gloss.SelectedIndex=values["candidate_comment_content"]=="gloss"?1:0;display.SelectedIndex=0;}
+            notice.Text=word?(english.IsChecked==true?"英文补全已开":"英文补全已关"):(gloss.SelectedIndex==1?"显示英文释义":"显示拼音");
+            return true;
+        }catch(Exception){notice.Text="保存失败，请稍后重试。";return false;}
+    }
+    internal static bool CheckToggles()
+    {
+        var root=Directory.CreateTempSubdirectory("SA-Options-");
+        try{
+            var file=Path.Combine(root.FullName,"input-features.ini");
+            var settings=Path.Combine(root.FullName,"settings.ini");
+            File.WriteAllText(file,"learning=1\n");
+            File.WriteAllText(settings,"candidate_comment_content=gloss\n");
+            var p=new InputOptions(root.FullName);
+            for(int i=0;i<20;i++){
+                if(!p.Toggle("english")||!p.Toggle("gloss"))return false;
+                var data=Load(file);
+                if(data["learning"]!="1"||data["english"]!=(i%2).ToString()||
+                   Load(settings)["candidate_comment_content"]!=(i%2==0?"pinyin":"gloss"))return false;
+            }
+            return true;
+        }finally{root.Delete(true);}
+    }
     void Build()
     {
         var settings=Load(Path.Combine(home,"settings.ini"));
@@ -58,11 +100,14 @@ internal sealed class InputOptions : UserControl
         void Check(Dictionary<string,string> file,string key,string label,bool value=true)
         {
             var box=new CheckBox{Content=label,Margin=new Thickness(8,6,20,6),IsChecked=file.TryGetValue(key,out var saved)?saved.ToLowerInvariant() is "1" or "on" or "true":value};
+            if(key=="english")english=box;
             wrap.Children.Add(box);collect.Add(()=>file[key]=box.IsChecked==true?"1":"0");
         }
         void Choice(string key,string caption,string[] labels,string[] ids,int fallback=0)
         {
             var choices=new ComboBox{ItemsSource=labels,MinWidth=100,Padding=new Thickness(6),Margin=new Thickness(0,3,0,0)};
+            if(key=="candidate_comment_content")gloss=choices;
+            if(key=="candidate_comments")display=choices;
             var index=Array.IndexOf(ids,settings.GetValueOrDefault(key));
             if(index<0 && settings.TryGetValue(key,out var existing))
             {
@@ -91,6 +136,7 @@ internal sealed class InputOptions : UserControl
         Check(flags,"continuous","连续联想",false);
         Check(flags,"learning","记录确认选择");
         Check(flags,"numeric","数字转换");
+        Check(flags,"english","拼音下方补全英文单词");
         body.Children.Add(wrap);
         var weight=new Slider{Minimum=0,Maximum=100,Value=int.TryParse(flags.GetValueOrDefault("personal_weight"),out var n)?n:70,
             TickFrequency=5,IsSnapToTickEnabled=true,Width=235,Margin=new Thickness(12,0,12,0)};

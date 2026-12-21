@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace SuperAssist;
 
-internal sealed class BaiduLibrary(LibraryStore library,BaiduAccess account,HttpClient? mock=null) : LibraryCloud(library)
+internal sealed partial class BaiduLibrary(LibraryStore library,BaiduAccess account,HttpClient? mock=null) : LibraryCloud(library)
 {
     private const string FileApi="https://pan.baidu.com/rest/2.0/xpan/file";
     private const int Block=4<<20;
@@ -44,9 +44,9 @@ internal sealed class BaiduLibrary(LibraryStore library,BaiduAccess account,Http
         if(error!=0&&error!=allowed)throw new InvalidDataException(error is 110 or 111 or -6?"百度授权失效，请重新登录。":$"百度网盘错误 {error}，可稍后重试。");
         return data;
     }
-    private async Task<Dictionary<string,Entry>> List(string folder,CancellationToken ct)
+    private async Task<Dictionary<string,Entry>> List(string folder,CancellationToken ct,bool habits=false)
     {
-        string path=root+folder;
+        string path=(habits?BaiduAccess.Root:root)+folder;
         Dictionary<string,Entry> entries=[];
         for(int page=0;page<=100;page++)
         {
@@ -61,6 +61,7 @@ internal sealed class BaiduLibrary(LibraryStore library,BaiduAccess account,Http
                 var name=file[(path.Length+1)..];
                 if(name is "" or "." or ".."||name.Contains('/')||name.Contains('\\')||name.Any(char.IsControl))
                     throw new InvalidDataException("百度文件名异常。");
+                if(habits&&entries.ContainsKey(name))throw new InvalidDataException("学习偏好设备重复。");
                 entries[name]=new(entry.GetProperty("fs_id").GetInt64(),entry.GetProperty("size").GetInt64(),file);
             }
             if(entries.Count>100000)break;
@@ -143,9 +144,9 @@ internal sealed class BaiduLibrary(LibraryStore library,BaiduAccess account,Http
         using var input=new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(item,LibraryStore.Json));
         await Put("records",item.Revision+".json",input,ct);
     }
-    private async Task Put(string folder,string key,Stream input,CancellationToken ct)
+    private async Task Put(string folder,string key,Stream input,CancellationToken ct,bool habits=false,bool replace=false)
     {
-        var path=root+folder;
+        var path=(habits?BaiduAccess.Root:root)+folder;
         string dir="/apps";
         foreach(string part in path["/apps/".Length..].Split('/'))
         {
@@ -170,7 +171,7 @@ internal sealed class BaiduLibrary(LibraryStore library,BaiduAccess account,Http
         // XPan requires MD5 on each upload part. Library files independently use SHA-256.
         string PartHash(int n)=>Convert.ToHexStringLower(MD5.HashData(block.AsSpan(0,n)));
         while(input.Position<size)hashes.Add(PartHash(await ReadPart(hashes.Count)));
-        var fields=new Dictionary<string,string>{["path"]=path,["size"]=size.ToString(),["isdir"]="0",["rtype"]="0",["block_list"]=JsonSerializer.Serialize(hashes)};
+        var fields=new Dictionary<string,string>{["path"]=path,["size"]=size.ToString(),["isdir"]="0",["rtype"]=habits&&replace?"3":"0",["block_list"]=JsonSerializer.Serialize(hashes)};
         var pre=await Api("precreate",ct,body:new FormUrlEncodedContent(new Dictionary<string,string>(fields){["autoinit"]="1"}));
         string id=pre.GetProperty("uploadid").GetString()??throw new InvalidDataException();
         var loc=await Api("locateupload",ct,new(){["appid"]="250528",["path"]=path,["uploadid"]=id,["upload_version"]="2.0"},

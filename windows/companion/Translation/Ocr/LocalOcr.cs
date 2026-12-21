@@ -49,11 +49,12 @@ internal sealed class LocalOcr : IDisposable
         catch { detector.Dispose(); throw; }
     }
 
-    internal static void CheckSize(BitmapSource image)
+    internal static void CheckSize(BitmapSource image) => CheckSize(image.PixelWidth, image.PixelHeight);
+
+    internal static void CheckSize(int width, int height)
     {
-        if (image.PixelHeight < 3 || image.PixelWidth < 3 ||
-            (long)image.PixelWidth * image.PixelHeight > 24000000 ||
-            Math.Max(image.PixelWidth, image.PixelHeight) > 12000)
+        if (height < 3 || width < 3 || (long)width * height > 24000000 ||
+            Math.Max(width, height) > 12000)
             throw new InvalidDataException("图片过小或过大，请裁剪后重试。");
     }
 

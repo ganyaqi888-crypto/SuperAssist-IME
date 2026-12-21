@@ -2,8 +2,8 @@
 1 RT_MANIFEST "setup.manifest"
 1 ICON "SuperAssist.ico"
 1 VERSIONINFO
-FILEVERSION 1,3,0,0
-PRODUCTVERSION 1,3,0,0
+FILEVERSION 1,4,0,0
+PRODUCTVERSION 1,4,0,0
 FILEFLAGSMASK 0x3fL
 FILEOS 0x40004L
 FILETYPE 1
@@ -14,7 +14,7 @@ BEGIN
   BEGIN
     VALUE "FileDescription", "SuperAssist - Windows input method registration\0"
     VALUE "ProductName", "SuperAssist\0"
-    VALUE "FileVersion", "1.3.0.0\0"
+    VALUE "FileVersion", "1.4.0.0\0"
     VALUE "OriginalFilename", "SuperAssist.Setup.exe\0"
   END
  END

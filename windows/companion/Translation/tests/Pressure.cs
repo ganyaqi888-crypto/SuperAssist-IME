@@ -42,18 +42,59 @@ try
     var sample=string.Concat(Enumerable.Repeat("新客户，等待回复。👩🏼‍💻\r\n",1000));
     Require(string.Concat(DraftTranslator.Segments(sample).Select(x=>x.Text))==sample,"lossless segmentation");
 
+    foreach(var n in Enumerable.Range(1,1000))
+    {
+        var source = $"最早周一发货，{n}美元，{n+1}欧元，型号K-{n}。";
+        var valid = $"Ship on Monday at the earliest, USD {n}, EUR {n+1}, model K-{n}.";
+        Require(DraftReview.Check(source, valid).Length==0,"date and currency");
+        foreach(var risk in new[] {valid.Replace("earliest","latest"), valid.Replace("Monday","Friday"),
+            valid.Replace("USD","GBP").Replace("EUR","USD").Replace("GBP","EUR"), valid.Replace("K-","X-")})
+            Require(DraftReview.Check(source,risk).Length>0,"date or model changed");
+    }
+    Console.WriteLine("5000 deadline, weekday, currency order and model checks OK");
     var profile=new AssistantProfile("https://example.invalid/chat/completions","demo","synthetic");
     var stub=new MockService();
     using var http=new HttpClient(stub);
     foreach(var endpoint in new[]{"http://example.invalid","https://user:pass@example.invalid", "https://example.invalid/path?key=invalid"})
     {
-        try { await DraftTranslator.Assist(profile with { Endpoint=endpoint },"test",0,TranslationMode.Auto,default,http); throw new Exception("bad URI accepted"); }
+        try { await DraftTranslator.Assist(profile with { Endpoint=endpoint },"test",0,Language.Detect,Language.AutoTarget,default,http); throw new Exception("bad URI accepted"); }
         catch(InvalidDataException){}
     }
     Require(stub.Count==0,"endpoint validation");
-    Require(await DraftTranslator.Assist(profile,"草稿",0,TranslationMode.Auto,default,http)=="draft","AI parse");
+    Require(Language.All.Count>=40 && Language.All.Select(x=>x.Code).Distinct().Count()==Language.All.Count,"AI language catalog");
+    Console.WriteLine($"Language catalog: {Language.All.Count}");
+    var french = Language.All.Single(x=>x.Code=="fr");
+    try { Language.OfflineDirection(Language.Chinese, french, "测试"); throw new Exception("invalid offline pair"); }
+    catch (InvalidDataException) {}
+    stub.Replies.Enqueue("请确认报价"); stub.Replies.Enqueue("Veuillez confirmer le devis."); stub.Replies.Enqueue("OK");
+    var reply = await DraftTranslator.Assist(profile,"请确任报价",0,Language.Detect,french,default,http);
+    Require(reply.Text=="Veuillez confirmer le devis." && reply.Corrected=="请确认报价" && reply.Warning.Length==0,"AI parse");
+    Require(stub.Count==3 && stub.Payloads[1]=="请确认报价" && stub.Prompts[1].Contains("(fr)"),"correct then translate then verify");
+    stub.Replies.Enqueue("含税100美元");
+    try {await DraftTranslator.Assist(profile,"不含税100美元",0,Language.Detect,Language.AutoTarget,default,http);throw new Exception("dangerous correction");}
+    catch(InvalidDataException){}
+    Require(stub.Count==4,"blocked correction should stop further calls");
+    stub.Replies.Enqueue("请确认报价"); stub.Replies.Enqueue("CHECK");
+    Require((await DraftTranslator.Assist(profile,"Please confirm.",0,Language.English,Language.Chinese,default,http)).Warning.Length>0,"AI veto");
+    stub.Replies.Enqueue("不含运费"); stub.Replies.Enqueue("Includes shipping.");
+    Require((await DraftTranslator.Assist(profile,"不含运费",0,Language.Detect,Language.AutoTarget,default,http)).Warning.Length>0,"local veto");
+    using (var aborted = new CancellationTokenSource())
+    {
+        aborted.Cancel();
+        try {await DraftTranslator.Assist(profile,"不会发送",0,Language.Detect,french,aborted.Token,http);throw new Exception("cancel not honored");}
+        catch(OperationCanceledException){}
+        Require(stub.Count==8,"no request after cancel");
+    }
+    stub.Replies.Enqueue("brouillon"); stub.Replies.Enqueue("OK");
+    var preset = new AssistantProfile(AssistantProfile.DeepSeek, AssistantProfile.DefaultModel, "synthetic");
+    Require((await DraftTranslator.Assist(preset,"draft",0,Language.English,french,default,http)).Warning.Length==0 &&
+        stub.FastModeRequests==2, "preset and response parsing");
+    stub.Replies.Enqueue("<think>test</think>draft");
+    try {await DraftTranslator.Assist(profile,"草稿",0,Language.Detect,Language.AutoTarget,default,http);throw new Exception("inline thinking");}
+    catch(InvalidDataException){}
+    stub.Replies.Enqueue("草稿");
     stub.Reason="length";
-    try {await DraftTranslator.Assist(profile,"草稿",0,TranslationMode.Auto,default,http);throw new Exception("truncated AI result");}
+    try {await DraftTranslator.Assist(profile,"草稿",0,Language.Detect,Language.AutoTarget,default,http);throw new Exception("truncated AI result");}
     catch(InvalidDataException){}
     Console.WriteLine("Direction, segmentation, API validation and synthetic service OK");
     if(args.Length==0) return;
@@ -121,14 +162,22 @@ catch(Exception failure)
 sealed class MockService : HttpMessageHandler
 {
     public string Reason="stop";
-    public int Count;
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+    public int Count, FastModeRequests;
+    public Queue<string> Replies = new();
+    public List<string> Payloads = new(), Prompts = new();
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
     {
         Count++;
         if (request.Headers.Authorization?.Scheme!="Bearer") throw new Exception("missing mock auth");
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        using var document = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancel));
+        if (document.RootElement.TryGetProperty("thinking", out var thinking) && thinking.GetProperty("type").GetString()=="disabled") FastModeRequests++;
+        var messages = document.RootElement.GetProperty("messages");
+        Prompts.Add(messages[0].GetProperty("content").GetString()!);
+        Payloads.Add(messages[1].GetProperty("content").GetString()!);
+        var json = new { choices = new[]{ new { message = new { content = Replies.Dequeue(), reasoning_content = "ignored" }, finish_reason = Reason } } };
+        return new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content=new StringContent("{\"choices\":[{\"message\":{\"content\":\"draft\"},\"finish_reason\":\""+Reason+"\"}]}",Encoding.UTF8,"application/json")
-        });
+            Content=new StringContent(System.Text.Json.JsonSerializer.Serialize(json),Encoding.UTF8,"application/json")
+        };
     }
 }

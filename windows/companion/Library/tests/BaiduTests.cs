@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using SuperAssist;
 using Query=System.Web.HttpUtility;
 
-internal sealed class BaiduTests:HttpMessageHandler
+internal sealed partial class BaiduTests:HttpMessageHandler
 {
     private readonly Dictionary<string,byte[]> files=[];
     private readonly List<string> ids=[];
@@ -74,6 +74,7 @@ internal sealed class BaiduTests:HttpMessageHandler
         await LibraryPanel.MergeInbox(inbox,null,"",[pdf.Id],ct);
         Assert(inbox.Read().Heads().Length==0);
         await MustReject(()=>LibraryPanel.MergeInbox(inbox,pdf,b.Blob(pdf),[],ct));
+        await api.CheckHabits(temp,access,cloud);
         await access.LogoutAsync(ct);BaiduAccess.Deactivate();
         await MustReject(()=>access.TokenAsync(ct));
         Console.WriteLine($"PASS mock Baidu {api.requests} requests, {api.files.Count} objects, 3-part upload, pagination, OOB, identity change, redirect, MD5 rejection, LAN replay and expiry.");
@@ -122,7 +123,10 @@ internal sealed class BaiduTests:HttpMessageHandler
             case "create":
                 var body=Query.ParseQueryString(await r.Content!.ReadAsStringAsync(ct));
                 var target=body["path"]!;
-                Assert(target.StartsWith(BaiduAccess.Root.TrimEnd('/'),StringComparison.Ordinal)&&body["rtype"]=="0");
+                Assert(target.StartsWith(BaiduAccess.Root.TrimEnd('/'),StringComparison.Ordinal));
+                bool overwrite=target.EndsWith(".json",StringComparison.Ordinal)&&files.ContainsKey(target)&&
+                    (target.StartsWith(BaiduAccess.Root+"Habits-v1/")||target.StartsWith(BaiduAccess.Root+"Phrases-v1/"));
+                Assert(body["rtype"]==(overwrite?"3":"0"));
                 if(body["isdir"]=="1")return Json(new{errno=-8});
                 var hashes=JsonSerializer.Deserialize<string[]>(body["block_list"]!)!;
                 if(q["method"]=="precreate")
@@ -130,8 +134,8 @@ internal sealed class BaiduTests:HttpMessageHandler
                     parts[target]=[];
                     return Json(new{uploadid="upload",block_list=Enumerable.Range(0,hashes.Length).Reverse()});
                 }
-                files.Add(target,parts[target].OrderBy(x=>x.Key).SelectMany(x=>x.Value).ToArray());
-                ids.Add(target);
+                files[target]=parts[target].OrderBy(x=>x.Key).SelectMany(x=>x.Value).ToArray();
+                if(!overwrite)ids.Add(target);
                 return Json(new{errno=0,path=target,size=files[target].Length});
             case "locateupload":return Json(new{servers=new[]{new{server=badNode?"https://mock.baidupcs.com.invalid":"https://mock.baidupcs.com"}}});
             case "upload":

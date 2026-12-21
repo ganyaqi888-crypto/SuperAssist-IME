@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../*.cs" />
+    <EmbeddedResource Include="../../../../app/src/learning/assets/habits/phrase-v1.tsv" LogicalName="SuperAssist.PhrasesV1" />
   </ItemGroup>
 </Project>

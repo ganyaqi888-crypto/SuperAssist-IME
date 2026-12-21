@@ -1,5 +1,5 @@
 #pragma once
-// Immutable offline pinyin supplement. One read-only, version-bound mapping.
+// Immutable offline pinyin supplement. Read-only, version-bound mappings.
 // No document reads, networking, model updates or per-user text.
 #include <algorithm>
 #include <atomic>
@@ -18,6 +18,7 @@
 #include <windows.h>
 #include <wincrypt.h>
 #include <filesystem>
+#include "local_assets.h"
 #include "smart_digest.h"
 #endif
 
@@ -90,6 +91,11 @@ inline bool LatinCode(std::string_view key) noexcept {
 }
 
 class Model final {
+#if defined(_WIN32) && !defined(SUPERASSIST_MODEL_STANDALONE)
+  friend class MappedModel;
+  struct Table { const unsigned char* bytes=nullptr; size_t size=0; };
+  Table context_{};
+#endif
   friend struct CorrectionSearch;
  public:
   Model()=default;
@@ -121,8 +127,7 @@ class Model final {
       if(i<parts.size())++i;
     }
     if(count!=n || cut[n]!=code.size())return {};
-    struct Table{const unsigned char* bytes=nullptr;size_t size=0;};
-    static const auto table=[](){
+    static const auto embedded=[](){
       HMODULE m=nullptr;
       static const char anchor=0;
       if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&anchor),&m))return Table{};
@@ -131,8 +136,9 @@ class Model final {
       auto bytes=static_cast<const unsigned char*>(LockResource(LoadResource(m,r)));
       return Table{bytes,SizeofResource(m,r)/8};
     }();
+    const auto& table=context_.bytes ? context_ : embedded;
     if(!table.bytes)return {};
-    auto evidence=[](Id left,Id right){
+    auto evidence=[&table](Id left,Id right){
       const uint64_t key=(uint64_t(right)<<18)|left;
       size_t lo=0,hi=table.size;
       while(lo<hi){
@@ -1479,18 +1485,61 @@ class MappedModel final {
     HANDLE h=nullptr;
     ~Handle(){if(h && h!=INVALID_HANDLE_VALUE)CloseHandle(h);}
   };
-  const void* view_=nullptr;
-  static bool Verified(const void* data) noexcept {
+  static bool Verified(const void* data,DWORD length,const BYTE (&expected)[32]) noexcept {
     HCRYPTPROV provider=0;HCRYPTHASH hash=0;
     BYTE actual[32]{};DWORD size=sizeof(actual);
     bool ok=CryptAcquireContextW(&provider,nullptr,nullptr,PROV_RSA_AES,CRYPT_VERIFYCONTEXT) &&
        CryptCreateHash(provider,CALG_SHA_256,0,0,&hash) &&
-       CryptHashData(hash,static_cast<const BYTE*>(data),modelSize,0) &&
+       CryptHashData(hash,static_cast<const BYTE*>(data),length,0) &&
        CryptGetHashParam(hash,HP_HASHVAL,actual,&size,0) &&
-       size==sizeof(modelSha) && std::memcmp(actual,modelSha,size)==0;
+       size==sizeof(expected) && std::memcmp(actual,expected,size)==0;
     if(hash)CryptDestroyHash(hash);
     if(provider)CryptReleaseContext(provider,0);
     return ok;
+  }
+  struct View {
+    const BYTE* data=nullptr;
+    void Reset() noexcept { if(data)UnmapViewOfFile(data); data=nullptr; }
+    ~View(){ Reset(); }
+    bool Open(const std::filesystem::path& path,DWORD length,const BYTE (&sha)[32]) noexcept {
+      Handle source{CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE,
+          nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
+      if(source.h==INVALID_HANDLE_VALUE)return false;
+      BY_HANDLE_FILE_INFORMATION meta{};
+      if(!GetFileInformationByHandle(source.h,&meta) || meta.nFileSizeHigh ||
+         meta.nFileSizeLow!=length || meta.nNumberOfLinks!=1 ||
+         (meta.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))return false;
+      Handle mapping{CreateFileMappingW(source.h,nullptr,PAGE_READONLY,0,0,nullptr)};
+      if(!mapping.h)return false;
+      data=static_cast<const BYTE*>(MapViewOfFile(mapping.h,FILE_MAP_READ,0,0,length));
+      if(data && Verified(data,length,sha))return true;
+      Reset();
+      return false;
+    }
+  } index_,context_;
+
+  bool OpenLocal(const std::filesystem::path& home){
+    // Previously installed data only. The public build does not contain
+    // either blob and uses its bundled index if one is absent or invalid.
+    static constexpr DWORD indexSize=26167990,contextSize=6483800;
+    static constexpr BYTE indexSha[32]={
+      0xc7,0x66,0xb7,0xb3,0x6d,0x34,0xe1,0x74,0x6a,0xe2,0x96,0x70,0xec,0xd2,0xa0,0x7c,
+      0xc6,0x76,0xc0,0x61,0x80,0xd9,0x35,0x76,0x34,0xbe,0xce,0x8e,0x4b,0xa0,0xd7,0xf4};
+    static constexpr BYTE contextSha[32]={
+      0x1c,0x38,0x2f,0x76,0x11,0x27,0xc7,0x29,0xbd,0x71,0x82,0xd8,0xad,0xd6,0x6b,0xa8,
+      0xdf,0x5c,0xd1,0x5c,0x73,0x8a,0x1f,0x9c,0x4e,0x63,0x15,0x06,0x6d,0x8a,0x58,0xe6};
+    if(!index_.Open(home/L"SuperAssist.Local.1127.bin",indexSize,indexSha))return false;
+    if(context_.Open(home/L"SuperAssist.Local.Context.1127.bin",contextSize,contextSha)){
+      Model local(index_.data,indexSize);
+      if(local.Ready()){
+        local.context_={context_.data,contextSize/8};
+        model=local;
+        return true;
+      }
+    }
+    index_.Reset();
+    context_.Reset();
+    return false;
   }
   void Open(){
     static const int anchor=1127;
@@ -1510,25 +1559,16 @@ class MappedModel final {
       if(attrs==INVALID_FILE_ATTRIBUTES || !(attrs&FILE_ATTRIBUTE_DIRECTORY) ||
          (attrs&FILE_ATTRIBUTE_REPARSE_POINT))return;
     }
-    Handle source{CreateFileW((home/modelFile).c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE,
-          nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
-    if(source.h==INVALID_HANDLE_VALUE)return;
-    BY_HANDLE_FILE_INFORMATION meta{};
-    if(!GetFileInformationByHandle(source.h,&meta) || meta.nFileSizeHigh ||
-       meta.nFileSizeLow!=modelSize || meta.nNumberOfLinks!=1 ||
-       (meta.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))return;
-    Handle mapping{CreateFileMappingW(source.h,nullptr,PAGE_READONLY,0,0,nullptr)};
-    if(!mapping.h)return;
-    view_=MapViewOfFile(mapping.h,FILE_MAP_READ,0,0,modelSize);
-    if(view_ && Verified(view_))model=Model(view_,modelSize);
-    if(view_ && !model.Ready()){UnmapViewOfFile(view_);view_=nullptr;}
+    // Never mix token IDs across different models.
+    if(OpenLocal(LocalAssetsDirectory(home)))return;
+    if(index_.Open(home/modelFile,modelSize,modelSha))
+      model=Model(index_.data,modelSize);
   }
  public:
   Model model;
   MappedModel() noexcept {try{Open();}catch(...){}}
   MappedModel(const MappedModel&)=delete;
   MappedModel& operator=(const MappedModel&)=delete;
-  ~MappedModel(){if(view_)UnmapViewOfFile(view_);}
 };
 namespace loader {
 inline std::atomic<unsigned> stage{0};

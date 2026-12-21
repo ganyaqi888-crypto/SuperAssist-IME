@@ -73,4 +73,6 @@ $build|ConvertTo-Json|Set-Content -LiteralPath "$Output\inventory.json" -Encodin
 $env:DOTNET_DISABLE_GUI_ERRORS='1'
 $p=Start-Process -FilePath "$out\SuperAssist.Settings.exe" -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
 if ($p.ExitCode -ne 0){throw "Offline desktop verification failed $($p.ExitCode)"}
+$p=Start-Process -FilePath "$out\SuperAssist.Settings.exe" -ArgumentList '--bar-test' -WindowStyle Hidden -Wait -PassThru
+if ($p.ExitCode -ne 0){throw "Toolbar layout test failed $($p.ExitCode)"}
 "Desktop companion built in $out"

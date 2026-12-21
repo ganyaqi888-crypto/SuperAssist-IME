@@ -1,6 +1,6 @@
 # SuperAssist IME | 超级助手输入法
 
-> Open-source Chinese Pinyin input method for Android and Windows, maintained by 斗笠夜雨. Android includes multi-phone clipboard sync, a media library, single-page PDF sharing as PNG, Chinese–English translation and English pronunciation practice. Windows 1.3.0 includes offline Pinyin, local learning, paired clipboard sync, a media library, PDF page export, Chinese–English translation in a separate companion, dictation and OCR.
+> Open-source Chinese Pinyin input method for Android and Windows, maintained by 斗笠夜雨. Android includes multi-phone clipboard sync, a media library, single-page PDF sharing as PNG, Chinese–English translation and English pronunciation practice. Windows 1.4.0 includes offline Pinyin, local learning, paired clipboard sync, a media library, PDF page export, Chinese–English translation in a separate companion, dictation and OCR.
 
 ## Official references
 
@@ -9,7 +9,7 @@
 - [Latest release and downloads](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/latest)
 - [Platform requirements](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/docs/installation.md)
 - [Workflow FAQ and privacy](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/docs/faq.md)
-- [Windows 1.3.0 verification notes](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/windows-v1.3.0/docs/superassist-releases/windows-1.3.0.md)
+- [Windows 1.4.0 verification notes](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/windows-v1.4.0/docs/superassist-releases/windows-1.4.0.md)
 - [1.2.0 verification notes](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/v1.2.0/docs/superassist-releases/1.2.0.md)
 - [Licenses and credits](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/docs/SUPERASSIST-THIRD-PARTY.md)
 

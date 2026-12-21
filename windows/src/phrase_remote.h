@@ -110,7 +110,7 @@ struct Snapshot {
        !account.Open(library,changes) ||
        !AuthorizedMetadata(shared/L"phrase-share-v1",32,32,marker) ||
        !AuthorizedMetadata(shared/L"device.json",1,2048,marker) ||
-       !AuthorizedMetadata(library/L"baidu-account.dpapi",1,1024*1024,marker))return false;
+       !AuthorizedMetadata(library/L"baidu-session.sha256",32,32,marker))return false;
     for(char shard='a';shard<='z';++shard){
       const auto path=directory/(std::wstring(L"phrase-remote-v1-")+wchar_t(shard)+L".tsv");
       if(Absent(path))continue;

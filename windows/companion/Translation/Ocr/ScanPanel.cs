@@ -17,6 +17,7 @@ public sealed class ScanPanel : UserControl, IDisposable
 {
     public event Action<string>? Translate;
     private readonly Button open = MakeButton("打开图片");
+    private readonly Button screen = MakeButton("屏幕框选");
     private readonly Button paste = MakeButton("粘贴图片");
     private readonly Button run = MakeButton("识别整图");
     private readonly Button all = MakeButton("取消框选");
@@ -64,9 +65,9 @@ public sealed class ScanPanel : UserControl, IDisposable
         view.Children.Add(new TextBlock
         {
             Margin = new Thickness(4, 6, 4, 6), TextWrapping = TextWrapping.Wrap,
-            Text = "本机识字 · 仅处理你打开或粘贴的图片。需要识别屏幕文字时，可先用 Windows 截图工具复制所选区域。"
+            Text = "本机识字 · 屏幕框选只读取选中区域，不写入剪贴板。拖动后松手开始识别，Esc 取消。"
         });
-        view.Children.Add(new WrapPanel { Children = { open, paste, all, run, cancel } });
+        view.Children.Add(new WrapPanel { Children = { screen, open, paste, all, run, cancel } });
         view.Children.Add(preview);
         view.Children.Add(status);
         view.Children.Add(result);
@@ -109,6 +110,23 @@ public sealed class ScanPanel : UserControl, IDisposable
             frame.Freeze();
             return Task.FromResult<BitmapSource>(frame);
         });
+        screen.Click += async (_, _) =>
+        {
+            if (disposed || active != null || Window.GetWindow(this) is not { } host) return;
+            BitmapSource? captured;
+            try
+            {
+                using var overlay = new ScreenSelection();
+                host.Hide();
+                captured = overlay.Pick();
+            }
+            catch (InvalidDataException ex) { status.Text = ex.Message; return; }
+            catch { status.Text = "无法读取屏幕选区，请重试或打开图片。"; return; }
+            finally { if (!disposed && !Dispatcher.HasShutdownStarted) host.Show(); }
+            if (disposed || captured == null) return;
+            SetImage(captured);
+            await Recognize();
+        };
         clear.Click += (_, _) => SetImage(null);
         all.Click += (_, _) => SetImage(SourceImage);
         run.Click += async (_, _) => await Recognize();
@@ -156,7 +174,7 @@ public sealed class ScanPanel : UserControl, IDisposable
     private void Refresh()
     {
         bool idle = !disposed && active == null;
-        open.IsEnabled = paste.IsEnabled = clear.IsEnabled = idle;
+        screen.IsEnabled = open.IsEnabled = paste.IsEnabled = clear.IsEnabled = idle;
         preview.IsEnabled = result.IsEnabled = idle;
         all.IsEnabled = idle && selection != null;
         run.Content = selection != null ? "识别选区" : "识别整图";

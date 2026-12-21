@@ -50,6 +50,10 @@ internal static class PanelCheck
                                 throw new InvalidDataException("Invalid controls in " + panel.GetType().Name);
                         }
                     }
+                    var desktop = new System.Drawing.Rectangle(-1920, -1200, 4480, 2640);
+                    if (ScreenSelection.Clip(desktop, new(100,80), new(-3000,-2000)) != new System.Drawing.Rectangle(-1920,-1200,2020,1280) ||
+                        ScreenSelection.Clip(desktop, new(2561,1500), new(3550,1800)) != System.Drawing.Rectangle.Empty)
+                        throw new InvalidDataException("Virtual desktop selection exceeded bounds.");
                     var editors = Children<TextBox>(translator).ToList();
                     var output = editors.First(t=>t.IsReadOnly);
                     var copy = Children<Button>(translator).Single(b=>Equals(b.Content, "复制结果"));
@@ -58,6 +62,15 @@ internal static class PanelCheck
                     for (int i=0; i<200 && !copy.IsEnabled; ++i) await Task.Delay(50);
                     if (!copy.IsEnabled || !output.Text.Contains("订单"))
                         throw new InvalidDataException("Stale preview or no final translation.");
+                    var selectors = Children<ComboBox>(translator).ToArray();
+                    selectors[0].SelectedIndex = 1;
+                    if (selectors[1].Items.Count < 40 || output.Text.Length != 0 || copy.IsEnabled)
+                        throw new InvalidDataException("Switching mode should clear stale results.");
+                    selectors[2].SelectedItem = Language.All.Single(l=>l.Code=="fr");
+                    translator.PreviewDraft("请使用法语");
+                    await Task.Delay(400);
+                    if ((selectors[2].SelectedItem as Language)?.Code!="fr" || output.Text.Length!=0 || copy.IsEnabled)
+                        throw new InvalidDataException("Unsupported language fell back silently.");
                     translator.PreviewDraft("");
                     if (output.Text.Length!=0 || copy.IsEnabled) throw new InvalidDataException("Stale cleared output.");
                     Console.WriteLine("Headless WPF layout, 101 previews and clear passed.");

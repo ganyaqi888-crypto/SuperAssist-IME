@@ -17,5 +17,6 @@ windows/data/*.yaml text eol=lf
 windows/*.py text eol=lf
 windows/*.iss text eol=lf
 windows/*.ico -text
+app/src/learning/assets/habits/phrase-v1.tsv text eol=lf
 windows/vocabulary/*.tsv text eol=lf
 windows/companion/Translation/licenses/* -text -whitespace

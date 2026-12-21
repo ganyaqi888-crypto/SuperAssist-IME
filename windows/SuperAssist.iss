@@ -1,11 +1,11 @@
 ﻿[Setup]
 AppId=SuperAssist.IME.Public.x64
 AppName=超级助手输入法
-AppVerName=超级助手输入法 1.3.0
-AppVersion=1.3.0
+AppVerName=超级助手输入法 1.4.0
+AppVersion=1.4.0
 AppPublisher=SuperAssist IME
 AppPublisherURL=https://github.com/ganyaqi888-crypto/SuperAssist-IME
-VersionInfoVersion=1.3.0.0
+VersionInfoVersion=1.4.0.0
 VersionInfoDescription=SuperAssist IME
 DefaultDirName={autopf}\SuperAssist
 DefaultGroupName=超级助手输入法
@@ -23,7 +23,7 @@ RestartApplications=no
 UninstallDisplayIcon={app}\ime\SuperAssist.Setup.exe
 SetupIconFile=SuperAssist.ico
 OutputDir=distribution
-OutputBaseFilename=SuperAssist-IME-1.3.0-windows-x64
+OutputBaseFilename=SuperAssist-IME-1.4.0-windows-x64
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
@@ -49,6 +49,12 @@ ButtonFinish=完成
 [Tasks]
 Name: "autostart"; Description: "登录 Windows 时在通知区运行桌面助手"; Flags: unchecked
 
+Name: "localindex"; Description: "沿用本机已有且通过校验的词频数据（仅旧版用户）"; Flags: unchecked
+Name: "localhistory"; Description: "导入本机旧版选词记录和输入偏好（跳过已有文件）"; Flags: unchecked
+
+[Dirs]
+Name: "{app}\ime\engines"
+
 [Files]
 #include "files.iss"
 #include "desktop-files.iss"
@@ -57,11 +63,22 @@ Source: "SuperAssist.Setup.exe"; DestDir: "{app}\ime"; Flags: ignoreversion unin
 [Icons]
 Name: "{group}\超级助手输入法"; Filename: "{app}\settings\SuperAssist.Settings.exe"
 Name: "{userstartup}\超级助手输入法"; Filename: "{app}\settings\SuperAssist.Settings.exe"; Parameters: "--tray"; Tasks: autostart
+Name: "{group}\翻译"; Filename: "{app}\settings\SuperAssist.Settings.exe"; Parameters: "--translate"
 Name: "{group}\启用超级助手输入法"; Filename: "{app}\ime\SuperAssist.Setup.exe"
 Name: "{group}\开源许可"; Filename: "{app}\ime\licenses\LICENSE.txt"
 
 [Run]
+Filename: "{app}\settings\SuperAssist.Settings.exe"; Parameters: "--migrate-legacy"; Tasks: localhistory; Flags: runhidden waituntilterminated runasoriginaluser
 Filename: "{app}\settings\SuperAssist.Settings.exe"; Description: "打开超级助手输入法"; Flags: postinstall nowait skipifsilent runasoriginaluser
+
+[UninstallDelete]
+Type: files; Name: "{app}\ime\english.txt"
+Type: files; Name: "{app}\ime\dicts\quick.tsv"
+Type: files; Name: "{app}\ime\dicts\cangjie.tsv"
+Type: files; Name: "{app}\ime\dicts\wubi86.tsv"
+Type: files; Name: "{app}\ime\dicts\wubi98.tsv"
+Type: files; Name: "{app}\ime\SuperAssist.Local.1127.bin"
+Type: files; Name: "{app}\ime\SuperAssist.Local.Context.1127.bin"
 
 [Code]
 function Manager: String;
@@ -73,6 +90,9 @@ procedure RegisterTip;
 var
   Code: Integer;
 begin
+  if WizardIsTaskSelected('localindex') then
+    if not Exec(ExpandConstant('{app}\settings\SuperAssist.Settings.exe'),'--local-index',ExpandConstant('{app}\settings'),SW_HIDE,ewWaitUntilTerminated,Code) or (Code <> 0) then
+      Log('Local index unavailable. Using the bundled model.');
   if not Exec(Manager,'--register',ExpandConstant('{app}\ime'),SW_HIDE,ewWaitUntilTerminated,Code) or (Code <> 0) then
     RaiseException('无法注册输入法，请检查系统语言及安装权限。错误码 ' + IntToStr(Code));
   if not ExecAsOriginalUser(Manager,'--enable',ExpandConstant('{app}\ime'),SW_HIDE,ewWaitUntilTerminated,Code) or (Code <> 0) then

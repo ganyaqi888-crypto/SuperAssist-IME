@@ -62,13 +62,16 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
             Label("同一连接供文字和资料使用。保存连接不会上传。")));
         content.Children.Add(new Expander{Header="WebDAV 连接设置",Content=options});
         content.Children.Add(BaiduOptions());
+        content.Children.Add(HabitOptions());
         content.Children.Add(Row(channel,provider,Button("立即同步",()=>Sync(mode,true)),auto));
         content.Children.Add(Row(Label("搜索"),search,filter,group));
         content.Children.Add(items);
         content.Children.Add(info);
         content.Children.Add(preview);
+        content.Children.Add(media);
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible)HidePreview();};
         items.MouseDoubleClick+=(_,_)=>Copy();
-        content.Children.Add(Row(Button("复制",Copy),Button("文档预览",Preview),Button("另存文件",Export),Button("收藏到资料库",Favorite),
+        content.Children.Add(Row(Button("复制",Copy),Button("预览",Preview),Button("另存文件",Export),Button("收藏到资料库",Favorite),
             Label("PDF 页码"),page,Button("复制单页图片",Pdf)));
         content.Children.Add(Row(Button("导入文件",PickFiles),Button("从剪贴板导入",Paste),
             Button("删除所选",Delete),Button("局域网发送",SendLan),Label("复制后在目标应用按 Ctrl + V。")));
@@ -92,6 +95,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         };
         DavAccount.Changed+=AccountChanged;
         poll.Tick+=(_,_)=>{
+            if(habits!=null&&habitTask==null)SyncHabits();
             if(busy||scheduled.All(x=>x==null)||text.IsKeyboardFocused||title.IsKeyboardFocused)return;
             var identity=Binding();
             if(identity==null||!scheduled.Contains(identity))return;
@@ -334,10 +338,11 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
             File.Copy(source,output,true);
         },false,()=>{System.Windows.Clipboard.SetFileDropList(new(){output});status.Text="文件已复制。切到目标应用按 Ctrl + V 粘贴。";});
     }
-    private void HidePreview(){preview.Clear();preview.Visibility=Visibility.Collapsed;}
     private void Preview()
     {
         var active=store;var item=Selected;
+        HidePreview();
+        if(item.Kind is "image" or "video"){PreviewMedia(active,item);return;}
         string body="";
         _=Run(async ct=>{
             body=item.Kind=="text"?item.Text:OfficePreview.Read(await Local(active,item,ct),item.Filename,ct);
@@ -379,10 +384,10 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     public void Dispose()
     {
         if(disposed)return;
-        disposed=true;poll.Stop();DavAccount.Changed-=AccountChanged;
+        disposed=true;HidePreview();poll.Stop();DavAccount.Changed-=AccountChanged;
         LanAttachments.ReceiveFileAsync=null;LanAttachments.ExpireAsync=null;
         BaiduAccess.Deactivate();BaiduAccess.EndLogin();
-        shutdown.Cancel();shutdown.Dispose();
+        shutdown.Cancel();StopHabits();shutdown.Dispose();
         if(baidu!=null)_=Revoke(baidu);
     }
 }
