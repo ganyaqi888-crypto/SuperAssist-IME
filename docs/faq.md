@@ -1,6 +1,6 @@
 # 超级助手输入法常见问题
 
-[下载 1.2.0](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/v1.2.0) · [安装步骤](installation.md) · [English overview](../README.en.md)
+[下载各平台版本](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases) · [安装步骤](installation.md) · [English overview](../README.en.md)
 
 ## 多台安卓手机能共用一个剪贴板吗？
 
@@ -32,7 +32,11 @@
 
 ## 电脑和手机能直接互传吗？
 
-1.2.0 的 Windows 公开安装包专注离线拼音和本机学习，未附带配套桌面同步服务。不要用这份 Windows 安装包替换依赖旧版配套服务的工作环境。本文的跨设备同步操作指安卓手机之间。
+Windows 1.3.0 提供独立桌面助手。文字可在局域网配对或使用加密 WebDAV 中转。图片、视频和文件可通过网盘资料库同步，局域网直传需另行配置。手机键盘打开时才可能拉取更新。请先阅读[配对步骤](../windows/companion/Clipboard/README.md)和[资料库同步说明](../windows/companion/Library/README.md)。本版本只验证了协议、回环和模拟服务，真实设备和网盘仍需验证。
+
+## Windows 输入法会把我在聊天框里的内容发给 AI 吗？
+
+桌面翻译在独立工具框里运行。离线预览在本机完成，点击「发送给 AI」才向你配置的接口提交当前草稿。开启剪贴板同步后，复制的文字可能发到已配对设备。百度网盘授权使用外部授权服务，资料库文件与文字剪贴板中转的加密范围不同。
 
 ## 如何反馈拼音或翻译问题？
 

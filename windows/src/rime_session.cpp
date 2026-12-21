@@ -1,6 +1,8 @@
 #include "rime_session.h"
 #ifdef SUPERASSIST_DESKTOP
 #include "safe_learning.h"
+#undef Bool
+#include "intel_store.h"
 #endif
 #include <atomic>
 #include <utility>
@@ -194,7 +196,7 @@ CandidateSelectionResult RimeSession::SelectCandidate(const SessionSnapshot& sna
       return CandidateSelectionResult::Rejected;
     if (!preview.text_after_selection || !*preview.text_after_selection) {
       const std::string full=Copy(preview.text_before_selection)+chosen;
-      const bool learn=!private_lead_ && learning::SafeSelection(snapshot.input, full);
+      const bool learn=!private_lead_ && learning::SafeSelection(snapshot.input, full) && intel::Store::Get().features().learning;
       private_lead_=learning::PrivateLead(full);
       if (!learn) {
         api_->clear_composition(id_);

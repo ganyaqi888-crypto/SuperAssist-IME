@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>../SuperAssist.ico</ApplicationIcon>
+    <Version>1.3.0</Version>
+    <Company>SuperAssist IME</Company>
+    <Product>超级助手输入法</Product>
+    <ApplicationManifest>companion.manifest</ApplicationManifest>
+    <StartupObject>SuperAssist.DesktopApp</StartupObject>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <AppHostDotNetSearch>AppRelative</AppHostDotNetSearch>
+    <AppHostRelativeDotNet>../runtime</AppHostRelativeDotNet>
+    <SelfContained>false</SelfContained>
+    <DebugType>none</DebugType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs;Clipboard/**/*.cs;Library/**/*.cs;Translation/**/*.cs" Exclude="**/tests/**;**/obj/**;**/bin/**"/>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="Microsoft.ML.OnnxRuntime" HintPath="$(Inputs)/Microsoft.ML.OnnxRuntime.dll" Private="true"/>
+    <Reference Include="System.Numerics.Tensors" HintPath="$(Inputs)/System.Numerics.Tensors.dll" Private="true"/>
+    <Reference Include="NAudio.Core" HintPath="$(Inputs)/NAudio.Core.dll" Private="true"/>
+    <Reference Include="NAudio.WinMM" HintPath="$(Inputs)/NAudio.WinMM.dll" Private="true"/>
+    <Reference Include="sherpa-onnx" HintPath="$(Inputs)/sherpa-onnx.dll" Private="true"/>
+  </ItemGroup>
+</Project>

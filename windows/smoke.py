@@ -21,7 +21,7 @@ def run(_):
             return reply
         try:
             send(1)
-            if b'120' not in send(12):raise ValueError('unexpected build')
+            if b'130' not in send(12):raise ValueError('unexpected build')
             times=[]
             for cycle in range(20):
                 for code,expected in [('nihao','你好'),('zhongguo','中国'),('shuru','输入'),('gongzuo','工作'),('xiexie','谢谢')]:

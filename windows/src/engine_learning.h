@@ -18,6 +18,17 @@ class HistoryWriter {
   bool stop_=false,busy_=false,failed_=false;
   std::thread worker_;
   static bool merge(const std::vector<LearnDelta>& batch){
+    // First use can precede opening Settings. Only the background writer
+    // creates this leaf, never the synchronous keystroke path.
+    const auto root=intel::DataRoot();
+    if(root.empty())return false;
+    auto attr=GetFileAttributesW(root.c_str());
+    if(attr==INVALID_FILE_ATTRIBUTES){
+      if(!CreateDirectoryW(root.c_str(),nullptr) && GetLastError()!=ERROR_ALREADY_EXISTS)return false;
+      attr=GetFileAttributesW(root.c_str());
+    }
+    if(attr==INVALID_FILE_ATTRIBUTES || !(attr&FILE_ATTRIBUTE_DIRECTORY) ||
+       (attr&FILE_ATTRIBUTE_REPARSE_POINT))return false;
     const auto lockFile=intel::RootFile(L"history-writer.lock");
     if(lockFile.empty())return false;
     struct Lock{HANDLE h;~Lock(){if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);}};

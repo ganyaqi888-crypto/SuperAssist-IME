@@ -1,10 +1,11 @@
 #requires -Version 7.3
-param([string]$Runtime,[string]$Python='python',[switch]$Resume,[switch]$PackageOnly,
+param([string]$Runtime,[string]$Python='python',[switch]$Resume,[switch]$PackageOnly,[switch]$NativeOnly,[string]$DesktopRoot,
  [string]$Compiler="$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
 $ErrorActionPreference='Stop'
 if ($Runtime) {$Runtime=(Resolve-Path -LiteralPath $Runtime).Path}
+if(!$NativeOnly){$DesktopRoot=(Resolve-Path -LiteralPath $DesktopRoot).Path}
 Set-Location -LiteralPath $PSScriptRoot
-$common=@('-std=c++17','-static','-O1','-s','-DSUPERASSIST_DESKTOP','-DSUPERASSIST_ENABLE_CONFIRMED_HABITS','-DSUPERASSIST_ENGINE_BUILD=120','-Wl,--no-insert-timestamp')
+$common=@('-std=c++17','-static','-O2','-s','-DSUPERASSIST_DESKTOP','-DSUPERASSIST_ENABLE_CONFIRMED_HABITS','-DSUPERASSIST_ENGINE_BUILD=130','-Wl,--no-insert-timestamp')
 $libs=@('-luuid','-loleaut32','-lole32','-lgdi32','-luser32','-ladvapi32','-lshell32')
 function Build-Native([string[]]$Options){& g++.exe @common @Options @libs;if($LASTEXITCODE){throw 'C++ compilation failed'}}
 if (!$PackageOnly) {
@@ -29,5 +30,16 @@ try {
   "Passed $test"
  }
 } finally {Remove-Item -LiteralPath "$PSScriptRoot\payload\SuperAssist.Setup.exe"}
-& $Compiler /Q SuperAssist.iss
+if($NativeOnly){return}
+$desktopFiles=Get-Content -LiteralPath "$DesktopRoot\inventory.json" -Raw | ConvertFrom-Json -AsHashtable
+if ($desktopFiles.Count -lt 662){throw 'Incomplete desktop package'}
+$files=foreach($entry in $desktopFiles.GetEnumerator()){
+ $name=$entry.Key
+ if($name -notmatch '^(runtime|settings)\\[A-Za-z0-9_.\\-]+$' -or $name.Contains('..')){throw 'Invalid inventory path'}
+ $file=Get-Item -LiteralPath "$DesktopRoot\$name" -Force
+ if($file.LinkType -or $entry.Value -ne (Get-FileHash -LiteralPath $file.FullName).Hash){throw "Desktop dependency changed $name"}
+ 'Source: "{#DeskRoot}\'+$name+'"; DestDir: "{app}\'+[IO.Path]::GetDirectoryName($name)+'"; Flags: ignoreversion uninsrestartdelete'
+}
+$files|Set-Content -LiteralPath 'desktop-files.iss' -Encoding ascii
+& $Compiler /Q "/DDeskRoot=$DesktopRoot" SuperAssist.iss
 if ($LASTEXITCODE){throw 'Packaging failed'}

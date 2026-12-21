@@ -1,5 +1,13 @@
 # 超级助手输入法版本记录
 
+## [Windows 1.3.0](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/windows-v1.3.0)
+
+- 独立桌面助手支持与安卓配对、局域网和 WebDAV 文字同步、附件及资料库、PDF 单页复制。
+- 新增离线中英翻译、可选 AI 校译、语音听写、图片识字、朗读与个人输入设置。
+- 更新拼音词频和混拼索引，修复首次学习建库和关闭学习后的遗漏写入。Android 维持 1.2.0。
+
+[测试与限制](docs/superassist-releases/windows-1.3.0.md)
+
 ## [1.2.0](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/v1.2.0)
 
 - Android 支持跨手机传送剪贴板附件、同步资料库与 PDF 单页图片分享。

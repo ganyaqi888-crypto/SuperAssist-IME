@@ -5,4 +5,14 @@
 /*.dll
 /digests.h
 /files.iss
+/desktop-files.iss
+/__pycache__/
 /src/smart_digest.h
+
+/context.bin
+/notes.bin
+/desk/
+/companion/obj/
+/companion/bin/
+/companion/*/tests/bin/
+/companion/*/tests/obj/

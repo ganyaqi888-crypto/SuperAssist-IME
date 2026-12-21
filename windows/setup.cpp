@@ -504,7 +504,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,LPWSTR raw,int){
   if(cmd==L"--rollback-to-1123-confirmed")return s.rollback(release1123);
   if(cmd==L"--rollback-to-1125-confirmed")return s.rollback(release1125);
   if(cmd==L"--rollback-to-1126-confirmed")return s.rollback(release1126);
-  if(cmd==L"--register")return present(HKEY_LOCAL_MACHINE,tip)?s.attach():registerMachine(s);
+  if(cmd==L"--register")return s.owned() ? s.upgrade() : (present(HKEY_LOCAL_MACHINE,tip)?s.attach():registerMachine(s));
   if(cmd==L"--migrate-overlay")return s.migrateOverlay();
   if(cmd==L"--default")return s.valid()?s.makeDefault():83;
   if(cmd==L"--check")return s.valid()&&s.enabled()?0:84;

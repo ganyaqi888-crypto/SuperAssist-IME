@@ -17,3 +17,5 @@ windows/data/*.yaml text eol=lf
 windows/*.py text eol=lf
 windows/*.iss text eol=lf
 windows/*.ico -text
+windows/vocabulary/*.tsv text eol=lf
+windows/companion/Translation/licenses/* -text -whitespace

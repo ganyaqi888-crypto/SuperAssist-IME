@@ -2,14 +2,14 @@
 
 SuperAssist IME is a Chinese Pinyin keyboard for people who manage multiple Android phones, answer overseas buyers and reuse product files. Its Android keyboard combines a shared clipboard, a synced media library, Chinese–English translation and pronunciation practice.
 
-[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [Release notes](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/v1.2.0) · [SHA-256 checksums](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SHA256SUMS.txt)
+[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [Release notes](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/windows-v1.3.0) · [Windows SHA-256](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.3.0/SHA256SUMS.txt) · [Android SHA-256](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SHA256SUMS.txt)
 
-| Download 1.2.0 | Requirements | Included |
+| Download | Requirements | Included |
 | --- | --- | --- |
-| [Android APK](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-IME-1.2.0-arm64-v8a.apk) | Android 9+, ARM64 | Nine-key and QWERTY Pinyin, voice input, next-line suggestions, clipboard, library, translation and English pronunciation |
-| [Windows installer](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-IME-1.2.0-windows-x64.exe) | Windows 10/11 x64, Simplified Chinese language installed | Offline Pinyin and local learning for 32-bit and 64-bit apps |
+| [Android 1.2.0 APK](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-IME-1.2.0-arm64-v8a.apk) | Android 9+, ARM64 | Nine-key and QWERTY Pinyin, voice input, next-line suggestions, clipboard, library, translation and English pronunciation |
+| [Windows 1.3.0 installer](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.3.0/SuperAssist-IME-1.3.0-windows-x64.exe) | Windows 10/11 x64, Simplified Chinese language installed | Pinyin for 32/64-bit apps, personal learning, clipboard sync, library, translation, dictation and OCR |
 
-The public Windows installer is unsigned. Check its SHA-256 before installing. It does not include the desktop sync service, library or translation UI. The following workflows run on Android.
+The public Windows installer is unsigned. Check its SHA-256 before installing. Use the Start menu to open the separate desktop companion. It supports [paired clipboard sync](windows/companion/Clipboard/README.md), [a media library and PDF page export](windows/companion/Library/README.md), offline Chinese–English draft translation, dictation and OCR. Local text pairing supports up to 16 phones. Direct LAN file transfer requires separate pairing with one phone using the same Baidu account. Network features require configuration. AI sends the draft only on request. Read the [test scope](docs/superassist-releases/windows-1.3.0.md) before upgrading. The following workflows run on Android.
 
 ## Copy on one Android phone and share on another
 

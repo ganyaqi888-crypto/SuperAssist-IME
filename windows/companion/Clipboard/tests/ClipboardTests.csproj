@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../*.cs" />
+    <Compile Include="../../Library/DavAccount.cs" />
+    <Compile Include="../../Library/LibraryStore.cs" />
+    <Compile Include="../../Library/BaiduAccess.cs" />
+    <Compile Include="../../Library/LibraryDav.cs" />
+  </ItemGroup>
+</Project>

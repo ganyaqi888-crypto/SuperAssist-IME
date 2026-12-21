@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $dir=Join-Path $PSScriptRoot "payload"
 $actual=@(Get-ChildItem -LiteralPath $dir -File -Recurse -Force)
-if($actual.Count -ne 19){throw 'Unexpected runtime inventory'}
+if($actual.Count -ne 21){throw 'Unexpected runtime inventory'}
 $lines=@('struct Entry { const wchar_t *name; const char *sha; };','static constexpr Entry inventory[] = {')
 $plan=@()
 foreach($file in ($actual|Sort-Object FullName)){

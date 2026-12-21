@@ -84,7 +84,7 @@ class CommitEdit final : public ITfEditSession {
     const bool accepted=hr==S_OK && owner_->CommitSucceeded(context_,*generation,known?token_:UINT32_MAX,
                                                            scope_ok,cookie) && known;
     owner_->FinishCorrection(proof_,accepted);
-    if(accepted && !code_.empty() && !recorded_){
+    if(accepted && !code_.empty() && !recorded_ && intel::Store::Get().features().learning){
       recorded_=true;
       if(code_.size()==1)(void)ConfirmedHabits{}.AfterCommit(code_,chosen_);
       else if(AllowPhrase(code_,chosen_))(void)PhraseHabits{}.AfterCommit(code_,chosen_);
