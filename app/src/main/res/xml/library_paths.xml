@@ -8,4 +8,5 @@
     <files-path name="clipboard_fallback" path="ClipboardArchive/attachments/" />
     <external-files-path name="library_spaces" path="ReplyLibrarySpaces/" />
     <files-path name="library_spaces_fallback" path="ReplyLibrarySpaces/" />
+    <cache-path name="memo_exports" path="MemoExports/" />
 </paths>

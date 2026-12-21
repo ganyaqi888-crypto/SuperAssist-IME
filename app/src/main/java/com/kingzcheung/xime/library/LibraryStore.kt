@@ -164,6 +164,19 @@ class LibraryStore private constructor(val context: Context, val clipboard: Bool
             commitAttachment(temp,r,allowed); return r
         } finally { temp.delete() }
     }
+    fun saveMemo(id:String,parent:String,body:String):LibraryRecord {
+        require(!clipboard && LibraryRecord.uuid.matches(id) && body.isNotBlank())
+        val temp=File(attachmentDir,".note-"+UUID.randomUUID())
+        try {
+            val (hash,size)=body.byteInputStream().use { copyChecked(it,temp) }
+            heads.value.firstOrNull{it.id==id && it.hash==hash}?.let{return it}
+            val r=LibraryRecord(id=id,parents=listOf(parent).filter{it.isNotBlank()},kind="file",
+                title="记事本 · "+body.lineSequence().first().take(26).filterNot{it.isSurrogate()||it.isISOControl()},
+                filename="记事本-$id.txt",mime="text/plain",hash=hash,bytes=size).validate()
+            commitAttachment(temp,r)
+            return r
+        } finally {temp.delete()}
+    }
     @Synchronized private fun commitAttachment(temp:File,r:LibraryRecord,allowed:()->Boolean={true}) {
         check(allowed()) { "已停止保存附件" }
         val dest=File(attachmentDir,r.hash);val created=!dest.exists()

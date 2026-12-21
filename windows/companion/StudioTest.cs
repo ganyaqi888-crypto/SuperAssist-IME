@@ -37,7 +37,7 @@ internal static class StudioTest
             ink.SetTarget(true,true);
             using var library=new LibraryPanel(true);
             using(var startup=new ClipboardPanel(true))startup.CheckColdStart();
-            using var clip=new ClipboardPanel(true);
+            using var clip=new ClipboardPanel(true);clip.StressBoard();
             using var bar=new FloatingBar(_=>{},true);
             if(preview){
                 var toolbar=(FrameworkElement)bar.Content;
@@ -116,7 +116,7 @@ internal static class StudioTest
             CheckPanel("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translator,410,430);
             CheckPanel("clip","剪贴板","\uE77F","文字历史 · 双击或回车复制",clip,364,360);
             CheckPanel("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
-            using var memo=new MemoPanel(library,()=>null,true);
+            using var memo=new MemoPanel(library,()=>null,true);memo.StressCaret();
             CheckPanel("memo","记事本","\uE70B","自动保存到常用资料库",memo,384,418);
             CheckPanel("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,410,380);
             CheckPanel("ink","鼠标手写","\uEDC6","简体中文  ·  本机识别",Studio.InkHost(ink,new TextBlock{Text="点「上屏」写入原输入框。切换后请重开手写。",TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(8,0,8,4)}.Tone(TextBlock.ForegroundProperty,"Secondary")),370,422);

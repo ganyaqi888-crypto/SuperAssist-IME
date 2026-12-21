@@ -108,6 +108,7 @@ private fun LibraryHome(activity:LibraryActivity,initialCloud:Boolean,editRevisi
         if(cloud) CloudSettings(activity,store) else {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 TextButton(onClick={categoryManager=true}) { Text("管理分类") }
+                if(!clipboard) TextButton(onClick={activity.startActivity(Intent(activity,MemoActivity::class.java))}) { Text("记事本") }
                 TextButton(onClick={LibraryActivity.open(activity,clipboard=!clipboard)}) { Text(if(clipboard) "长期收藏" else "剪贴板附件") }
                 if(importing) Text("正在保存附件…",Modifier.padding(12.dp))
             }

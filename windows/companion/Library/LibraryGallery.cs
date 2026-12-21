@@ -181,7 +181,7 @@ public sealed partial class LibraryPanel
     {
         private readonly LibraryPanel owner;
         private readonly TextBlock title=Note(""),date=Note(""),snippet=Label("");
-        private readonly Image image=new(){Stretch=Stretch.UniformToFill};
+        private readonly Image image=new(){Stretch=Stretch.Uniform};
         private readonly Border canvas=new(){ClipToBounds=true};
         private readonly Grid previewArea=new(){ClipToBounds=true};
         private readonly DockPanel caption=new();
@@ -247,7 +247,7 @@ public sealed partial class LibraryPanel
             if(data?.Image!=null)
             {
                 image.Source=data.Image;
-                image.Stretch=entry.Kind=="file"?Stretch.Uniform:Stretch.UniformToFill;
+                image.Stretch=Stretch.Uniform;
                 previewArea.Children.Add(image);
                 if(entry.Kind=="video")
                 {

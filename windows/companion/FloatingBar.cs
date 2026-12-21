@@ -226,12 +226,13 @@ internal sealed class FloatingBar: Window, IDisposable
         Item("隐藏工具栏",()=>{try{Apply(Layout with{Enabled=false}); Layout.Save();}catch{}});
         menu.IsOpen=true;
     }
+    static bool ShouldShow(BarLayout layout,bool active)=>layout.Enabled&&(!layout.Auto||active);
     void Poll()
     {
         if(stopped||test)return;
         var target=BarTarget.Poll(out int mode);
         if(discard!=null && (target!=recording || !Layout.Enabled || !keys.ContainsKey("mic")))discard.Cancel();
-        if(!Layout.Enabled || (Layout.Auto && !target.Active)){
+        if(!ShouldShow(Layout,target.Active)){
             if(IsVisible)Hide();return;
         }
         if(!IsVisible){Place();Show();}
@@ -386,6 +387,10 @@ internal sealed class FloatingBar: Window, IDisposable
         if(!InputOptions.CheckToggles())return false;
         var previous=new BarLayout{Order=["ink","ocr","translate","voice"]}.Clean();
         if(!previous.Order.SequenceEqual(new[]{"ink","translate","voice"}))return false;
+        for(int i=0;i<10000;i++){
+            var state=new BarLayout{Enabled=(i&1)!=0,Auto=(i&2)!=0};
+            if(ShouldShow(state,(i&4)!=0)!=((i&7) is 1 or 5 or 7))return false;
+        }
         string clicked="";
         using var bar=new FloatingBar(id=>clicked=id,true);
         foreach(int size in new[]{28,34,42})foreach(bool dark in new[]{false,true}){

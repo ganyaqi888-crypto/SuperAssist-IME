@@ -161,7 +161,7 @@ internal sealed class DeskWindow : Window, IDisposable
             tools.Add(id,win);Item(title,id);
         }
         Register("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translation,410,430);
-        Register("clipboard","剪贴板","\uE77F","文字历史 · 双击或回车复制",clipboard,364,360);
+        Register("clipboard","剪贴板","\uE77F","文字、图片、视频与文件",clipboard,364,360);
         Register("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
         memo=new MemoPanel(library,()=>translation.SavedProfile);
         Register("memo","记事本","\uE70B","自动保存到常用资料库",memo,384,418);

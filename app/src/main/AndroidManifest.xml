@@ -127,6 +127,10 @@
                 <data android:scheme="content" android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <activity android:name="com.kingzcheung.xime.library.MemoActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <receiver android:name="com.kingzcheung.xime.library.MemoAlarm" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+        </receiver>
         <activity android:name="com.kingzcheung.xime.library.LibraryActivity"
             android:exported="true" android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Xime" />

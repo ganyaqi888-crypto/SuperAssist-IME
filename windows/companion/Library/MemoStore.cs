@@ -26,6 +26,20 @@ internal record Memo(string Id,string Body,string Parent="")
 }
 public sealed partial class LibraryPanel
 {
+    internal async Task<LibraryItem> AttachNote(string path){
+        await writes.WaitAsync();
+        try{return await Task.Run(async ()=>{
+            using var f=File.OpenRead(path);
+            return await stores[0].ImportAsync(f,Path.GetFileName(path),"",CancellationToken.None);
+        });}finally{writes.Release();}
+    }
+    internal async Task<(LibraryItem item,string path)> NoteMedia(string id){
+        await writes.WaitAsync();
+        try{return await Task.Run(async ()=>{
+            var item=stores[0].Read().Heads().Single(x=>x.Id==id&&x.Kind is "image" or "video");
+            return (item,await Local(stores[0],item,CancellationToken.None));
+        });}finally{writes.Release();}
+    }
     internal Task<LibraryItem[]> Notes()=>Task.Run(()=>stores[0].Read().Heads()
         .Where(x=>x.Kind=="file"&&x.Filename=="记事本-"+x.Id+".txt").OrderByDescending(x=>x.Time).ToArray());
     internal async Task<Memo> ReadNote(LibraryItem x)

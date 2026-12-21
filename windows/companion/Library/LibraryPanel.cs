@@ -94,7 +94,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         previewButton=Button("预览",Preview);
         sendLan=MenuAction("局域网发送",SendLan);
         favorite=MenuAction("收藏到资料库",Favorite);
-        pdfActions=Row(Label("页码"),page,Button("复制此页",Pdf));
+        pdfActions=Row(page,Button("复制此页",Pdf));Tip(page,"PDF 页码");page.Width=41;
         save=Button("保存文字",SaveEditor,true);
         saveAs=Button("另存为新文字",AddText);
         BuildHome();
@@ -273,7 +273,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         connection.FontSize=12;Tone(connection,"Secondary");
         connection.TextWrapping=TextWrapping.NoWrap;connection.TextTrimming=TextTrimming.CharacterEllipsis;
         actions.Margin=new Thickness(0,4,0,0);
-        foreach(var action in new[]{copy,previewButton,Button("编辑",()=>OpenEditor(true))})
+        foreach(var action in new[]{copy,previewButton,Button("编辑",()=>OpenEditor(true)),Button("删除",Delete)})
         {
             action.Margin=new Thickness(0,0,4,0);
             action.VerticalAlignment=VerticalAlignment.Center;
@@ -405,7 +405,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         bar.Margin=new Thickness(0,0,0,8);
         DockTo(document,bar,Dock.Top);
         document.Children.Add(preview);
-        var viewer=new ScrollViewer{Content=media,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        var viewer=new ScrollViewer{Content=media,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         viewer.SetBinding(VisibilityProperty,new Binding(nameof(Visibility)){Source=media});
         work.Children.Add(viewer);

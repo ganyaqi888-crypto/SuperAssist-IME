@@ -33,7 +33,7 @@ internal sealed record Notebook(Memo Draft,bool Dirty,Appointment[] Events,Appoi
         File.Move(path+".tmp",path,true);
     }
 }
-internal sealed class MemoPanel:DockPanel,IDisposable
+internal sealed partial class MemoPanel:DockPanel,IDisposable
 {
     readonly LibraryPanel library;
     readonly Func<AssistantProfile?> profile;
@@ -67,12 +67,12 @@ internal sealed class MemoPanel:DockPanel,IDisposable
         tools.Children.Add(B("新建",()=>Switch(null)));tools.Children.Add(B("打开",()=>Open()));
         tools.Children.Add(B("日程",Agenda));tools.Children.Add(B("AI 摘要",()=>Review(false)));
         tools.Children.Add(B("润色",()=>Review(true)));tools.Children.Add(B("复制",()=>Copy(body.Text)));
-        Add(main,tools,Dock.Top);main.Children.Add(body);
+        More(tools);Add(main,tools,Dock.Top);main.Children.Add(body);
         if(demo){count.Text="24 字";body.Text="周五 · 项目跟进\r\n\r\n确认样品颜色与交期，整理报价。";return;}
         try{
             if(File.Exists(path))book=Notebook.Load(path);
             else if(File.Exists(path+".tmp")){book=Notebook.Load(path+".tmp");changed=true;}
-            body.Text=book.Draft.Body;count.Text=body.Text.Length+" 字";
+            LoadBody(book.Draft.Body);count.Text=body.Text.Length+" 字";
         }catch{blocked=true;main.IsEnabled=false;status.Text="本机草稿无法读取，已停止写入";return;}
         body.TextChanged+=(_,_)=>{
             if(loading)return;
@@ -81,7 +81,7 @@ internal sealed class MemoPanel:DockPanel,IDisposable
             status.Text="保存中…";
         };
         clock.Tick+=(_,_)=>Tick();clock.Start();
-        IsVisibleChanged+=(_,_)=>{if(!IsVisible){ai?.Cancel();Back();if(changed||writing)Flush();publishAt=DateTime.MinValue;}};
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible){stopVoice?.Cancel();ai?.Cancel();Back();if(changed||writing)Flush();publishAt=DateTime.MinValue;}};
     }
     void Copy(string s){try{if(s.Length>0){System.Windows.Clipboard.SetText(s);status.Text="已复制";}}catch{status.Text="剪贴板忙，请重试";}}
     void Flush(){
@@ -104,7 +104,7 @@ internal sealed class MemoPanel:DockPanel,IDisposable
             var due=book.Events.Where(e=>e.Due<=now).ToArray();
             if(due.Length>0&&Notify!=null)try{
                 Notify(string.Join(" · ",due.Take(3).Select(e=>e.Name))+(due.Length>3?$" 等 {due.Length} 项":""));
-                book=book with{Recent=due.Concat(book.Recent??[]).Take(20).ToArray(),Events=book.Events.Select(e=>e.Due>now?e:e.Next(now) is DateTime n?e with{Due=n}:null).OfType<Appointment>().ToArray()};
+                Ring();book=book with{Recent=due.Concat(book.Recent??[]).Take(20).ToArray(),Events=book.Events.Select(e=>e.Due>now?e:e.Next(now) is DateTime n?e with{Due=n}:null).OfType<Appointment>().ToArray()};
                 changed=true;
             }catch{checkAt=now.AddMinutes(1);}
         }
@@ -135,7 +135,7 @@ internal sealed class MemoPanel:DockPanel,IDisposable
             if(!await Publish())return;
             var next=item==null?Memo.Empty():item.Id==book.Draft.Id&&item.Revision==book.Draft.Parent?book.Draft:await library.ReadNote(item);
             if(disposed)return;
-            book=book with{Draft=next,Dirty=false};loading=true;body.IsUndoEnabled=false;body.Text=next.Body;body.IsUndoEnabled=true;
+            book=book with{Draft=next,Dirty=false};loading=true;body.IsUndoEnabled=false;LoadBody(next.Body);body.IsUndoEnabled=true;
             count.Text=next.Body.Length+" 字";Flush();if(!changed)status.Text="本机已保存";Back();
         }catch{status.Text="无法打开，原文已保留";}
         finally{IsEnabled=true;loading=false;switching=false;}
@@ -152,7 +152,7 @@ internal sealed class MemoPanel:DockPanel,IDisposable
         }catch{status.Text="暂时无法读取资料库";}
     }
     public void Agenda(){
-        ai?.Cancel();
+        EndAlarm();ai?.Cancel();
         string[] kinds=["一次","每天","工作日","每周"];
         var list=new StackPanel();
         var soon=DateTime.Now.AddMinutes(30);
@@ -196,7 +196,7 @@ internal sealed class MemoPanel:DockPanel,IDisposable
         if(p?.Valid!=true){status.Text="请先在翻译窗口配置 AI";return;}
         using var job=new CancellationTokenSource(TimeSpan.FromMinutes(10));ai=job;
         result.IsReadOnly=true;result.Text="正在处理…";
-        var apply=B("替换原文",()=>{if(body.Text==original){body.SelectAll();body.SelectedText=result.Text;Back();}});
+        var apply=B("替换原文",()=>{if(body.Text==original){body.SelectAll();body.SelectedText=result.Text;body.CaretIndex=body.Text.Length;Back();}});
         var copy=B("复制结果",()=>Copy(result.Text));apply.IsEnabled=copy.IsEnabled=false;
         Page(result,copy,apply);
         try{
@@ -216,9 +216,9 @@ internal sealed class MemoPanel:DockPanel,IDisposable
             string answer=string.Join(Environment.NewLine,parts);
             if(!polish&&parts.Count>1)answer=await DraftTranslator.Request(p,task+"合并分段摘要，仅输出正文。",answer,job.Token,null);
             job.Token.ThrowIfCancellationRequested();
-            result.Text=answer;copy.IsEnabled=apply.IsEnabled=true;status.Text="AI 预览 · 请核对后再使用";
+            result.Text=answer;copy.IsEnabled=true;apply.IsEnabled=mediaTag.Matches(original).Select(x=>x.Value).SequenceEqual(mediaTag.Matches(answer).Select(x=>x.Value));status.Text="AI 预览 · 请核对后再使用";
         }catch{result.Text="请求中止或失败，原文已保留。";status.Text="原文未更改";}
         finally{ai=null;}
     }
-    public void Dispose(){clock.Stop();ai?.Cancel();if(!blocked&&(changed||writing))Flush();disposed=true;}
+    public void Dispose(){clock.Stop();EndAlarm();stopVoice?.Cancel();ai?.Cancel();if(!blocked&&(changed||writing))Flush();disposed=true;}
 }

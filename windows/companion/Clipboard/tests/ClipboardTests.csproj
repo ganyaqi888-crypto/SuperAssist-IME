@@ -11,6 +11,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="../*.cs" />
     <Compile Include="../../Library/DavAccount.cs" />
+    <Compile Include="../../Library/MediaDecoder.cs" />
     <Compile Include="../../Library/LibraryStore.cs" />
     <Compile Include="../../Library/BaiduAccess.cs" />
     <Compile Include="../../Library/LibraryDav.cs" />

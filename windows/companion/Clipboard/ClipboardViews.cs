@@ -28,7 +28,7 @@ public sealed partial class ClipboardPanel
     private readonly DispatcherTimer searchDelay=new(){Interval=TimeSpan.FromMilliseconds(140)};
     private readonly DispatcherTimer feedbackTimer=new(){Interval=TimeSpan.FromSeconds(6)};
     private readonly ProgressBar progress=new(){IsIndeterminate=true,Visibility=Visibility.Collapsed,Margin=new Thickness(32,12,32,0)};
-    private readonly CheckBox local=Toggle("本次运行记录本机文字"),lan=Toggle("局域网文字同步"),dav=Toggle("WebDAV 文字同步");
+    private readonly CheckBox local=Toggle("本次记录文字、图文、截图和文件路径"),lan=Toggle("局域网文字同步"),dav=Toggle("WebDAV 文字同步");
     private readonly CheckBox send=new(){Content="发送电脑文字"},receive=new(){Content="接收并写入系统剪贴板"};
     private readonly PasswordBox code=new(){MaxLength=4096,MinHeight=32};
     private readonly ComboBox network=new(),paired=new();
@@ -148,9 +148,9 @@ public sealed partial class ClipboardPanel
         reset=Icon("\uE711","清除搜索  (Esc)",()=>{filter.Clear();filter.Focus();});
         reset.HorizontalAlignment=HorizontalAlignment.Right;reset.Visibility=Visibility.Collapsed;
         reset.FontSize=12;
-        var attachments=Icon("\uE723","打开附件剪贴板",()=>AttachmentsRequested?.Invoke());
+
         configure=Icon("\uE713","本地记录、配对与同步",()=>ShowSettings(true));
-        var bar=Bar(new Grid{Children={filter,magnifier,placeholder,reset}},attachments,configure);
+        var bar=Bar(new Grid{Children={filter,magnifier,placeholder,reset}},configure);
         bar.Margin=new Thickness(0,0,0,8);
         DockPanel.SetDock(bar,Dock.Top);
         main.Children.Add(bar);
@@ -171,7 +171,10 @@ public sealed partial class ClipboardPanel
         next=ButtonFor("",EmptyAction,"primary");
         next.HorizontalAlignment=HorizontalAlignment.Center;next.Margin=new Thickness(0,12,0,0);
         foreach(var element in new FrameworkElement[]{emptyIcon,emptyTitle,emptyHint,progress,next})empty.Children.Add(element);
-        var body=new Grid{Children={history,empty}};
+        mediaBoard.IsVisibleChanged+=(_,_)=>{if(!mediaBoard.IsVisible){movie?.Close();movie=null;}};
+        var tabs=Row(ButtonFor("文字",()=>ShowMedia(false)),ButtonFor("图文与文件",()=>ShowMedia(true)),ButtonFor("同步附件",()=>AttachmentsRequested?.Invoke()));
+        DockPanel.SetDock(tabs,Dock.Top);main.Children.Add(tabs);
+        var body=new Grid{Children={history,empty,mediaBoard}};
         body.SizeChanged+=(_,e)=>emptyIcon.Visibility=e.NewSize.Height<145?Visibility.Collapsed:Visibility.Visible;
         main.Children.Add(body);
 

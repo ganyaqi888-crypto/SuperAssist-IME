@@ -187,7 +187,7 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     }
     private void Pause()
     {
-        localHistory=false;
+        ClearMedia();localHistory=false;
         local.IsChecked=false;
         StopArchive();
         if(cfg.Active || cfg.AutoArchive)Save(cfg with{Enabled=false,DavBinding=null,AutoArchive=false});
@@ -544,9 +544,11 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
             try
             {
                 string? text=null;
+                string? rich=null,plain=null;
                 string[] paths=[];
                 BitmapSource? picture=null;
                 var scope=CaptureScope(cfg,syncSession,localHistory && wasLocal,skip || BaiduAccess.LoginPending);
+                bool mediaAllowed=scope.ReadText&&(scope.ReadFiles||(localHistory&&wasLocal));
                 if(scope.ReadText)
                 {
                     var obj=ClipOS.GetDataObject();
@@ -555,20 +557,25 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
                         && !obj.GetDataPresent("SuperAssist.Library",false))
                     {
                         if(obj.GetDataPresent(DataFormats.FileDrop)){
-                            if(scope.ReadFiles && obj.GetData(DataFormats.FileDrop) is string[] files)
-                                paths=files.Take(4).ToArray();
-                        }else if(scope.ReadFiles && ClipOS.ContainsImage()){
+                            if(mediaAllowed && obj.GetData(DataFormats.FileDrop) is string[] files)
+                                paths=files.Take(256).ToArray();
+                        }else if(mediaAllowed && ClipOS.ContainsImage()){
                             var image=ClipOS.GetImage();
                             if(image!=null && (long)image.PixelWidth*image.PixelHeight<=16000000 && image.CanFreeze){
                                 image.Freeze();picture=image;
                             }
                         }else if(obj.GetDataPresent(DataFormats.UnicodeText,false))
                             text=obj.GetData(DataFormats.UnicodeText,false) as string;
+                        if(mediaAllowed&&obj.GetDataPresent(DataFormats.Html,false)&&obj.GetData(DataFormats.Html,false) is string html&&html.Length<=1000000){
+                            plain=obj.GetData(DataFormats.UnicodeText,false) as string;
+                            if(ClipText.Create(plain,ClipText.Now) is {Sensitive:false})rich=html;
+                        }
                     }
                 }
                 if(ct.IsCancellationRequested || expected!=GetClipboardSequenceNumber())return;
                 sequence=expected;
-                if(paths.Length!=0||picture!=null)CaptureAttachment?.Invoke(paths,picture);
+                if(mediaAllowed&&(paths.Length!=0||picture!=null||rich!=null))RememberMedia(paths,picture,rich,plain);
+                if(scope.ReadFiles&&(paths.Length!=0||picture!=null))CaptureAttachment?.Invoke(paths,picture);
                 if(!scope.ShareText){
                     order.Invalidate();
                     if(scope.ReadText && localHistory && ClipText.Create(text,ClipText.Now) is {Sensitive:false} sessionClip)

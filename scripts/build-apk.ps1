@@ -5,6 +5,7 @@ param(
     [string[]]$GradleArguments = @(),
     [ValidateSet('arm64-v8a', 'armeabi-v7a')][string]$ReleaseAbi = 'arm64-v8a',
     [switch]$BundleModels,
+    [switch]$KeepIntermediateFiles,
     [switch]$RunLayoutGate,
     [int]$AdbPort = 5037,
     [string]$Serial = '',
@@ -130,4 +131,8 @@ try {
     if ($RunLayoutGate) { Copy-Item -LiteralPath (Join-Path $buildRoot 'reports/layout-gate/passed.json') -Destination (Join-Path $delivery 'layout-gate.json') }
     Write-Host "Built CyIME $version ($BuildType). Old packages: $archive"
     $files | Format-Table path, bytes -AutoSize
+    # Only the standard Android app output is eligible. Never clean a custom root.
+    if (!$KeepIntermediateFiles -and $buildRoot -eq [IO.Path]::GetFullPath((Join-Path $repoRoot 'app/build'))) {
+        & (Join-Path $PSScriptRoot 'clear-app-intermediates.ps1')
+    }
 } finally { Pop-Location }
