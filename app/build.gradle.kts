@@ -53,7 +53,25 @@ if (learningPreview) {
         from(layout.buildDirectory.dir("generated/superassist-prebuilt-assets/rime_ice"))
         into(layout.buildDirectory.dir("generated/chinese-assets/rime_ice"))
     }
-    tasks.withType<Test>().configureEach { dependsOn(prepareSchemaTests) }
+    // In the prebuilt variant the normal generators are not registered.
+    // Feed those same test paths from the assets actually shipped in the APK.
+    val prepareStrokeTests by tasks.registering(Sync::class) {
+        dependsOn(preparePrebuiltAssets)
+        from(layout.buildDirectory.dir("generated/superassist-prebuilt-assets")) {
+            include("rime_chinese/stroke*.dict.yaml", "handwriting/hanzi_parts.tsv")
+        }
+        into(layout.buildDirectory.dir("generated/stroke-assets"))
+    }
+    val prepareCangjieTests by tasks.registering(Sync::class) {
+        dependsOn(preparePrebuiltAssets)
+        from(layout.buildDirectory.dir("generated/superassist-prebuilt-assets")) {
+            include("rime_chinese/cyime_cangjie.dict.yaml", "rime_chinese/cyime_quick.dict.yaml")
+        }
+        into(layout.buildDirectory.dir("generated/cangjie-assets"))
+    }
+    tasks.withType<Test>().configureEach {
+        dependsOn(prepareSchemaTests, prepareStrokeTests, prepareCangjieTests)
+    }
 }
 
 if (!learningPreview) {
@@ -161,8 +179,8 @@ android {
         // 按发布批次定号：兼容修复升 PATCH，兼容功能升 MINOR 并归零 PATCH。
         // 不兼容变更升 MAJOR；日常编辑不逐次升号。完整规则见 docs/packaging.md。
         // versionCode 是独立递增的交付序号；同批普通版与内置版共用。
-        versionCode = 20261653
-        versionName = "1.2.1"
+        versionCode = 20261654
+        versionName = "1.2.2"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.

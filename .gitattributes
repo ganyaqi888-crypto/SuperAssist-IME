@@ -20,3 +20,6 @@ windows/*.ico -text
 app/src/learning/assets/habits/phrase-v1.tsv text eol=lf
 windows/vocabulary/*.tsv text eol=lf
 windows/companion/Translation/licenses/* -text -whitespace
+# Dictionary headers and word list digests must match on Windows and Linux.
+app/src/main/assets/cell_dictionaries/*.dict.yaml text eol=lf
+tools/wordlists/*.txt text eol=lf

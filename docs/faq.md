@@ -32,7 +32,7 @@
 
 ## 电脑和手机能直接互传吗？
 
-Windows 1.4.1 提供独立桌面助手。文字可在局域网配对或使用加密 WebDAV 中转。图片、视频和文件可通过网盘资料库同步，局域网直传需另行配置。手机键盘打开时才可能拉取更新。请先阅读[配对步骤](../windows/companion/Clipboard/README.md)和[资料库同步说明](../windows/companion/Library/README.md)。本版本只验证了协议、回环和模拟服务，真实设备和网盘仍需验证。
+Windows 1.5.4 提供独立桌面助手。文字可在局域网配对或使用加密 WebDAV 中转。图片、视频和文件可通过网盘资料库同步，局域网直传需另行配置。手机键盘打开时才可能拉取更新。请先阅读[配对步骤](../windows/companion/Clipboard/README.md)和[资料库同步说明](../windows/companion/Library/README.md)。本版本只验证了协议、回环和模拟服务，真实设备和网盘仍需验证。
 
 ## Windows 输入法会把我在聊天框里的内容发给 AI 吗？
 

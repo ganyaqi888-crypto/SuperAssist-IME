@@ -83,8 +83,8 @@ class EnglishWordMemoryTest {
         listOf("hi Abc1", "hi Abc12", "hi Abc123", "hi Abc123 ").forEach { EnglishWordMemory.rememberTyped(dir, it) }
         assertEquals(listOf("Abc123"), words(dir))
         // A capital inside, or digits: kept at a space or mark. A plain word or a sentence-initial capital: not.
-        listOf("I like iPhone,", "see GPT4.", "The ", "hello ", "我 超级助手输入法 ", "ab1 ").forEach { EnglishWordMemory.rememberTyped(dir, it) }
-        assertEquals(listOf("Abc123", "iPhone", "GPT4", "CyIME"), words(dir))
+        listOf("I like iPhone,", "see GPT4.", "The ", "hello ", "我 SuperAssist ", "我 超级助手输入法 ", "ab1 ").forEach { EnglishWordMemory.rememberTyped(dir, it) }
+        assertEquals(listOf("Abc123", "iPhone", "GPT4", "SuperAssist"), words(dir))
         // Enter after Abc123 typed in Rime keeps the digits too.
         EnglishWordMemory.remember(dir, "Zed42")
         assertEquals("Zed42", words(dir).last())

@@ -3,6 +3,7 @@ package com.kingzcheung.xime.library
 import android.app.*
 import android.content.*
 import android.os.Bundle
+import com.kingzcheung.xime.platform.AndroidPlatform
 import android.text.*
 import android.view.*
 import android.widget.*
@@ -195,7 +196,7 @@ class MemoActivity:ComponentActivity(){
         say("已设置提醒，省电模式可能延迟")
     }
     private fun agenda(){
-        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
+        if(AndroidPlatform.postNotifications&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),15)
         val items=getSharedPreferences("memo-alarms",MODE_PRIVATE).all.entries.sortedBy{it.value.toString().substringBefore('|')}
         val names=items.map{java.text.DateFormat.getDateTimeInstance().format(Date(it.value.toString().substringBefore('|').toLong()))+" "+it.value.toString().substringAfter('|')}

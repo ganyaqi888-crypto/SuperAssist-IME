@@ -1,4 +1,4 @@
-> 1.2.0 复用与 1.0.0 相同的固定原生依赖版本。[下载 Android 原生及 Office 对应源码](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.0.0/SuperAssist-runtime-sources.zip)。
+> Android 1.2.2 和 1.2.0 复用与 1.0.0 相同的固定原生依赖版本。[下载 Android 原生及 Office 对应源码](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.0.0/SuperAssist-runtime-sources.zip)。
 
 # SuperAssist IME：第三方组件与源码材料
 

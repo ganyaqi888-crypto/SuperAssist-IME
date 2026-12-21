@@ -1,8 +1,8 @@
 # SuperAssist IME for Windows
 
-[下载 Windows 1.4.1 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.4.1/SuperAssist-IME-1.4.1-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.4.1.md)
+[下载 Windows 1.5.4 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/1.2.2/SuperAssist-IME-1.5.4-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.5.4.md)
 
-当前源码的桌面界面与上方历史发布版本不同，详见[桌面设计说明](FLUENT.md)。
+工具栏与独立卡片的布局详见[桌面设计说明](FLUENT.md)。
 
 Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 拼音后台和桌面助手。使用 Win + 空格切换输入法。桌面助手可以从开始菜单启动。关掉窗口会收到通知区，右键图标可以打开各个工具或完全退出。
 

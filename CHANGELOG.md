@@ -1,5 +1,14 @@
 # 超级助手输入法版本记录
 
+## [Windows 1.5.4 和 Android 1.2.2](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/1.2.2)
+
+- Windows 修复部分编辑器在拼音预编辑、选词与联想上屏后光标跳回开头的问题。
+- Windows 记事本可直接粘贴图片和 MP4 文件，在正文中查看图片、播放视频、撤销和重做。保留原资料库附件引用。
+- Android 资料库新增图文记事本，可导出分享。提醒在创建它的设备上触发。
+- 桌面助手新增独立小窗，改进剪贴板冷启动、PDF 连续预览和后台同步，移除桌面图片文字识别。
+
+[使用说明与本轮验证范围](docs/superassist-releases/windows-1.5.4.md)
+
 ## [Windows 1.4.1](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/windows-v1.4.1)
 
 设置、剪贴板、资料库和翻译各有独立窗口。新增本机鼠标手写、工具栏听写实时预览和可选的录音结束后整段 AI 校对。[测试范围与使用说明](docs/superassist-releases/windows-1.4.1.md)

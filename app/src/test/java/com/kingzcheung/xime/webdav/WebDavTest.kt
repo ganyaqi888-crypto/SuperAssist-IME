@@ -16,7 +16,7 @@ class WebDavTest {
     @Test fun `join encodes folder and file name and keeps directory slash`() {
         assertEquals("https://dav.jianguoyun.com/dav/CyIME/backups/",
             WebDav.join("https://dav.jianguoyun.com/dav/", "CyIME", "backups/"))
-        assertEquals("https://dav.example.com/dav/My%20Folder/backups/CyIME%E5%A4%87%E4%BB%BD-1.zip",
+        assertEquals("https://dav.example.com/dav/My%20Folder/backups/%E8%B6%85%E7%BA%A7%E5%8A%A9%E6%89%8B%E8%BE%93%E5%85%A5%E6%B3%95%E5%A4%87%E4%BB%BD-1.zip",
             WebDav.join("https://dav.example.com/dav", "/My Folder/", "backups/超级助手输入法备份-1.zip"))
         assertEquals("https://dav.example.com/CyIME/", WebDav.join(" https://dav.example.com/ ", "CyIME", ""))
     }
@@ -26,7 +26,7 @@ class WebDavTest {
             <d:multistatus xmlns:d="DAV:">
               <d:response><d:href>/dav/CyIME/backups/</d:href><d:propstat><d:prop>
                 <d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>
-              <d:response><d:href>/dav/CyIME/backups/CyIME%E5%A4%87%E4%BB%BD-2026-11-25-101010.zip</d:href><d:propstat><d:prop>
+              <d:response><d:href>/dav/CyIME/backups/%E8%B6%85%E7%BA%A7%E5%8A%A9%E6%89%8B%E8%BE%93%E5%85%A5%E6%B3%95%E5%A4%87%E4%BB%BD-2026-11-25-101010.zip</d:href><d:propstat><d:prop>
                 <d:getcontentlength>12345</d:getcontentlength>
                 <d:getlastmodified>Wed, 25 Nov 2026 01:10:10 GMT</d:getlastmodified>
                 <d:resourcetype/></d:prop></d:propstat></d:response>
