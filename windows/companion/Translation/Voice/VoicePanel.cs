@@ -21,9 +21,32 @@ public sealed class VoicePanel : UserControl, IDisposable
     private readonly TextBox draft = new()
     {
         AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        MinHeight = 100, MaxHeight = 300, Padding = new Thickness(8), Margin = new Thickness(4,6,4,8),
+        MinHeight = 135, MaxHeight = 300, Padding = new Thickness(8), Margin = new Thickness(4,6,4,8),
         FontSize = 16, IsUndoEnabled = false
     };
+    internal event Action? Configure;
+    internal DictationReview Review {get;}=new();
+    private AssistantProfile? profile;
+    readonly CheckBox useAi=new(){Content="结束后 AI 校对整段",Margin=new Thickness(4),VerticalAlignment=VerticalAlignment.Center};
+    readonly TextBlock notice=new(){FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4,0,4,6)};
+    readonly Button undo=MakeButton("恢复听写");
+    string? before,after;
+    internal void SetProfile(AssistantProfile? saved)
+    {
+        Review.Release();
+        useAi.IsChecked=false;
+        profile=saved;
+        useAi.IsEnabled=saved?.Valid==true;
+        notice.Text=useAi.IsEnabled?$"勾选后，本次运行中工具栏和本窗口的听写文字会发往 {saved!.Address!.IdnHost}，可能收费。":"默认只在电脑识别。配置 AI 服务后可选整段纠错。";
+    }
+
+    internal void Append(string s)
+    {
+        if(disposed||abort!=null)return;
+        draft.AppendText((draft.Text.Length==0?"":Environment.NewLine)+s);
+        draft.ScrollToEnd();
+        status.Text="内容较长，已转为草稿，请核对后复制。";
+    }
     private bool disposed;
     private CancellationTokenSource? finish;
     private CancellationTokenSource? abort;
@@ -35,15 +58,23 @@ public sealed class VoicePanel : UserControl, IDisposable
     {
         var view = new StackPanel { Margin = new Thickness(12) };
         Content = new ScrollViewer { Content = view, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        view.Children.Add(new TextBlock { Margin = new Thickness(4,6,4,6), TextWrapping = TextWrapping.Wrap,
-            Text = "中英语音在本机识别。录音时请暂停外放音视频，避免扬声器声音混入。切换面板会取消本轮听写。" });
+        start.Tag="primary";
+        status.Text="暂停外放音视频后开始。关闭窗口会取消当前听写。";
+        var configure=MakeButton("配置 AI");
+        configure.Click+=(_,_)=>Configure?.Invoke();
+        useAi.Checked+=(_,_)=>Review.Allow(profile);
+        useAi.Unchecked+=(_,_)=>Review.Release();
+        SetProfile(null);
+        undo.Click+=(_,_)=>{ if(abort==null && before!=null && draft.Text==after)draft.Text=before; };
         devices.Items.Add("Windows 默认麦克风");
         devices.SelectedIndex = 0;
         view.Children.Add(new WrapPanel { Children = { devices, start, stop, cancel } });
         view.Children.Add(status);
         view.Children.Add(draft);
         var clear = MakeButton("清空");
-        view.Children.Add(new WrapPanel { Children = { copy, translate, clear } });
+        view.Children.Add(new WrapPanel { Children = { copy, translate, undo, clear } });
+        view.Children.Add(new WrapPanel { Margin=new Thickness(0,8,0,0),Children={useAi,configure} });
+        view.Children.Add(notice);
         devices.DropDownOpened += (_,_) =>
         {
             try
@@ -58,7 +89,7 @@ public sealed class VoicePanel : UserControl, IDisposable
         start.Click += (_,_) => Begin();
         stop.Click += (_,_) => Stop();
         cancel.Click += (_,_) => abort?.Cancel();
-        draft.TextChanged += (_,_) => UpdateControls();
+        draft.TextChanged += (_,_) => { if (draft.Text!=after)before=after=null; UpdateControls(); };
         clear.Click += (_,_) => { if (abort == null) draft.Clear(); };
         copy.Click += (_,_) =>
         {
@@ -76,6 +107,7 @@ public sealed class VoicePanel : UserControl, IDisposable
         draft.IsReadOnly = active;
         devices.IsEnabled = start.IsEnabled = !active;
         cancel.IsEnabled = active;
+        undo.IsEnabled=!active && before!=null;
         stop.IsEnabled = active && finish?.IsCancellationRequested == false;
         copy.IsEnabled = translate.IsEnabled = !active && !string.IsNullOrWhiteSpace(draft.Text);
     }
@@ -91,6 +123,7 @@ public sealed class VoicePanel : UserControl, IDisposable
     {
         if (disposed || abort != null) return;
         var old = draft.Text;
+        var consent=Review.Current;
         string WithPrevious(string text) => old.Length == 0 ? text : old + Environment.NewLine + text;
         using var close = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         using var discard = new CancellationTokenSource();
@@ -101,7 +134,7 @@ public sealed class VoicePanel : UserControl, IDisposable
         status.Text = "正在加载本地语音模型…";
         var progress = new Progress<string>(s =>
         {
-            if (disposed || abort != discard || discard.IsCancellationRequested) return;
+            if (disposed || abort != discard || close.IsCancellationRequested || discard.IsCancellationRequested) return;
             draft.Text = WithPrevious(s);
             draft.ScrollToEnd();
         });
@@ -117,8 +150,19 @@ public sealed class VoicePanel : UserControl, IDisposable
                 }), close.Token, discard.Token);
             }, discard.Token);
             discard.Token.ThrowIfCancellationRequested();
-            draft.Text = result.Length == 0 ? old : WithPrevious(result);
-            status.Text = result.Length == 0 ? "没有听清，原文已保留。" : "听写完成，可编辑后复制或转入本地翻译。";
+            if(result.Length==0){draft.Text=old;status.Text="没有听清，原文已保留。";return;}
+            draft.Text=WithPrevious(result);
+            stop.IsEnabled=false;
+            status.Text=consent.Service==null?"正在整理听写…":"正在校对整段…";
+            var reviewed=await Task.Run(()=>DictationReview.Finish(result,consent,discard.Token),discard.Token);
+            discard.Token.ThrowIfCancellationRequested();
+            var final=consent.Revoked.IsCancellationRequested?result:reviewed.Text;
+            after=WithPrevious(final);
+            before=final==result?null:WithPrevious(result);
+            draft.Text=after;
+            draft.ScrollToEnd();
+            status.Text=reviewed.Warning.Length>0?reviewed.Warning:
+                reviewed.Corrected.Length>0&&!consent.Revoked.IsCancellationRequested?"AI 校对完成，请核对后使用。":"本地听写完成，可编辑后复制。";
         }
         catch (OperationCanceledException) { draft.Text = old; status.Text = "已取消本轮录音，保留原文。"; }
         catch (Exception e)
@@ -138,6 +182,7 @@ public sealed class VoicePanel : UserControl, IDisposable
     {
         if (disposed) return;
         disposed = true;
+        Review.Dispose();
         if (abort != null) abort.Cancel();
         else recognizer?.Dispose();
     }

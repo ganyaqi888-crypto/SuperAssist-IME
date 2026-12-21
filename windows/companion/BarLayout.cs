@@ -16,12 +16,13 @@ internal sealed record BarLayout
     internal static readonly BarItem[] Tools=[
         new("library","资料库","\uE8B7"),new("settings","输入设置","\uE713"),new("mode","中英文","中"),
         new("width","全角与半角","◐"),new("punct","中英文标点","。，"),new("emoji","常用表情","\uE899"),
-        new("mic","语音输入 · 右键取消","\uE720"),new("translate","翻译","译"),new("clipboard","剪贴板","\uE77F"),
+        new("mic","语音输入 · 右键取消","\uE720"),new("translate","翻译","译"),new("clipboard","剪贴板","\uE77F"),new("ink","鼠标手写","写"),
         new("cliptranslate","翻译剪贴板文字","\uE8C8"),new("archive","附件剪贴板","\uE723"),
-        new("ocr","图片识字","\uE722"),new("voice","听写草稿","\uE7C8"),
+        new("ocr","图片识字","\uE722"),new("voice","长文听写与纠错","\uE7C8"),
         new("english","开关英文补全","Ab"),new("gloss","切换释义与拼音","注"),
         new("calc","计算器","\uE8EF"),new("memo","记事本","\uE70B"),new("folder","常用文件夹","\uE8DA")];
-    public string[] Order {get;init;}=Tools.Take(9).Select(t=>t.Id).ToArray();
+    public string[] Order {get;init;}=Tools.Take(10).Select(t=>t.Id).ToArray();
+    public int LayoutRevision {get;init;}
     public bool Enabled {get;init;}=true;
     public bool Auto {get;init;}=true;
     public double X {get;init;}=-1;
@@ -41,32 +42,44 @@ internal sealed record BarLayout
         try{
             var f=new FileInfo(Config);
             if(f.Exists && f.Length<8192 && f.LinkTarget==null)
-                return (JsonSerializer.Deserialize<BarLayout>(File.ReadAllBytes(Config))??new()).Clean();
+            {
+                var stored=(JsonSerializer.Deserialize<BarLayout>(File.ReadAllBytes(Config))??new()).Clean();
+                return stored.UpgradeDefault();
+            }
         }catch{}
         return new();
+    }
+    internal BarLayout UpgradeDefault()
+    {
+        // Show the new pen only for the untouched 1.4 layout. Respect later removals.
+        if(LayoutRevision==0&&Order.SequenceEqual(Tools.Take(9).Select(t=>t.Id)))
+            return this with{LayoutRevision=1,Order=[..Order,"ink"]};
+        return this;
     }
     public void Save()
     {
         var dir=Directory.CreateDirectory(Path.GetDirectoryName(Config)!);
         var tmp=Path.Combine(dir.FullName,Guid.NewGuid().ToString("N")+".tmp");
-        try { File.WriteAllBytes(tmp,JsonSerializer.SerializeToUtf8Bytes(Clean()));File.Move(tmp,Config,true); }
+        try { File.WriteAllBytes(tmp,JsonSerializer.SerializeToUtf8Bytes(Clean() with{LayoutRevision=1}));File.Move(tmp,Config,true); }
         finally {File.Delete(tmp);}
     }
     internal static bool Test()
     {
+        var old=new BarLayout{Order=Tools.Take(9).Select(t=>t.Id).ToArray()};
+        if(!old.UpgradeDefault().Order.Contains("ink")||(old with{LayoutRevision=1}).UpgradeDefault().Order.Contains("ink"))return false;
         var sample=new BarLayout{Order=["translate","library","library","fake","mode"],Size=9};
         for(int i=0;i<5000;i++)
         {
             sample=JsonSerializer.Deserialize<BarLayout>(JsonSerializer.SerializeToUtf8Bytes(sample))!.Clean();
             if(!sample.Order.SequenceEqual(new[]{"translate","library","mode"})||sample.Size!=34)return false;
         }
-        return Tools.Select(t=>t.Id).Distinct().Count()==Tools.Length && new BarLayout().Order.Contains("translate");
+        return Tools.Select(t=>t.Id).Distinct().Count()==Tools.Length && new BarLayout().Order.Contains("translate") && new BarLayout().Order.Contains("ink");
     }
 }
 
 internal sealed class BarEditor : UserControl
 {
-    readonly ListBox list=new(){Height=238,BorderThickness=new Thickness(1),BorderBrush=Brushes.LightGray};
+    readonly ListBox list=new(){Height=238,BorderThickness=new Thickness(1),BorderBrush=SystemColors.ControlLightBrush};
     readonly CheckBox show=new(){Content="显示悬浮栏"},auto=new(){Content="只在使用本输入法时显示"},dark=new(){Content="深色背景"};
     readonly ComboBox size=new(){ItemsSource=new[]{"紧凑","标准","宽松"},MinWidth=94,Padding=new Thickness(6)};
     readonly TextBlock folder=new(){TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=370,VerticalAlignment=VerticalAlignment.Center};
@@ -74,7 +87,7 @@ internal sealed class BarEditor : UserControl
     readonly FloatingBar bar;
     static Button ActionButton(string label,Action action)
     {
-        var b=new Button{Content=label,Margin=new Thickness(4),Padding=new Thickness(14,6,14,6)};
+        var b=new Button{Content=label,Tag=label=="保存并应用"?"primary":null,Margin=new Thickness(4),Padding=new Thickness(14,6,14,6)};
         b.Click+=(_,_)=>action();return b;
     }
     public BarEditor(FloatingBar bar)

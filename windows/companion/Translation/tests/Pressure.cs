@@ -92,6 +92,31 @@ try
     stub.Replies.Enqueue("<think>test</think>draft");
     try {await DraftTranslator.Assist(profile,"草稿",0,Language.Detect,Language.AutoTarget,default,http);throw new Exception("inline thinking");}
     catch(InvalidDataException){}
+    using(var review=new DictationReview())
+    {
+        var voiceStub=new MockService();
+        using var voiceHttp=new HttpClient(voiceStub);
+        const string spoken="请确任报价\r\n不含运费100美元";
+        var formatted=DictationReview.Format(spoken);
+        Require(formatted=="请确任报价，不含运费100美元","sentence boundary");
+        Require((await DictationReview.Finish(spoken,review.Current,default,client:voiceHttp)).Text==formatted,"offline");
+        review.Allow(profile);
+        var expired=review.Current;
+        review.Release();
+        await DictationReview.Finish(spoken,expired,default,client:voiceHttp);
+        Require(voiceStub.Count==0,"no request without consent");
+        review.Allow(profile);
+        foreach(var response in new[]{"请确认报价，不含运费100美元。","请确认报价，含运费100美元","请确认报价，不含运费200美元","请确认报价，不含运费100欧元","请确认报价，不含运费100美元，明天送到"})
+        {
+            voiceStub.Replies.Enqueue(response);
+            var got=await DictationReview.Finish(spoken,review.Current,default,client:voiceHttp);
+            Require(got.Text==(response.EndsWith("。")?response:formatted),"speech correction guard");
+        }
+        Require(voiceStub.Count==5&&voiceStub.Payloads.All(p=>p==formatted),"one request per complete recording");
+        var longText=string.Concat(Enumerable.Repeat("请确认报价。",2100));
+        Require((await DictationReview.Finish(longText,review.Current,default,client:voiceHttp)).Text==longText&&voiceStub.Count==5,"no truncation");
+        Console.WriteLine("Dictation consent, full text, correction and fallback OK");
+    }
     stub.Replies.Enqueue("草稿");
     stub.Reason="length";
     try {await DraftTranslator.Assist(profile,"草稿",0,Language.Detect,Language.AutoTarget,default,http);throw new Exception("truncated AI result");}

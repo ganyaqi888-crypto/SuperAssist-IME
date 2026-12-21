@@ -29,7 +29,10 @@ internal sealed class FloatingBar: Window, IDisposable
     readonly TextBlock hint=new(){FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,6,0)};
     internal BarLayout Layout{get;private set;}=new();
     bool folded,stopped,busy;
+    internal DictationReview? Review {get;set;}
+    internal event Action<string>? LongDraft;
     BarTarget recording;
+    Popup? caption;
     CancellationTokenSource? end,discard;
     long until;
     static SolidColorBrush ColorOf(string c)=>new((Color)ColorConverter.ConvertFromString(c));
@@ -77,7 +80,7 @@ internal sealed class FloatingBar: Window, IDisposable
     internal void Apply(BarLayout layout)
     {
         Layout=layout;keys.Clear();row.Children.Clear();
-        frame.Background=ColorOf(layout.Dark?"#292F39":"#FAF9F7");
+        frame.Background=ColorOf(layout.Dark?"#292F39":"#FAFBFD");
         frame.BorderBrush=ColorOf(layout.Dark?"#535E71":"#DCDDDC");
         hint.Foreground=Ink;hint.Visibility=Visibility.Collapsed;
         var grip=Key("⠿","拖动工具栏");grip.Width=18;grip.Cursor=Cursors.SizeAll;
@@ -91,7 +94,7 @@ internal sealed class FloatingBar: Window, IDisposable
             var item=BarLayout.Tools.Single(t=>t.Id==id);
             var button=Key(item.Icon,item.Label,item.Icon[0]>=0xE000 && item.Icon[0]<0xF900);
             keys[id]=button;
-            if(id=="translate"){button.Foreground=ColorOf(layout.Dark?"#A3D4FF":"#125BAB");button.FontWeight=FontWeights.SemiBold;}
+            if(id=="translate"){button.Foreground=ColorOf(layout.Dark?"#A3D4FF":"#0071E3");button.FontWeight=FontWeights.SemiBold;}
             if(id=="punct")button.FontSize=Layout.Size*.38;
             button.Click+=(_,_)=>Run(id);
             if(id=="mic")button.PreviewMouseRightButtonDown+=(_,e)=>{if(discard!=null){discard.Cancel();e.Handled=true;}};
@@ -178,29 +181,46 @@ internal sealed class FloatingBar: Window, IDisposable
         var t=BarTarget.Poll(out _);
         if(!t.Active){open("voice");return;}
         recording=t;
-        using var finish=new CancellationTokenSource();
-        using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var finish=new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var cancel=new CancellationTokenSource();
+        var consent=Review?.Current??default;
         end=finish;discard=cancel;
         try{
-            Tip("准备听写…");
+            cancel.Token.ThrowIfCancellationRequested();
             var token=await Task.Run(t.Probe);
             if(token==0){Tip("请先结束拼音并取消选区");return;}
-            var progress=new Progress<string>(_=>{});
+            var live=new TextBlock{Text="正在准备麦克风…",TextWrapping=TextWrapping.Wrap,FontSize=15,
+                Foreground=Ink,MaxWidth=340,LineHeight=22};
+            caption=new Popup{PlacementTarget=frame,Placement=PlacementMode.Top,VerticalOffset=-6,StaysOpen=true,
+                IsHitTestVisible=false,AllowsTransparency=true,Child=new Border{CornerRadius=new CornerRadius(12),
+                Background=frame.Background,BorderBrush=frame.BorderBrush,BorderThickness=new Thickness(1),
+                Padding=new Thickness(14,9,14,10),Child=live},IsOpen=true};
+            var progress=new Progress<string>(part=>{
+                if(discard!=cancel||cancel.IsCancellationRequested||finish.IsCancellationRequested||caption==null)return;
+                live.Text=(part.Length<=72?part:"…"+part[^(char.IsLowSurrogate(part[^72])?73:72)..]).ReplaceLineEndings(" ");
+            });
             string s=await Task.Run(async ()=>{
                 using var voice=new LocalDictation(Path.Combine(AppContext.BaseDirectory,"models","paraformer"));
                 cancel.Token.ThrowIfCancellationRequested();
                 if(t.Probe()!=token)throw new OperationCanceledException();
-                return await voice.Record(-1,progress,()=>Dispatcher.InvokeAsync(()=>{if(discard==cancel)Tip("听写中 · 再点结束");}),finish.Token,cancel.Token);
+                return await voice.Record(-1,progress,()=>Dispatcher.InvokeAsync(()=>{if(discard==cancel&&!cancel.IsCancellationRequested)live.Text="正在听写   ·   再点结束，右键取消";}),finish.Token,cancel.Token);
             },cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
-            s=s.Replace('\r',' ').Replace('\n',' ').Trim();
+            s=s.Trim();
             if(s.Length==0){Tip("没有听清");return;}
             if(!finish.IsCancellationRequested || t!=BarTarget.Poll(out _)){Tip("已取消");return;}
-            bool ok=await Task.Run(()=>t.Commit(token,s,cancel.Token));
-            Tip(ok?"已上屏":"请检查原输入框");
+            if(await Task.Run(t.Probe)!=token)throw new OperationCanceledException();
+            live.Text=consent.Service==null?"正在整理…":"正在校对整段…";
+            var result=await Task.Run(()=>DictationReview.Finish(s,consent,cancel.Token,5500),cancel.Token);
+            cancel.Token.ThrowIfCancellationRequested();
+            if(t!=BarTarget.Poll(out _))throw new OperationCanceledException();
+            string final=(consent.Revoked.IsCancellationRequested?DictationReview.Format(s):result.Text).ReplaceLineEndings(" ");
+            if(final.Length>4096){LongDraft?.Invoke(final);return;}
+            bool ok=await Task.Run(()=>t.Commit(token,final,cancel.Token));
+            Tip(!ok?"请检查原输入框":result.Warning.Length>0?"保留原听写":"已上屏");
         }catch(OperationCanceledException){Tip("已取消");}
         catch{Tip("请检查麦克风或输入框");}
-        finally{discard=null;end=null;recording=default;}
+        finally{if(caption!=null)caption.IsOpen=false;caption=null;discard=null;end=null;recording=default;}
     }
     internal static bool Check()
     {
@@ -217,14 +237,16 @@ internal sealed class FloatingBar: Window, IDisposable
             var bounds=bar.frame.DesiredSize;
             bar.frame.Arrange(new Rect(new Point(),bounds));
             if(bar.keys.Count!=config.Order.Length || bounds.Width<=0 || bounds.Height<=0)return false;
-            clicked="";
-            bar.keys["translate"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if(clicked!="translate")return false;
+            foreach(string name in new[]{"translate","library","clipboard","ink","settings","voice","ocr"}){
+                clicked="";
+                bar.keys[name].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if(clicked!=name)return false;
+            }
             bar.folded=true;bar.Apply(config);
             if(bar.keys.Count!=1||!bar.keys.ContainsKey("translate"))return false;
             bar.folded=false;
         }
         return true;
     }
-    public void Dispose(){stopped=true;timer.Stop();discard?.Cancel();Close();}
+    public void Dispose(){stopped=true;timer.Stop();discard?.Cancel();if(caption!=null)caption.IsOpen=false;Close();}
 }

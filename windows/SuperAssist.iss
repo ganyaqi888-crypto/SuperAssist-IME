@@ -1,11 +1,11 @@
 ﻿[Setup]
 AppId=SuperAssist.IME.Public.x64
 AppName=超级助手输入法
-AppVerName=超级助手输入法 1.4.0
-AppVersion=1.4.0
+AppVerName=超级助手输入法 1.4.1
+AppVersion=1.4.1
 AppPublisher=SuperAssist IME
 AppPublisherURL=https://github.com/ganyaqi888-crypto/SuperAssist-IME
-VersionInfoVersion=1.4.0.0
+VersionInfoVersion=1.4.1.0
 VersionInfoDescription=SuperAssist IME
 DefaultDirName={autopf}\SuperAssist
 DefaultGroupName=超级助手输入法
@@ -23,7 +23,7 @@ RestartApplications=no
 UninstallDisplayIcon={app}\ime\SuperAssist.Setup.exe
 SetupIconFile=SuperAssist.ico
 OutputDir=distribution
-OutputBaseFilename=SuperAssist-IME-1.4.0-windows-x64
+OutputBaseFilename=SuperAssist-IME-1.4.1-windows-x64
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
@@ -38,7 +38,7 @@ WelcomeFontName=Microsoft YaHei UI
 [Messages]
 SetupWindowTitle=安装 %1
 WelcomeLabel1=安装超级助手输入法
-WelcomeLabel2=包含离线拼音、个人学习、剪贴板同步、资料库、中英翻译、听写和图片识字。联网功能需自行配置。%n%n请先添加中文（简体，中国）和微软拼音。更新前请切换到其他键盘，在通知区退出桌面助手并关闭使用旧版输入法的程序。
+WelcomeLabel2=包含离线拼音、个人学习、剪贴板同步、资料库、中英翻译、实时听写、鼠标手写和图片识字。联网功能需自行配置。%n%n请先添加中文（简体，中国）和微软拼音。更新前请切换到其他键盘，在通知区退出桌面助手并关闭使用旧版输入法的程序。
 FinishedHeadingLabel=安装完成
 FinishedLabel=按 Win + 空格选择“超级助手输入法”。如果没有出现，请先添加中文（简体，中国），再从开始菜单启用。
 ButtonNext=下一步(&N)

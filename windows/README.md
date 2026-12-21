@@ -1,6 +1,6 @@
-# SuperAssist IME for Windows 1.4.0
+# SuperAssist IME for Windows
 
-[下载 Windows 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.4.0/SuperAssist-IME-1.4.0-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.4.0.md)
+[下载 Windows 1.4.0 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.4.0/SuperAssist-IME-1.4.0-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.4.0.md)
 
 Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 拼音后台和桌面助手。使用 Win + 空格切换输入法。桌面助手可以从开始菜单启动。关掉窗口会收到通知区，右键图标可以打开各个工具或完全退出。
 
@@ -15,6 +15,15 @@ Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 �
 | 说话转文字、从产品图中摘录参数 | 语音听写或图片识字。可将结果转到翻译页，复制后手动粘贴 |
 
 新版在本机学习。可单独开启预设单字和词组偏好同步，详见[同步范围](companion/Library/README.md)。不会自动同步输入历史。可以从用户选定的文件夹导入兼容的 `confirmed-phrases.tsv`、`correction-history.tsv` 和 `personal-history.tsv`。只补入目标目录缺少的文件，跳过无效行、敏感标记和已有文件。导入前请切到其他键盘。请勿在 Issue 上传个人记录、配对码、客户资料或服务令牌。
+
+## 桌面助手 1.4.1
+
+设置、翻译、剪贴板、资料库、语音听写、鼠标手写和图片识字分别使用独立窗口。关闭工具会隐藏窗口，退出桌面助手会清除未保存的草稿。可从工具栏「⋯」或托盘右键菜单打开。动效遵循 Windows 的动画开关。
+
+- 点「写」用鼠标写一个字，松笔识别，点击候选组合。上屏前会核对原来的输入框，无法确认时请复制。识别使用 Windows 本机的简体中文手写组件。原默认布局会显示「写」，自定义过的布局可从更多工具添加。
+- 点麦克风后在浮条上实时预览，再点结束，右键取消。每次最长五分钟。上屏前再次检查焦点与拼音组合状态。长于 4096 个 UTF-16 单元的结果转入听写草稿。
+- 默认本机识别、断句和末字复核。在「语音听写」配置并保存 AI 服务，勾选「结束后 AI 校对整段」可在本次运行中为两个听写入口启用整段纠错。仅结束时提交本次识别文字，可能收费。关闭开关或修改已保存的服务会撤销授权。超长、超时、离线或校验未通过时使用本地听写。更动报价、交期等信息前仍需人工核对。
+- 打开「剪贴板 → 配对与同步」或「资料库 → 同步设置」可查看连接状态。安装或打开工具不会自动导入旧版账号、剪贴板存档和资料。更新不会主动开启同步。
 
 ## Building from source
 

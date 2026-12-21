@@ -4,9 +4,11 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace SuperAssist;
 
@@ -14,8 +16,50 @@ internal sealed class InputOptions : UserControl
 {
     readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SuperAssist-Windows");
     readonly List<Action> collect=new();
-    readonly StackPanel body=new();
-    readonly TextBlock notice=new(){Foreground=Brushes.DarkSlateBlue, TextWrapping=TextWrapping.Wrap,Margin=new Thickness(8)};
+    readonly TextBlock notice=Note("更改后请保存输入偏好。");
+    static Brush Tone(string hex,Brush contrast)=>SystemParameters.HighContrast
+        ?contrast:new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+    static readonly Brush Secondary=Tone("#565B66",SystemColors.WindowTextBrush);
+    static readonly Brush Surface=Tone("#F6F7F9",SystemColors.WindowBrush);
+    static readonly Brush Divider=Tone("#E3E5EA",SystemColors.WindowFrameBrush);
+    static TextBlock Note(string text)=>new()
+    {
+        Text=text,FontSize=13,Foreground=Secondary,TextWrapping=TextWrapping.Wrap,
+        VerticalAlignment=VerticalAlignment.Center
+    };
+    static TextBlock Heading(string title)
+    {
+        var heading=new TextBlock{Text=title,FontSize=15,FontWeight=FontWeights.SemiBold,
+            VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,20,3)};
+        AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level2);
+        return heading;
+    }
+    static Border Group(UIElement heading,params UIElement[] rows)
+    {
+        var panel=new StackPanel{Children={heading}};
+        for(int i=0;i<rows.Length;i++)
+        {
+            if(i>0)panel.Children.Add(new Border{Height=1,Background=Divider});
+            panel.Children.Add(rows[i]);
+        }
+        return new Border{Child=panel,CornerRadius=new CornerRadius(12),Background=Surface,
+            Padding=new Thickness(14,9,14,5),Margin=new Thickness(5,0,5,9)};
+    }
+    static DockPanel Row(string caption,Control control)
+    {
+        AutomationProperties.SetName(control,caption);
+        var row=new DockPanel{MinHeight=35};
+        DockPanel.SetDock(control,Dock.Right);
+        row.Children.Add(control);
+        row.Children.Add(new TextBlock{Text=caption,VerticalAlignment=VerticalAlignment.Center,
+            Margin=new Thickness(0,0,8,0),TextWrapping=TextWrapping.Wrap});
+        return row;
+    }
+    static Expander Details(string title,UIElement content)=>new()
+    {
+        Header=title,Content=content,Margin=new Thickness(5,0,5,6),
+        HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,9,12,12)
+    };
     static Dictionary<string,string> Load(string file)
     {
         var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -35,7 +79,6 @@ internal sealed class InputOptions : UserControl
         try {File.WriteAllLines(tmp,rows,new UTF8Encoding(false));File.Move(tmp,target,true);}
         finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
-    void Heading(string text)=>body.Children.Add(new TextBlock{Text=text,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(8,14,0,8)});
     internal string LastNotice=>notice.Text;
     public InputOptions(string? isolatedHome=null)
     {
@@ -96,16 +139,22 @@ internal sealed class InputOptions : UserControl
         var settings=Load(Path.Combine(home,"settings.ini"));
         var flags=Load(Path.Combine(home,"input-features.ini"));
         settings["schema"]="1";
-        var wrap=new WrapPanel();
-        void Check(Dictionary<string,string> file,string key,string label,bool value=true)
+        CheckBox Check(Dictionary<string,string> file,string key,string label,bool value=true,bool toggle=true)
         {
-            var box=new CheckBox{Content=label,Margin=new Thickness(8,6,20,6),IsChecked=file.TryGetValue(key,out var saved)?saved.ToLowerInvariant() is "1" or "on" or "true":value};
+            var box=new CheckBox
+            {
+                Content=label,Tag=toggle?"switch":null,MinHeight=toggle?35:28,
+                VerticalContentAlignment=VerticalAlignment.Center,
+                IsChecked=file.TryGetValue(key,out var saved)?saved.ToLowerInvariant() is "1" or "on" or "true":value
+            };
             if(key=="english")english=box;
-            wrap.Children.Add(box);collect.Add(()=>file[key]=box.IsChecked==true?"1":"0");
+            collect.Add(()=>file[key]=box.IsChecked==true?"1":"0");
+            return box;
         }
-        void Choice(string key,string caption,string[] labels,string[] ids,int fallback=0)
+        DockPanel Choice(string key,string caption,string[] labels,string[] ids,int fallback=0)
         {
-            var choices=new ComboBox{ItemsSource=labels,MinWidth=100,Padding=new Thickness(6),Margin=new Thickness(0,3,0,0)};
+            var choices=new ComboBox{ItemsSource=labels,MinWidth=130,MinHeight=29,Padding=new Thickness(9,3,9,3),
+                VerticalAlignment=VerticalAlignment.Center};
             if(key=="candidate_comment_content")gloss=choices;
             if(key=="candidate_comments")display=choices;
             var index=Array.IndexOf(ids,settings.GetValueOrDefault(key));
@@ -115,67 +164,101 @@ internal sealed class InputOptions : UserControl
                 ids=[..ids,existing]; choices.ItemsSource=labels.Append("沿用原设置").ToArray();
             }
             choices.SelectedIndex=index>=0?index:fallback;
-            var col=new StackPanel{Margin=new Thickness(8,4,12,8)};
-            col.Children.Add(new TextBlock{Text=caption});col.Children.Add(choices);wrap.Children.Add(col);
             collect.Add(()=>settings[key]=ids[choices.SelectedIndex]);
+            return Row(caption,choices);
         }
-        Heading("拼音与候选");
-        Choice("input_scheme","拼音方案",["全拼与简拼","小鹤双拼","自然码","智能 ABC","拼音加加","手道双拼"],["pinyin","double","ziranma","znabc","jiajia","shoudao"]);
-        Choice("theme","候选配色",["跟随系统","浅色","深色"],["system","light","dark"],0);
-        Choice("candidate_layout","排列",["竖排","横排","折行"],["vertical","horizontal","wrap"]);
-        Choice("candidate_comment_content","注释内容",["读音","英文释义"],["pinyin","gloss"]);
-        Choice("candidate_comments","显示注释",["显示","自动","隐藏"],["show","auto","hide"]);
+
+        var input=Group(Heading("拼音输入"),
+            Choice("input_scheme","拼音方案",["全拼与简拼","小鹤双拼","自然码","智能 ABC","拼音加加","手道双拼"],["pinyin","double","ziranma","znabc","jiajia","shoudao"]),
+            Check(settings,"smart_pinyin","智能选词与纠错"),
+            Check(settings,"shift_toggle","Shift 切换中英文"),
+            Check(settings,"punctuation_paging","逗号句号翻页"),
+            Check(flags,"numeric","数字转换"),
+            Check(flags,"english","拼音下方补全英文单词"));
         string[] sizes=Enumerable.Range(12,13).Select(v=>v.ToString()).ToArray();
-        Choice("font_size","字号",sizes,sizes,6);
-        body.Children.Add(wrap);wrap=new WrapPanel();
-        Check(settings,"smart_pinyin","智能选词与纠错");
-        Check(settings,"shift_toggle","Shift 切换中英文");
-        Check(settings,"punctuation_paging","逗号句号翻页");
-        Check(settings,"candidate_follow","候选框跟随光标");
-        Check(flags,"prediction","上屏联想");
-        Check(flags,"continuous","连续联想",false);
-        Check(flags,"learning","记录确认选择");
-        Check(flags,"numeric","数字转换");
-        Check(flags,"english","拼音下方补全英文单词");
-        body.Children.Add(wrap);
-        var weight=new Slider{Minimum=0,Maximum=100,Value=int.TryParse(flags.GetValueOrDefault("personal_weight"),out var n)?n:70,
-            TickFrequency=5,IsSnapToTickEnabled=true,Width=235,Margin=new Thickness(12,0,12,0)};
-        var value=new TextBlock{Text=weight.Value.ToString("0")};
+        var candidates=Group(Heading("候选窗口"),
+            Choice("theme","候选配色",["跟随系统","浅色","深色"],["system","light","dark"]),
+            Choice("candidate_layout","排列方式",["竖排","横排","折行"],["vertical","horizontal","wrap"]),
+            Choice("font_size","候选字号",sizes,sizes,6),
+            Choice("candidate_comments","显示注释",["显示","自动","隐藏"],["show","auto","hide"]),
+            Choice("candidate_comment_content","注释内容",["读音","英文释义"],["pinyin","gloss"]),
+            Check(settings,"candidate_follow","候选框跟随光标"));
+        var columns=new UniformGrid{Columns=2,Children={input,candidates}};
+        columns.SizeChanged+=(_,e)=>columns.Columns=e.NewSize.Width<560?1:2;
+
+        var learning=new WrapPanel{Children={Heading("联想与学习")}};
+        foreach(var feature in new[]{Check(flags,"prediction","上屏联想",toggle:false),
+            Check(flags,"continuous","连续联想",value:false,toggle:false),Check(flags,"learning","记录确认选择",toggle:false)})
+        {
+            feature.Margin=new Thickness(0,0,20,0);
+            learning.Children.Add(feature);
+        }
+        var weight=new Slider{Tag="weight",Minimum=0,Maximum=100,Value=int.TryParse(flags.GetValueOrDefault("personal_weight"),out var n)?n:70,
+            SmallChange=5,TickFrequency=5,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};
+        AutomationProperties.SetName(weight,"个人联想权重");
+        var value=new TextBlock{Text=weight.Value.ToString("0"),MinWidth=34,TextAlignment=TextAlignment.Right,
+            FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
         weight.ValueChanged+=(_,_)=>value.Text=weight.Value.ToString("0");
-        var line=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(8)};
-        line.Children.Add(new TextBlock{Text="个人联想权重"});line.Children.Add(weight);line.Children.Add(value);body.Children.Add(line);
+        var line=new DockPanel{MinHeight=32};
+        line.Children.Add(new TextBlock{Text="个人联想权重",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,16,0)});
+        DockPanel.SetDock(value,Dock.Right);
+        line.Children.Add(value);
+        line.Children.Add(weight);
         collect.Add(()=>flags["personal_weight"]=weight.Value.ToString("0"));
-        Heading("模糊拼音");
+        var body=new StackPanel{Children={columns,Group(learning,line)}};
         var fuzzy=Path.Combine(home,"spelling.pending.txt");
         Validate(fuzzy,65536);
         var selected=File.Exists(fuzzy)?File.ReadAllLines(fuzzy).Select(s=>s.Split('#')[0].Trim().ToLowerInvariant()).Where(s=>s.Length>0).ToHashSet():new HashSet<string>();
-        wrap=new WrapPanel();
-        foreach(var id in new[]{"z_zh","c_ch","s_sh","n_l","f_h","r_l","an_ang","en_eng","in_ing","ian_iang","uan_uang"})
+        WrapPanel Sounds(params string[] ids)
         {
-            var check=new CheckBox{Content=id.Replace("_"," / "),IsChecked=selected.Contains(id),Margin=new Thickness(8,4,14,4)};
-            wrap.Children.Add(check);
-            collect.Add(()=>{if(check.IsChecked==true)selected.Add(id);else selected.Remove(id);});
+            var group=new WrapPanel();
+            foreach(var id in ids)
+            {
+                var check=new CheckBox{Content=id.Replace("_"," / "),IsChecked=selected.Contains(id),MinWidth=102,MinHeight=32};
+                group.Children.Add(check);
+                collect.Add(()=>{if(check.IsChecked==true)selected.Add(id);else selected.Remove(id);});
+            }
+            return group;
         }
-        body.Children.Add(wrap);
-        Heading("个人快捷短语");
-        body.Children.Add(new TextBlock{Text="每行输入小写拼音码、一个空格和短语。例如  dz 收货地址   ·   请勿录入密码或验证码",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(8,0,0,6)});
+        body.Children.Add(Details("模糊拼音",new StackPanel{Children={
+            Note("声母"),Sounds("z_zh","c_ch","s_sh","n_l","f_h","r_l"),
+            Note("韵母"),Sounds("an_ang","en_eng","in_ing","ian_iang","uan_uang")}}));
+
         var file=Path.Combine(home,"phrases.tsv");
         Validate(file,4*1024*1024);
-        var shortcuts=new TextBox{AcceptsReturn=true,Height=96,Margin=new Thickness(8,0,8,6),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
-            Padding=new Thickness(6),Text=File.Exists(file)?File.ReadAllText(file):""};
-        body.Children.Add(shortcuts);
-        var apply=new Button{Content="保存输入偏好",Margin=new Thickness(8),Padding=new Thickness(18,7,18,7),HorizontalAlignment=HorizontalAlignment.Left};
+        var shortcuts=new TextBox{AcceptsReturn=true,Height=128,Margin=new Thickness(0,8,0,0),
+            VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
+            VerticalContentAlignment=VerticalAlignment.Top,Text=File.Exists(file)?File.ReadAllText(file):""};
+        const string hint="每行输入小写拼音码、空格和短语，例如「dz 收货地址」。请勿录入密码或验证码。";
+        AutomationProperties.SetName(shortcuts,"个人快捷短语");
+        AutomationProperties.SetHelpText(shortcuts,hint);
+        var phrasesPanel=Details("个人快捷短语",new StackPanel{Children={Note(hint),shortcuts}});
+        body.Children.Add(phrasesPanel);
+        var apply=new Button{Content="保存输入偏好",Tag="primary",Padding=new Thickness(16,7,16,7),
+            Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};
         apply.Click+=(_,_)=>{
             try
             {
                 var phrases=new List<string>();
+                int rowNumber=0;
                 foreach(var raw in shortcuts.Text.Split('\n'))
                 {
+                    rowNumber++;
                     var row=raw.Trim();if(row.Length==0)continue;
                     if(row.StartsWith('#')){phrases.Add(row);continue;}
                     var i=row.IndexOfAny([' ','\t']);
                     if(i<1||i>48||row[..i].Any(c=>c<'a'||c>'z')||row[(i+1)..].Trim().Any(char.IsControl)||Encoding.UTF8.GetByteCount(row[(i+1)..])>400||phrases.Count>=1000)
-                        throw new FormatException("检查快捷短语第 "+(phrases.Count+1)+" 行。编码只用小写字母，每条限 400 字节，最多 1000 条。");
+                    {
+                        phrasesPanel.IsExpanded=true;
+                        Dispatcher.InvokeAsync(()=>{
+                            if(rowNumber>shortcuts.LineCount)return;
+                            shortcuts.Focus();
+                            shortcuts.Select(shortcuts.GetCharacterIndexFromLineIndex(rowNumber-1),raw.TrimEnd('\r').Length);
+                            shortcuts.ScrollToLine(rowNumber-1);
+                            shortcuts.BringIntoView();
+                        },DispatcherPriority.Loaded);
+                        throw new FormatException($"检查快捷短语第 {rowNumber} 行。编码只用小写字母，每条限 400 字节，最多 1000 条。");
+                    }
                     phrases.Add(row[..i]+"\t"+row[(i+1)..].Trim());
                 }
                 foreach(var action in collect)action();
@@ -186,10 +269,10 @@ internal sealed class InputOptions : UserControl
             }
             catch(Exception e){notice.Text=e.Message;}
         };
-        Heading("首次迁移");
-        var migrate=new Button{Content="从本机文件夹导入选词记录",Margin=new Thickness(8),Padding=new Thickness(12,6,12,6),HorizontalAlignment=HorizontalAlignment.Left};
-        body.Children.Add(migrate);
-        body.Children.Add(new TextBlock{Text="只导入缺少的确认短语、纠错和联想记录。已有文件整份跳过。请先切换到其他键盘。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(8,0,6,12)});
+        var migrate=new Button{Content="从本机文件夹导入选词记录",Margin=new Thickness(0,9,0,0),
+            Padding=new Thickness(12,6,12,6),HorizontalAlignment=HorizontalAlignment.Left};
+        body.Children.Add(Details("首次迁移学习记录",new StackPanel{Children={
+            Note("请先切换到其他输入法。只导入缺少的确认短语、纠错和联想记录，已有文件整份跳过。"),migrate}}));
         migrate.Click+=async (_,_)=>{
             var dialog=new Microsoft.Win32.OpenFolderDialog{Title="选择本机的学习记录目录"};
             if(dialog.ShowDialog()!=true)return;
@@ -203,8 +286,18 @@ internal sealed class InputOptions : UserControl
             }catch(Exception){notice.Text="读取失败或学习记录正在写入。请稍后重试，已有文件不会被替换。";}
             finally{migrate.IsEnabled=true;}
         };
-        var outer=new DockPanel();
-        var foot=new DockPanel();foot.Children.Add(apply);foot.Children.Add(notice);
-        DockPanel.SetDock(foot,Dock.Bottom);outer.Children.Add(foot);outer.Children.Add(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});Content=outer;
+        AutomationProperties.SetLiveSetting(notice,AutomationLiveSetting.Polite);
+        var foot=new DockPanel{Margin=new Thickness(5,9,5,2)};
+        DockPanel.SetDock(apply,Dock.Right);
+        foot.Children.Add(apply);
+        foot.Children.Add(notice);
+        var outer=new Grid();
+        outer.RowDefinitions.Add(new RowDefinition());
+        outer.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        outer.Children.Add(new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false});
+        Grid.SetRow(foot,1);
+        outer.Children.Add(foot);
+        Content=outer;
     }
 }

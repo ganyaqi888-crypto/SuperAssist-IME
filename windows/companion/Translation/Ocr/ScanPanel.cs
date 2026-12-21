@@ -32,7 +32,7 @@ public sealed class ScanPanel : UserControl, IDisposable
     };
     private readonly Canvas preview = new()
     {
-        Height = 216, Background = Brushes.WhiteSmoke, ClipToBounds = true,
+        Height = 170, Background = Brushes.WhiteSmoke, ClipToBounds = true,
         Cursor = Cursors.Cross, Margin = new Thickness(4)
     };
     private readonly Image photo = new() { Stretch = Stretch.Fill };
@@ -47,6 +47,7 @@ public sealed class ScanPanel : UserControl, IDisposable
         MinHeight = 92, MaxHeight = 210, Padding = new Thickness(8), Margin = new Thickness(4,6,4,8),
         FontSize = 16, IsUndoEnabled = false
     };
+    private readonly TextBlock hint;
     private Point? anchor;
     private Int32Rect? selection;
     private CancellationTokenSource? active;
@@ -62,13 +63,15 @@ public sealed class ScanPanel : UserControl, IDisposable
         preview.Children.Add(box);
         var view = new StackPanel { Margin = new Thickness(12) };
         Content = new ScrollViewer { Content = view, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        view.Children.Add(new TextBlock
-        {
-            Margin = new Thickness(4, 6, 4, 6), TextWrapping = TextWrapping.Wrap,
-            Text = "本机识字 · 屏幕框选只读取选中区域，不写入剪贴板。拖动后松手开始识别，Esc 取消。"
-        });
+        screen.Tag="primary";
+        screen.ToolTip="仅处理所选区域，松手开始识别，Esc 取消。";
+        foreach(var button in new[]{screen,open,paste,all,run,cancel})button.Padding=new Thickness(9,5,9,5);
+        hint=new TextBlock{Text="从屏幕、文件或剪贴板添加图片",HorizontalAlignment=HorizontalAlignment.Center,
+            VerticalAlignment=VerticalAlignment.Center,Foreground=SystemParameters.HighContrast?SystemColors.WindowTextBrush:Brushes.DimGray,
+            IsHitTestVisible=false};
+
         view.Children.Add(new WrapPanel { Children = { screen, open, paste, all, run, cancel } });
-        view.Children.Add(preview);
+        view.Children.Add(new Grid{Children={preview,hint}});
         view.Children.Add(status);
         view.Children.Add(result);
         view.Children.Add(new WrapPanel { Children = { copy, send, clear } });
@@ -173,6 +176,7 @@ public sealed class ScanPanel : UserControl, IDisposable
 
     private void Refresh()
     {
+        hint.Visibility=SourceImage==null?Visibility.Visible:Visibility.Collapsed;
         bool idle = !disposed && active == null;
         screen.IsEnabled = open.IsEnabled = paste.IsEnabled = clear.IsEnabled = idle;
         preview.IsEnabled = result.IsEnabled = idle;

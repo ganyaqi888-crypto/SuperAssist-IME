@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -17,6 +20,7 @@ internal static class DesktopApp
     [STAThread]
     public static int Main(string[] args)
     {
+        if(args.Length==1&&args[0]=="--studio-test")return StudioTest.Check();
         if (args.Length==1 && args[0]=="--migrate-legacy")return LocalUpgrade.UserData();
         if (args.Length==1 && args[0]=="--verify-legacy")return LocalUpgrade.UserData(true);
         if (args.Length==1 && args[0]=="--local-index")return LocalUpgrade.LocalIndex();
@@ -34,7 +38,7 @@ internal static class DesktopApp
                 var en=t.Offline("谢谢你。",TranslationMode.Auto,time.Token).GetAwaiter().GetResult();
                 var zh=t.Offline("Thank you.",TranslationMode.Auto,time.Token).GetAwaiter().GetResult();
                 if (!en.Contains("thank",StringComparison.OrdinalIgnoreCase) || !zh.Contains("谢"))return 2;
-                if (!HistoryImport.SelfTest() || !BarLayout.Test() || !LocalUpgrade.Test())return 4;
+                if (!HistoryImport.SelfTest() || !BarLayout.Test() || !LocalUpgrade.Test() || !InputOptions.CheckToggles())return 4;
                 if (DraftReview.Check("不含税", "Tax included").Length==0)return 3;
                 return 0;
             }
@@ -64,97 +68,199 @@ internal static class DesktopApp
     }
 }
 
+internal static class Studio
+{
+    internal static SolidColorBrush Paint(string hex)=>new((Color)ColorConverter.ConvertFromString(hex));
+    internal static FrameworkElement Frame(Window window,string name,string glyph,string caption,UIElement content,double width,double height)
+    {
+        var area=SystemParameters.WorkArea;
+        window.Title=name+" · 超级助手输入法";
+        window.Width=Math.Min(width,area.Width);window.Height=Math.Min(height,area.Height);
+        window.MinWidth=Math.Min(405,area.Width);window.MinHeight=Math.Min(310,area.Height);
+        window.WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        window.FontFamily=new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI");window.FontSize=14;
+        var surface=new DockPanel{LastChildFill=true,Background=SystemColors.WindowBrush};
+        if(!SystemParameters.HighContrast){
+            surface.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/SuperAssist.Settings;component/Studio.xaml",UriKind.Relative)});
+            surface.Background=Paint("#F5F5F7"); window.Foreground=Paint("#1D1D1F");
+        }
+        var top=new DockPanel{Margin=new Thickness(18,14,20,12)};
+        var pin=new CheckBox{Content="置顶",VerticalAlignment=VerticalAlignment.Center};
+        pin.Click+=(_,_)=>window.Topmost=pin.IsChecked==true;
+        DockPanel.SetDock(pin,Dock.Right);top.Children.Add(pin);
+        top.Children.Add(new Border{Width=40,Height=40,CornerRadius=new CornerRadius(12),Background=Paint("#E4F0FF"),
+            Margin=new Thickness(0,0,12,0),Child=new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),
+            FontSize=20,Foreground=Paint("#0071E3"),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
+        top.Children.Add(new StackPanel{Children={
+            new TextBlock{Text=name,FontSize=18,FontWeight=FontWeights.SemiBold},
+            new TextBlock{Text=caption,FontSize=12,Margin=new Thickness(0,2,0,0),TextWrapping=TextWrapping.Wrap,Foreground=SystemParameters.HighContrast?SystemColors.WindowTextBrush:Paint("#565B66")}}});
+        DockPanel.SetDock(top,Dock.Top);surface.Children.Add(top);
+        surface.Children.Add(new Border{Margin=new Thickness(12,0,12,12),Background=SystemColors.WindowBrush,CornerRadius=new CornerRadius(12),Padding=new Thickness(4),Child=content});
+        window.IsVisibleChanged+=(_,_)=>{
+            if(!window.IsVisible||SystemParameters.HighContrast||!SystemParameters.ClientAreaAnimation)return;
+            var ease=new CubicEase{EasingMode=EasingMode.EaseOut};
+            var slide=new TranslateTransform();
+            surface.RenderTransform=slide;
+            slide.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(5,0,TimeSpan.FromMilliseconds(155)){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+            surface.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0.8,1,TimeSpan.FromMilliseconds(125)){FillBehavior=FillBehavior.Stop});
+        };
+        return surface;
+    }
+    internal static DockPanel InkHost(HandwritingPanel ink,TextBlock notice)
+    {
+        var paper=new DockPanel();
+        DockPanel.SetDock(notice,Dock.Bottom);paper.Children.Add(notice);paper.Children.Add(ink);
+        return paper;
+    }
+    internal static void Reveal(Window w)
+    {
+        if(!w.IsVisible)w.Show();
+        if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;
+        w.Activate();
+    }
+}
+
 internal sealed class DeskWindow : Window, IDisposable
 {
     readonly Forms.NotifyIcon tray;
     readonly FloatingBar bar;
     readonly BarEditor layout;
-    readonly Grid pages=new();
-    readonly List<Button> links=new();
-    readonly TextBlock heading=new(){FontSize=23,FontWeight=FontWeights.SemiBold};
-    readonly List<UIElement> panels=new();
+    readonly TabControl tabs=new(){BorderThickness=new Thickness(0),Padding=new Thickness(6,12,6,6)};
+    readonly Dictionary<string,Window> tools=new();
     bool exiting;
-    static SolidColorBrush ColorOf(string hex)=>new((Color)ColorConverter.ConvertFromString(hex));
     readonly InputOptions input=new();
     readonly TranslationPanel translation=new();
     readonly LibraryPanel library=new();
     readonly ClipboardPanel clipboard=new();
     readonly VoicePanel voice=new();
+    readonly ScanPanel scan=new();
+    readonly HandwritingPanel ink=new();
+    BarTarget inkTarget;
+    uint inkToken;
+    bool inserting;
+    TextBlock inkNotice=new(){Text="按住鼠标左键书写，点候选组字",FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(14,2,8,4)};
+
     public DeskWindow()
     {
-        Title="超级助手输入法  ·  SuperAssist IME";
-        Width=1120; Height=780; MinWidth=860; MinHeight=540;
-        MaxHeight=SystemParameters.WorkArea.Height; MaxWidth=SystemParameters.WorkArea.Width;
-        WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        FontFamily=new FontFamily("Microsoft YaHei UI"); FontSize=14;
-        var shell=new DockPanel {Background=ColorOf("#F5F7FB")};
-        var rail=new DockPanel {Background=ColorOf("#17263F"),Width=178};
-        var nav=new StackPanel {Margin=new Thickness(12,22,12,8)};
-        nav.Children.Add(new TextBlock {Text="超级助手输入法",FontSize=18,FontWeight=FontWeights.Bold,Margin=new Thickness(8,0,0,3),Foreground=Brushes.White});
-        nav.Children.Add(new TextBlock {Text="SuperAssist IME   1.4",FontSize=12,Margin=new Thickness(8,0,0,24),Foreground=ColorOf("#AFCCF3")});
-        var bottom=new StackPanel{Margin=new Thickness(14)};
-        var pin=new CheckBox{Content="窗口置顶",Foreground=Brushes.White,Margin=new Thickness(6,4,0,12)};
-        pin.Click+=(_,_)=>Topmost=pin.IsChecked==true;
-        bottom.Children.Add(pin);
-        var exit=new Button{Content="退出桌面助手",Padding=new Thickness(4,6,4,6)};
-        exit.Click+=(_,_)=>Exit();
-        bottom.Children.Add(exit);
-        DockPanel.SetDock(bottom,Dock.Bottom);rail.Children.Add(bottom);rail.Children.Add(nav);
-        DockPanel.SetDock(rail,Dock.Left);shell.Children.Add(rail);
-        var body=new DockPanel{Margin=new Thickness(22,18,22,20)};
-        var head=new DockPanel{Margin=new Thickness(0,0,0,14)};
-        var quick=new Button{Content="翻译剪贴板文字",Padding=new Thickness(12,5,12,5),ToolTip="只在点击后读取，默认使用本地模型"};
-        quick.Click+=(_,_)=>TranslateClipboard();
-        DockPanel.SetDock(quick,Dock.Right);head.Children.Add(quick);head.Children.Add(heading);
-        DockPanel.SetDock(head,Dock.Top);body.Children.Add(head);
-        body.Children.Add(new Border{Child=pages,Padding=new Thickness(14),Background=Brushes.White,CornerRadius=new CornerRadius(10)});
-        shell.Children.Add(body);Content=shell;
         bar=new FloatingBar(OpenTool);
         layout=new BarEditor(bar);
-        var scan=new ScanPanel();
-        scan.Translate+=Translate;
-        voice.Recognized+=Translate;
-        void Add(string name,UIElement panel)
-        {
-            int i=links.Count;
-            var b=new Button{Content=name,Padding=new Thickness(14,10,6,10),Foreground=Brushes.White,BorderThickness=new Thickness(0),
-                HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,2,0,2)};
-            b.Click+=(_,_)=>{Select(i);if(i==6)layout.Fill(bar.Layout);}; nav.Children.Add(b);links.Add(b);
-            panel.Visibility=Visibility.Collapsed; panels.Add(panel);pages.Children.Add(panel);
-        }
-        Add("输入与学习",input);Add("剪贴板",clipboard);Add("资料库与附件",library);
-        Add("翻译与 AI",translation);Add("语音听写",voice);Add("图片识字",scan);
-        Add("自定义工具栏",layout);
-        Add("帮助与隐私",Help());
-        Select(0);
         var menu=new Forms.ContextMenuStrip();
-        for(int i=0;i<links.Count;i++)
+        void Item(string name,string id)=>menu.Items.Add(name,null,(_,_)=>Dispatcher.InvokeAsync(()=>OpenTool(id)));
+        void Register(string id,string title,string icon,string note,UIElement panel,double w,double h)
         {
-            var index=i;
-            menu.Items.Add((string)links[i].Content,null,(_,_)=>Dispatcher.InvokeAsync(()=>{Select(index); if(index==2)library.ShowLibrary();if(index==6)layout.Fill(bar.Layout); Restore();if(index==3)translation.FocusDraft();}));
+            var win=new Window();
+            win.Content=Studio.Frame(win,title,icon,note,panel,w,h);
+            Lifecycle(win);
+            tools.Add(id,win);Item(title,id);
         }
-        menu.Items.Add("附件剪贴板",null,(_,_)=>Dispatcher.InvokeAsync(()=>{Select(2);library.ShowAttachments();Restore();}));
-        menu.Items.Add("翻译剪贴板文字",null,(_,_)=>Dispatcher.InvokeAsync(TranslateClipboard));
+        Register("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translation,600,638);
+        Register("clipboard","剪贴板","\uE77F","本次会话的文字记录  ·  双击复制",clipboard,554,540);
+        Register("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,660,615);
+        Register("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,570,495);
+        Register("ocr","图片识字","\uE722","提取图片文字，支持转到翻译",scan,620,560);
+        var paper=Studio.InkHost(ink,inkNotice);
+        Register("ink","鼠标手写","\uEDC6","本机识别  ·  选择候选后可继续书写",paper,540,590);
+        var handwriting=tools["ink"];
+        handwriting.ShowActivated=false;
+        handwriting.SourceInitialized+=(_,_)=>{
+            var source=(HwndSource)PresentationSource.FromVisual(handwriting);
+            source.AddHook(KeepWritingFocus);
+        };
+        handwriting.IsVisibleChanged+=(_,_)=>{if(!handwriting.IsVisible){inkToken=0;inkTarget=default;}};
+        ink.CommitRequested+=InsertInk;
+        clipboard.AttachmentsRequested+=()=>OpenTool("archive");
+        scan.Translate+=Translate;voice.Recognized+=Translate;
+        voice.Configure+=()=>{OpenTool("translate");translation.ConfigureAi();};
+        translation.ProfileChanged+=voice.SetProfile;
+        voice.SetProfile(translation.SavedProfile);
+        bar.Review=voice.Review;
+        bar.LongDraft+=s=>{OpenTool("voice");voice.Append(s);};
+        Item("附件剪贴板","archive");Item("翻译剪贴板文字","cliptranslate");
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        Item("输入法设置","settings");Item("自定义工具栏","layout");
         menu.Items.Add("退出桌面助手",null,(_,_)=>Dispatcher.InvokeAsync(Exit));
         tray=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)??System.Drawing.SystemIcons.Application,
-            Text="超级助手输入法 · 双击打开，右键选工具",ContextMenuStrip=menu,Visible=true};
+            Text="超级助手输入法 · 双击设置，右键选工具",ContextMenuStrip=menu,Visible=true};
         tray.DoubleClick+=(_,_)=>Dispatcher.InvokeAsync(Restore);
-        Closing+=(_,e)=>{if(!exiting){e.Cancel=true; Hide();}};
-        KeyDown+=(_,e)=>{if(e.Key==Key.Escape && !Topmost)Hide();};
+        void Tab(string label,UIElement page)=>tabs.Items.Add(new TabItem{Header=label,Content=page,Padding=new Thickness(14,7,14,7)});
+        Tab("输入与学习",input);Tab("悬浮工具栏",layout);Tab("帮助与隐私",Help());
+        tabs.SelectionChanged+=(_,e)=>{if(e.OriginalSource==tabs&&tabs.SelectedIndex==1)layout.Fill(bar.Layout);};
+        var root=new DockPanel{Margin=new Thickness(11)};
+        var footer=new DockPanel{Margin=new Thickness(3,9,3,0)};
+        var quit=new Button{Content="退出助手"};
+        quit.Click+=(_,_)=>Exit();DockPanel.SetDock(quit,Dock.Right);footer.Children.Add(quit);
+        footer.Children.Add(new TextBlock{Text="点悬浮栏「⋯」或右键托盘图标，单独打开工具。",VerticalAlignment=VerticalAlignment.Center,
+            FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,6,0)});
+        DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);root.Children.Add(tabs);
+        Content=Studio.Frame(this,"输入法设置","\uE713","超级助手输入法  ·  SuperAssist IME",root,718,630);
+        Lifecycle(this);
         Application.Current.SessionEnding+=(_,_)=>exiting=true;
+    }
+    void Lifecycle(Window w)
+    {
+        w.Closing+=(_,e)=>{if(!exiting){e.Cancel=true;w.Hide();}};
+        w.KeyDown+=(_,e)=>{if(e.Key==Key.Escape&&!e.Handled)w.Hide();};
+    }
+    nint KeepWritingFocus(nint hwnd,int msg,nint wp,nint lp,ref bool handled)
+    {
+        // MA_NOACTIVATE permits pen input without taking focus from the destination.
+        if(msg!=0x21||inkToken==0||BarTarget.Poll(out _)!=inkTarget)return 0;
+        handled=true;
+        return 3;
+    }
+    async void OpenInk()
+    {
+        var w=tools["ink"];
+        if(inserting)return;
+        var target=BarTarget.Poll(out _);
+        inkToken=0;
+        inkTarget=target;
+        inkNotice.Text="复制组合文字后，可在目标应用中粘贴。";
+        if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;
+        if(!w.IsVisible)w.Show();
+        if(!target.Active){w.Activate();return;}
+        uint generation;
+        try{ generation=await Task.Run(target.Probe); }
+        catch{return;}
+        if(!w.IsVisible||target!=inkTarget||target!=BarTarget.Poll(out _)||generation==0)return;
+        inkToken=generation;
+        inkNotice.Text="点「上屏」写入原输入框。切换窗口后请重新打开手写或复制。";
+    }
+    async void InsertInk(string text)
+    {
+        if(inserting)return;
+        var target=inkTarget;
+        var token=inkToken;
+        if(token==0||target!=BarTarget.Poll(out _)||text.Length>4096){
+            inkNotice.Text="没有可用的原输入框，请复制后粘贴。";return;
+        }
+        inserting=true;
+        try{
+            bool ok=await Task.Run(()=>target.Commit(token,text,CancellationToken.None));
+            inkToken=0;
+            if(!ok){inkNotice.Text="未确认写入，请先检查原输入框。";return;}
+            ink.Confirm(text);
+            uint next=await Task.Run(target.Probe);
+            if(tools["ink"].IsVisible&&target==inkTarget&&target==BarTarget.Poll(out _))inkToken=next;
+            inkNotice.Text=inkToken==0?"已上屏，请重新打开手写以锁定输入框。":"已上屏，可继续书写。";
+        }
+        catch{inkToken=0;inkNotice.Text="未确认写入，请先检查原输入框。";}
+        finally{inserting=false;}
     }
     public void OpenTool(string id)
     {
-        if(id is "gloss" or "english"){if(!input.Toggle(id)){Select(0);Restore();}else bar.Tip(input.LastNotice);return;}
+        if(id is "gloss" or "english"){if(!input.Toggle(id))OpenTool("settings");else bar.Tip(input.LastNotice);return;}
+        if(id=="ink"){OpenInk();return;}
         if(id=="cliptranslate"){TranslateClipboard();return;}
-        Select(id switch{"clipboard"=>1,"archive" or "library"=>2,"translate"=>3,"voice"=>4,"ocr"=>5,"layout"=>6,_=>0});
-        if(id=="archive")library.ShowAttachments();
-        if(id=="library")library.ShowLibrary();
-        if(id=="layout")layout.Fill(bar.Layout);
+        if(id=="archive"){library.ShowAttachments();id="library";}
+        else if(id=="library")library.ShowLibrary();
+        if(tools.TryGetValue(id,out var win)){
+            Studio.Reveal(win);if(id=="translate")translation.FocusDraft();return;
+        }
+        tabs.SelectedIndex=id=="layout"?1:0;
         Restore();
-        if(id=="translate")translation.FocusDraft();
     }
-    void Translate(string text){Select(3);Restore();translation.PreviewDraft(text);}
+    void Translate(string text){OpenTool("translate");translation.PreviewDraft(text);}
     void TranslateClipboard()
     {
         try
@@ -178,21 +284,12 @@ internal sealed class DeskWindow : Window, IDisposable
             wrap.Children.Add(new TextBlock{Text=s,Margin=new Thickness(6,8,6,12),TextWrapping=TextWrapping.Wrap,LineHeight=24});
         return new ScrollViewer{Content=wrap};
     }
-    void Select(int n)
-    {
-        for(int i=0;i<links.Count;i++)
-        {
-            links[i].Background=i==n?ColorOf("#275A99"):Brushes.Transparent;
-            panels[i].Visibility=i==n?Visibility.Visible:Visibility.Collapsed;
-        }
-        heading.Text=(string)links[n].Content;
-    }
-    public void Restore(){Show();if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();}
-    void Exit(){exiting=true; Application.Current.Shutdown();}
+    public void Restore()=>Studio.Reveal(this);
+    void Exit(){exiting=true;Application.Current.Shutdown();}
     public void Dispose()
     {
         bar.Dispose();
         tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Icon?.Dispose();tray.Dispose();
-        foreach(var panel in panels)if(panel is IDisposable disposable)disposable.Dispose();
+        translation.Dispose();voice.Dispose();clipboard.Dispose();library.Dispose();scan.Dispose();ink.Dispose();
     }
 }

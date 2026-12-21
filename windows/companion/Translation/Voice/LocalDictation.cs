@@ -59,6 +59,34 @@ internal sealed class LocalDictation : IDisposable
         using var stream = recognizer.CreateStream();
         var complete = new StringBuilder();
         string previous = "";
+        // Keep at most one endpoint in memory. Recheck the boundary once with a
+        // different frame alignment; accept only a short, strictly additive suffix.
+        var tail=new float[Rate*32];
+        int length=0;
+        string Complete(string live)
+        {
+            int begin=0,end=length;
+            while(begin<end&&Math.Abs(tail[begin])<0.003f)begin++;
+            while(end>begin&&Math.Abs(tail[end-1])<0.003f)end--;
+            if(begin==end||length==tail.Length||live.Length<2)return live;
+            begin=Math.Max(0,begin-Rate/10);
+            end=Math.Min(length,end+Rate/10);
+            using var retry=recognizer.CreateStream();
+            var padded=new float[end-begin+Rate*3/4];
+            Array.Copy(tail,begin,padded,0,end-begin);
+            retry.AcceptWaveform(Rate,padded);
+            retry.InputFinished();
+            while(recognizer.IsReady(retry))
+            {
+                cancel.ThrowIfCancellationRequested();
+                recognizer.Decode(retry);
+            }
+            var alternative=recognizer.GetResult(retry).Text.Trim();
+            if(alternative.Length!=live.Length+1 || !alternative.StartsWith(live,StringComparison.Ordinal))return live;
+            char last=alternative[^1];
+            return last is >= '\u3400' and <= '\u9fff' && !"零一二三四五六七八九十百千万亿没不无否未".Contains(last)&&last!=live[^1]
+                ? alternative : live;
+        }
         void Process()
         {
             while (recognizer.IsReady(stream))
@@ -71,6 +99,8 @@ internal sealed class LocalDictation : IDisposable
         await foreach (var block in samples.ReadAllAsync(cancel).ConfigureAwait(false))
         {
             cancel.ThrowIfCancellationRequested();
+            int count=Math.Min(block.Length,tail.Length-length);
+            Array.Copy(block,0,tail,length,count);length+=count;
             stream.AcceptWaveform(Rate, block);
             Process();
             var sentence = recognizer.GetResult(stream).Text.Trim();
@@ -81,7 +111,8 @@ internal sealed class LocalDictation : IDisposable
             }
             if (recognizer.IsEndpoint(stream))
             {
-                if (sentence.Length != 0) complete.AppendLine(sentence);
+                if (sentence.Length != 0) complete.AppendLine(Complete(sentence));
+                length=0;
                 recognizer.Reset(stream);
                 previous = "";
             }
@@ -89,10 +120,19 @@ internal sealed class LocalDictation : IDisposable
         stream.AcceptWaveform(Rate, new float[Rate / 2]);
         stream.InputFinished();
         Process();
-        return complete.Append(recognizer.GetResult(stream).Text.Trim()).ToString().Trim();
+        return complete.Append(Complete(recognizer.GetResult(stream).Text.Trim())).ToString().Trim();
     }
 
-    public async Task<string> Record(int device, IProgress<string> partial, Action started, CancellationToken stop, CancellationToken cancel)
+    private static int capturing;
+    public async Task<string> Record(int device,IProgress<string> partial,Action started,CancellationToken stop,CancellationToken cancel)
+    {
+        if (Interlocked.CompareExchange(ref capturing,1,0)!=0)
+            throw new InvalidDataException("麦克风正在听写，请先结束另一个录音。");
+        try { return await Capture(device,partial,started,stop,cancel).ConfigureAwait(false); }
+        finally { Interlocked.Exchange(ref capturing,0); }
+    }
+
+    private async Task<string> Capture(int device, IProgress<string> partial, Action started, CancellationToken stop, CancellationToken cancel)
     {
         var samples = Channel.CreateBounded<float[]>(new BoundedChannelOptions(64) { SingleReader = true });
         using var input = new WaveInEvent { DeviceNumber = device, WaveFormat = new WaveFormat(Rate, 16, 1),

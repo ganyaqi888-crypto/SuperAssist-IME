@@ -75,4 +75,6 @@ $p=Start-Process -FilePath "$out\SuperAssist.Settings.exe" -ArgumentList '--self
 if ($p.ExitCode -ne 0){throw "Offline desktop verification failed $($p.ExitCode)"}
 $p=Start-Process -FilePath "$out\SuperAssist.Settings.exe" -ArgumentList '--bar-test' -WindowStyle Hidden -Wait -PassThru
 if ($p.ExitCode -ne 0){throw "Toolbar layout test failed $($p.ExitCode)"}
+$p=Start-Process -FilePath "$out\SuperAssist.Settings.exe" -ArgumentList '--studio-test' -WindowStyle Hidden -Wait -PassThru
+if ($p.ExitCode -ne 0){throw "Independent tool layout test failed $($p.ExitCode)"}
 "Desktop companion built in $out"
