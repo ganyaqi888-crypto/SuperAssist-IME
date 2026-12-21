@@ -9,3 +9,6 @@ app/src/main/assets/ocr/ppocr-v5/* -text
 app/src/learning/assets/library-office/index.js -text
 app/src/learning/assets/library-office/odr-core.mjs -text
 app/src/learning/assets/library-office/odr-core.wasm -text
+
+app/src/main/assets/xime.yaml text eol=lf
+app/src/main/assets/rime_chinese/*.schema.yaml text eol=lf

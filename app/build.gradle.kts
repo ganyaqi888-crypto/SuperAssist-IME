@@ -46,6 +46,15 @@ tasks.named("preBuild").configure {
     dependsOn(prepareSuperAssistAssets)
     if (learningPreview) dependsOn(preparePrebuiltAssets)
 }
+// Schema tests must use the same files as the packaged keyboard.
+if (learningPreview) {
+    val prepareSchemaTests by tasks.registering(Sync::class) {
+        dependsOn(preparePrebuiltAssets)
+        from(layout.buildDirectory.dir("generated/superassist-prebuilt-assets/rime_ice"))
+        into(layout.buildDirectory.dir("generated/chinese-assets/rime_ice"))
+    }
+    tasks.withType<Test>().configureEach { dependsOn(prepareSchemaTests) }
+}
 
 if (!learningPreview) {
 apply(from = "build-logic/tasks-native.gradle.kts")
