@@ -19,6 +19,7 @@ internal object EditorInfoClassifier {
      */
     fun isRestrictedEditor(info: EditorInfo?): Boolean {
         if (info == null) return false
+        if (info.privateImeOptions == "superassist_sensitive_auth") return true
         val inputType = info.inputType
         if (isTerminalEditor(info)) return true
         val cls = inputType and InputType.TYPE_MASK_CLASS
@@ -51,6 +52,7 @@ internal object EditorInfoClassifier {
      */
     fun isSecretEditor(info: EditorInfo?): Boolean {
         if (info == null) return false
+        if (info.privateImeOptions == "superassist_sensitive_auth") return true
         val inputType = info.inputType
         if (isTerminalEditor(info)) return true
         val cls = inputType and InputType.TYPE_MASK_CLASS

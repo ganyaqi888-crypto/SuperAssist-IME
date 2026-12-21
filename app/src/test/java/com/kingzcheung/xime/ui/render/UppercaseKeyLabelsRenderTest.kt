@@ -143,8 +143,8 @@ class UppercaseKeyLabelsRenderTest {
         val themes = KeyboardThemes.themes.map { it.id }.filter { only == null || it in only }
         for (p in passes.keys) {
             val (schema, variants) = passes.getValue(p)
-            KeysConfigHelper.setActiveKeyboardSchema(schema)
             rule.runOnIdle {
+                KeysConfigHelper.setActiveKeyboardSchema(schema)
                 pass = p
                 variants.forEachIndexed { row, variant -> columns.indices.forEach { column ->
                     val vm = models[row * columns.size + column]
@@ -162,8 +162,10 @@ class UppercaseKeyLabelsRenderTest {
                 assertTrue("两列均按真实 Shift 显示 ㄷ 和 ㄸ", shown("ㄷ") == 2 && shown("ㄸ") == 2)
             }
             for (hints in listOf(true, false)) {
-                SettingsPreferences.setSwipeUpHintsEnabled(app, hints)
-                SettingsPreferences.setSwipeDownHintsEnabled(app, hints)
+                rule.runOnIdle {
+                    SettingsPreferences.setSwipeUpHintsEnabled(app, hints)
+                    SettingsPreferences.setSwipeDownHintsEnabled(app, hints)
+                }
                 for (t in themes) for (d in listOf(false, true)) {
                     rule.runOnIdle { theme = t; dark = d; revision++ }
                     rule.waitForIdle()

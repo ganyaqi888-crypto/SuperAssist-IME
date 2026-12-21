@@ -55,7 +55,7 @@ class StrokeSchemaBundleTest {
     @Test
     fun `generated table ranks common characters by frequency`() {
         val dict = repoFile("build/generated/stroke-assets/rime_chinese/stroke.dict.yaml").readLines()
-        assertTrue(dict.contains("use_preset_vocabulary: false  # CyIME：字频见下方权重"))
+        assertTrue(dict.contains("use_preset_vocabulary: false  # 超级助手输入法：字频见下方权重"))
         val weights = dict.dropWhile { it.trim() != "..." }.drop(1).map { it.split('\t') }
             .filter { it.size == 3 }.groupBy({ it[0] }, { it[2].toLong() }).mapValues { (_, w) -> w.max() }
         assertTrue(weights.size > 20000)

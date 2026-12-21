@@ -47,6 +47,11 @@ class XimeApplication : Application(), ImageLoaderFactory {
     
     override fun onCreate() {
         super.onCreate()
+        com.kingzcheung.xime.settings.IncognitoState.initialize(this)
+        if (getProcessName() == "$packageName:baidu_auth") {
+            android.webkit.WebView.setDataDirectorySuffix("baidu_auth")
+            return
+        }
 
         FileLogger.fileHeader = com.kingzcheung.xime.platform.AndroidPlatform.diagnosticHeader(
             "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
@@ -73,6 +78,7 @@ class XimeApplication : Application(), ImageLoaderFactory {
             return
         }
         SettingsPreferences.initializeIncognitoForVersion(this, BuildConfig.VERSION_CODE)
+        applicationScope.launch { com.kingzcheung.xime.clipboard.ClipboardImages.getInstance(this@XimeApplication).refresh() }
         // 上次为什么结束（被划掉、被清理、崩溃）写进日志，见 LastProcessExit。问系统要走一次跨进程调用，放后台。
         if (com.kingzcheung.xime.platform.AndroidPlatform.processExitReasons) applicationScope.launch {
             com.kingzcheung.xime.platform.LastProcessExit.log(this@XimeApplication)
@@ -177,6 +183,9 @@ class XimeApplication : Application(), ImageLoaderFactory {
         com.kingzcheung.xime.model.DefaultModelInstaller.start(this)
         preInitializeRimeEngine()
         com.kingzcheung.xime.settings.AutomaticSettingsBackup.initialize(this)
+        com.kingzcheung.xime.cloud.CloudSelection.initialize(this)
+        if (getProcessName() == packageName) com.kingzcheung.xime.learning.SharedHabits.start(this)
+        com.kingzcheung.xime.settings.SettingsSync.init(this)
     }
     
     private fun preInitializeRimeEngine() {

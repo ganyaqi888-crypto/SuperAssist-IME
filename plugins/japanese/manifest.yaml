@@ -17,7 +17,7 @@ activation: multi
 entry: main.lua
 
 # 宿主从这一版起按插件管日语、按需下载日语词库
-minHostVersion: 1.15.75
+minHostVersion: 1.0.0
 
 # 不联网：不声明任何域名（词库和引擎由宿主从模型目录下载）
 

@@ -238,7 +238,7 @@ private fun RecordCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (live == null) {
                 Text("记录问题日志", style = MaterialTheme.typography.titleMedium)
-                Text("1. 点击「开始记录」\n2. 重现问题\n3. 返回此页，点击「结束，填写问题」。可打开项目反馈，或预览日志后选择分享。",
+                Text("1. 点击「开始记录」\n2. 重现问题\n3. 返回此页，点击「结束，填写问题」。可打开项目反馈，或预览日志后点「分享」选择发送方式。",
                     style = MaterialTheme.typography.bodyMedium)
                 Text("也可通过键盘菜单中的「记录日志」开始或停止记录。", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

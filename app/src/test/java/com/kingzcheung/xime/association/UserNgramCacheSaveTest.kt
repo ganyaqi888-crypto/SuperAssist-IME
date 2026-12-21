@@ -2,6 +2,9 @@ package com.kingzcheung.xime.association
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.kingzcheung.xime.settings.BackupManager
+import com.kingzcheung.xime.settings.BackupPreferenceStore
+import com.kingzcheung.xime.settings.BackupRestoreTransaction
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -11,6 +14,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -19,6 +26,76 @@ class UserNgramCacheSaveTest {
     private val file get() = File(app.filesDir, "user_ngram_cache.json")
 
     @Before fun clean() { file.delete() }
+
+    @Test fun personalBackupIncludesTheLastCommitBeforeTheSaveTimer() = runBlocking<Unit> {
+        val cache = AssociationManager.learningCache(app)
+        cache.initialize()
+        cache.saveDelayMs = 600_000L
+        cache.recordInput("开会", preceding = "明天", previousCommit = "明天")
+        fun backup(personal: Boolean): ByteArray = ByteArrayOutputStream().also {
+            BackupManager.writeLocalBackup(app, it, includePersonal = personal)
+        }.toByteArray()
+        fun observations(bytes: ByteArray) = ZipInputStream(bytes.inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.firstOrNull {
+                it.name == BackupManager.META_PREFIX + "files/user_ngram_cache.json"
+            }?.let { PersonalLearningData.decode(zip.readBytes().toString(Charsets.UTF_8)) }
+        }
+        assertNull(observations(backup(false)))
+        assertFalse(file.exists())
+        val saved = checkNotNull(observations(backup(true)))
+        assertEquals(listOf(PersonalContinuation("明天", "开会", 1)), saved.phrases)
+        assertEquals(saved, PersonalLearningData.decode(file.readText()))
+        cache.save()
+    }
+
+    private fun restore(cache: UserNgramCache, text: String, beforeReload: () -> Unit = {}): Result<Unit> {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry(BackupManager.META_PREFIX + "files/user_ngram_cache.json"))
+            zip.write(text.toByteArray())
+            zip.closeEntry()
+        }
+        val store = object : BackupPreferenceStore {
+            override fun validate(json: ByteArray) = error("unexpected preference")
+            override fun snapshot(name: String): ByteArray = error("unexpected preference")
+            override fun restore(name: String, json: ByteArray, replace: Boolean) = error("unexpected preference")
+        }
+        return cache.withLearningFiles {
+            BackupRestoreTransaction.restore(app.filesDir, store, output.toByteArray()) { files ->
+                beforeReload()
+                cache.reloadRestoredLearning(files)
+            }
+        }
+    }
+
+    @Test fun restoredObservationsSurviveTheNextSaveAndReopen() = runBlocking<Unit> {
+        val cache = UserNgramCache(app).apply { saveDelayMs = 600_000L }
+        cache.initialize()
+        cache.recordInput("原来")
+        val incoming = PersonalLearningData(phrases = listOf(PersonalContinuation("明天", "开会", 4)))
+        restore(cache, incoming.encode()).getOrThrow()
+        assertEquals(incoming, cache.snapshot())
+        cache.save()
+        val reopened = UserNgramCache(app)
+        reopened.initialize()
+        assertEquals(incoming, reopened.snapshot())
+    }
+
+    @Test fun missingProfileAndConcurrentLearningAbortRestoreWithoutLosingInput() = runBlocking<Unit> {
+        val cache = UserNgramCache(app).apply { saveDelayMs = 600_000L }
+        cache.initialize()
+        cache.recordInput("之前")
+        val old = cache.snapshot()
+        assertTrue(restore(cache, PersonalLearningData().encode("a".repeat(64))).isFailure)
+        assertEquals(old, cache.snapshot())
+        assertEquals(old, PersonalLearningData.decode(file.readText()))
+        assertTrue(restore(cache, PersonalLearningData().encode()) { cache.recordInput("后来") }.isFailure)
+        assertEquals(old, PersonalLearningData.decode(file.readText()))
+        cache.save()
+        val reopened = UserNgramCache(app)
+        reopened.initialize()
+        assertEquals(listOf("之", "前", "后", "来"), reopened.snapshot().recentInputs)
+    }
 
     private fun waitFor(timeoutMs: Long, condition: () -> Boolean): Boolean {
         val end = System.currentTimeMillis() + timeoutMs

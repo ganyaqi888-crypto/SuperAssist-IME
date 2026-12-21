@@ -18,7 +18,7 @@ import android.os.Looper
 import java.util.concurrent.TimeUnit
 import org.robolectric.annotation.Config
 
-/** 用户 11-04：屏蔽外放音（压低音量 / 暂停播放 / 不屏蔽），默认不屏蔽；关麦恢复。 */
+/** 用户 11-04：屏蔽外放音（压低音量 / 暂停播放 / 不屏蔽），默认暂停播放；关麦恢复。 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VoiceAudioFocusTest {
@@ -36,7 +36,19 @@ class VoiceAudioFocusTest {
     private fun focusAnswers(result: Int) =
         whenever(audio.requestAudioFocus(any<AudioFocusRequest>())).thenReturn(result)
 
-    @Test fun defaultIsOffAndTouchesNothing() {
+    @Test fun speculativeSpaceDoesNotRecordPlayingVideoOrChangeItsVolume() {
+        val focus = VoiceAudioFocus(context)
+        assertEquals(VoiceOtherAudio.PAUSE, SettingsPreferences.getSttOtherAudio(app))
+        repeat(1000) { assertTrue(focus.deferUntilConfirmed()) }
+        whenever(audio.isMusicActive).thenReturn(false)
+        assertFalse(focus.deferUntilConfirmed())
+        verify(audio, never()).requestAudioFocus(any<AudioFocusRequest>())
+        verify(audio, never()).adjustStreamVolume(any(), any(), any())
+    }
+
+    @Test fun explicitOffTouchesNothing() {
+        SettingsPreferences.setSttOtherAudio(app, VoiceOtherAudio.OFF)
+        assertFalse(VoiceAudioFocus(context).deferUntilConfirmed())
         assertEquals(VoiceOtherAudio.OFF, SettingsPreferences.getSttOtherAudio(app))
         focusAnswers(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
         val focus = VoiceAudioFocus(context)

@@ -11,7 +11,7 @@ import java.util.Locale
 /** WebDAV 上的备份：上传「导出备份」同一个包，列出、下载恢复、删除。都在后台线程调。 */
 object WebDavBackup {
     const val DIR = "backups/"
-    private const val PREFIX = "CyIME备份-"
+    private const val PREFIX = "超级助手输入法备份-"
 
     data class Entry(val name: String, val size: Long, val modifiedAt: Long)
 
@@ -59,10 +59,11 @@ object WebDavBackup {
         .sortedWith(compareByDescending<Entry> { it.modifiedAt }.thenByDescending { it.name })
 
     /** 下载一份备份，校验是 CyIME 备份后交给 [BackupManager.importBackup]。 */
-    fun download(context: Context, name: String): ByteArray {
+    fun download(context: Context, name: String, allowPrivateProfile: Boolean = false): ByteArray {
         val config = WebDav.config(context)
         val response = WebDavClient(config).request("GET", config.resolve(DIR + name))
         if (!response.ok) throw DavException(davStatusMessage(response.status), response.status)
+        if (allowPrivateProfile && com.kingzcheung.xime.settings.ProfileVault.locked(response.body)) return response.body
         return BackupManager.checkDownloadedBackup(response.body)
     }
 

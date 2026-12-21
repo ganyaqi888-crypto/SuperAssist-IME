@@ -13,7 +13,7 @@ import java.io.File
 class RimeExportSettleTest {
     @get:Rule val temp = TemporaryFolder()
 
-    private fun archive(): File = File(temp.newFolder("cache"), "CyIME配置-2026-10-22.zip").apply { writeText("zip") }
+    private fun archive(): File = File(temp.newFolder("cache"), "超级助手输入法配置-2026-10-22.zip").apply { writeText("zip") }
 
     @Test fun `saved to downloads removes the temporary archive`() {
         val zip = archive()

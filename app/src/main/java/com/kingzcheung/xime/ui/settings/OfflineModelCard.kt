@@ -291,7 +291,7 @@ internal fun SpeechPunctuationSettings() {
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("自动加标点", style = MaterialTheme.typography.bodyLarge)
-            Text("按意思自动加标点。本地中文要在「说完后」选整句定稿",
+            Text("保留识别标点，本地中文说完后补常见句式的标点。建议启用整句定稿",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = autoPunctuation, onCheckedChange = null,

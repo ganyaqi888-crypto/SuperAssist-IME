@@ -16,6 +16,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import com.kingzcheung.xime.library.LibraryStore
+import com.kingzcheung.xime.library.LibrarySync
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -32,7 +35,7 @@ import com.kingzcheung.xime.platform.AndroidPlatform
  */
 data class ClipboardImage(val uri: String, val mimeType: String, val timestamp: Long, val label: String = "图片",
     val source: String? = null, val sha256: String? = null)
-data class ImagePasteFailure(val image: ClipboardImage, val packageName: String)
+data class ImagePasteFailure(val image: ClipboardImage, val packageName: String, val unconfirmed: Boolean = false)
 
 /** One atomic render snapshot: a source toggle and its refreshed items arrive together. */
 data class ClipboardImageBoardSnapshot(
@@ -48,9 +51,9 @@ class ClipboardImages internal constructor(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     companion object {
-        private const val MAX_BYTES = 32L * 1024 * 1024
+        private const val MAX_BYTES = 100L * 1024 * 1024
         @Volatile private var instance: ClipboardImages? = null
-        private const val MEDIA_SETTLE_MS = 1_000L
+        private const val MEDIA_SETTLE_MS = 250L
         private const val KEY_RECENT_PHOTOS_ALL = "recent_photos_all"
         private const val IMAGE_DIRECTORY = "clipboard_images"
         /** Image keys kept out of clearing and the recent budget: fixed ones and ones in a group (members are "groupId\tkey"). */
@@ -100,8 +103,16 @@ class ClipboardImages internal constructor(
     val screenshotsNeedAccess = _screenshotsNeedAccess.asStateFlow()
     private val _pasteFailure = MutableStateFlow<ImagePasteFailure?>(null)
     val pasteFailure = _pasteFailure.asStateFlow()
-    fun reportPasteFailure(image: ClipboardImage, packageName: String) { _pasteFailure.value = ImagePasteFailure(image, packageName) }
+    fun reportPasteFailure(image: ClipboardImage, packageName: String, unconfirmed: Boolean = false) { _pasteFailure.value = ImagePasteFailure(image, packageName, unconfirmed) }
     fun clearPasteFailure() { _pasteFailure.value = null }
+    private val archivePrefs = context.getSharedPreferences("clipboard_archive", Context.MODE_PRIVATE)
+    private val archive by lazy { LibraryStore.clipboard(context) }
+    private var shared = emptyList<ClipboardImage>()
+    private val archiveListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in setOf("capture", "sync", "auto_download")) refresh()
+    }
+    private fun captureInBackground() = archivePrefs.getBoolean("capture", false) && recentScreenshotsEnabled()
+    private fun shouldObserve() = keyboardShown || captureInBackground()
     private var history = emptyList<ClipboardImage>()
     private var media = emptyList<ClipboardImage>()
     private var mediaSizes = emptyMap<String, Long>()
@@ -111,13 +122,15 @@ class ClipboardImages internal constructor(
     private var expiry: Job? = null
     private val cachedSources = mutableMapOf<String, ClipboardImage>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val settledRefresh = Runnable { if (keyboardShown) refreshRequests.trySend(Unit) }
+    private val settledRefresh = Runnable { if (shouldObserve()) refreshRequests.trySend(Unit) }
     /** 相册监听只在键盘显示时注册；收着时截的图，弹出键盘那一次查询就能看到（提示看截图时间，1 分钟内照样出）。 */
     @Volatile private var keyboardShown = false
     private val observer = object : ContentObserver(mainHandler) {
         // 别的应用存图、系统扫描相册会连着发几十次变更，每次都查一遍相册；停 1 秒没有新变更再查一次。
         override fun onChange(selfChange: Boolean) {
-            if (!keyboardShown) return
+            if (!shouldObserve()) return
+            scope.launch { com.kingzcheung.xime.library.LanTiming.record(context,"media_notification") }
+            refreshRequests.trySend(Unit)
             mainHandler.removeCallbacks(settledRefresh)
             mainHandler.postDelayed(settledRefresh, MEDIA_SETTLE_MS)
         }
@@ -127,10 +140,11 @@ class ClipboardImages internal constructor(
     fun setKeyboardVisible(shown: Boolean) {
         if (keyboardShown == shown) return
         keyboardShown = shown
-        if (shown) { refreshRequests.trySend(Unit); return }
+        // 弹出键盘的这次查询不算显式刷新：收起时还没跑到就丢弃，否则收起后仍会白查一次相册。
+        if (shown) { requestRefresh(explicit = false); LibrarySync.auto(archive); return }
         mainHandler.removeCallbacks(settledRefresh)
         // 收起后马上又弹出时，弹出那次刷新会重新注册；这里不能把它拆掉。
-        scope.launch { mutex.withLock { if (!keyboardShown) stopObserving() } }
+        scope.launch { mutex.withLock { if (!shouldObserve()) stopObserving() } }
     }
 
     /** Callers hold [mutex]. */
@@ -142,6 +156,31 @@ class ClipboardImages internal constructor(
 
     init {
         boardPrefs.registerOnSharedPreferenceChangeListener(pinListener)
+        archivePrefs.registerOnSharedPreferenceChangeListener(archiveListener)
+        scope.launch {
+            combine(archive.heads, archive.busy) { records, busy -> records to busy }.collect { (records, busy) ->
+                mutex.withLock {
+                    shared = records.filter { !it.deleted && it.kind == "image" }.mapNotNull { r ->
+                        archive.file(r)?.let { file -> runCatching {
+                            ClipboardImage(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString(),
+                                r.mime, r.time, "共享图片", sha256 = r.hash)
+                        }.getOrNull() }
+                    }
+                    publish()
+                }
+            }
+        }
+        // Keep opt-in screenshot capture alive with the IME process, even when the keyboard is folded.
+        // Android may suspend/kill this process; opening the keyboard refreshes immediately again.
+        scope.launch {
+            while (isActive) {
+                if (keyboardShown || archivePrefs.getBoolean("sync", false) || captureInBackground()) {
+                    LibrarySync.auto(archive)
+                    refresh()
+                }
+                delay(30_000)
+            }
+        }
         scope.launch {
             mutex.withLock {
                 moveOutOfCache()
@@ -177,6 +216,10 @@ class ClipboardImages internal constructor(
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
             (AndroidPlatform.partialPhotoAccess && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED)
     } else ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    fun hasFullPhotoAccess(): Boolean = ContextCompat.checkSelfPermission(context,
+        if (AndroidPlatform.readMediaImages) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+    ) == PackageManager.PERMISSION_GRANTED
 
     fun enableRecentScreenshots(enabled: Boolean) {
         // Keep the existing opt-in and permission state, but narrow its meaning to screenshots.
@@ -314,7 +357,7 @@ class ClipboardImages internal constructor(
                             val count = input.read(buffer)
                             if (count < 0) break
                             total += count
-                            require(total <= MAX_BYTES) { "Image exceeds 32 MiB" }
+                            require(total <= MAX_BYTES) { "Image exceeds 100 MiB" }
                             output.write(buffer, 0, count)
                             digest.update(buffer, 0, count)
                         }
@@ -440,8 +483,11 @@ class ClipboardImages internal constructor(
         } }
     }
 
-    fun refresh() {
-        explicitRefreshPending.set(true)
+    fun refresh() = requestRefresh(explicit = true)
+
+    /** [explicit] 的刷新（设置页、手动、固定/分组变化）收起键盘也要跑；键盘弹出触发的可以在收起时丢弃。 */
+    private fun requestRefresh(explicit: Boolean) {
+        if (explicit) explicitRefreshPending.set(true)
         refreshRequests.trySend(Unit)
     }
 
@@ -449,7 +495,7 @@ class ClipboardImages internal constructor(
         mutex.withLock {
             // Settings and manual refreshes still work with the IME hidden. A queued
             // gallery notification or keyboard-show event can be discarded after hide.
-            if (!explicitRefreshPending.getAndSet(false) && !keyboardShown) return
+            if (!explicitRefreshPending.getAndSet(false) && !shouldObserve()) return
             // Disabling the automatic feed does not discard explicitly pinned images.
             val includeRecent = recentScreenshotsEnabled()
             val queried = if (hasPhotoAccess()) runCatching { queryRecentScreenshots(includeRecent) }
@@ -468,7 +514,7 @@ class ClipboardImages internal constructor(
                 .maxByOrNull { it.timestamp }
                 ?.takeUnless { it.isKeptImage(pinnedKeys(), history) }
                 ?.let { previewState.offerScreenshot(it, now()) }
-            val watch = recentScreenshotsEnabled() && keyboardShown
+            val watch = recentScreenshotsEnabled() && shouldObserve()
             if (watch && !observing) {
                 runCatching { context.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, observer) }.onSuccess { observing = true }
             } else if (!watch) stopObserving()
@@ -573,6 +619,14 @@ class ClipboardImages internal constructor(
                 }
             }
         } else emptyList()
+        val archivePrefs=context.getSharedPreferences("clipboard_archive",0)
+        val captureSince=archivePrefs.getLong("capture_since",Long.MAX_VALUE)
+        if(includeRecent && archivePrefs.getBoolean("capture",false)) {
+            val captured=archivePrefs.getStringSet("captured_keys",emptySet()).orEmpty()
+            screenshots.filter { it.timestamp >= captureSince && it.timestamp > com.kingzcheung.xime.settings.IncognitoState.lastPrivacyChangeAt && "${it.timestamp}|${it.uri}" !in captured }.take(4).forEach {
+                ClipboardAttachmentCapture.capture(context,listOf(Uri.parse(it.uri)),it.timestamp)
+            }
+        }
         val shown = if (includeRecent && recentPhotosWanted())
             ScreenshotImageSource.withRecentPhotos(screenshots, queryRecentPhotos(collection, columns, sizes)) else screenshots
         val found = shown.mapTo(mutableSetOf()) { it.uri }
@@ -644,11 +698,17 @@ class ClipboardImages internal constructor(
         val screenshotsEnabled = recentScreenshotsEnabled()
         val kept = pinnedKeys()
         preview.value?.takeIf { it.isKeptImage(kept, history) }?.let { dismissPreview(it.uri) }
-        val publishedImages = retainedClipboardImages(history, media, kept, hidden)
+        val sharedHashes = shared.mapNotNullTo(hashSetOf()) { it.sha256 }
+        val sharedSizes = archive.heads.value.filter { it.hash in sharedHashes }.mapTo(hashSetOf()) { it.bytes }
+        val localFeed = media.map { item ->
+            val hash = if (sharedHashes.isNotEmpty()) mediaSizes[item.uri]?.takeIf { it in sharedSizes }?.let { mediaSha256(item, it) } else null
+            if (hash == null) item else item.copy(sha256 = hash)
+        }
+        val publishedImages = mergeSharedClipboardImages(retainedClipboardImages(history, localFeed, kept, hidden), shared, kept, hidden)
         _boardSnapshot.value = ClipboardImageBoardSnapshot(
             publishedImages, screenshotsEnabled, screenshotsEnabled && recentPhotosWanted())
         _recentScreenshotsEnabled.value = screenshotsEnabled
-        _screenshotsNeedAccess.value = recentScreenshotsWanted() && !hasPhotoAccess()
+        _screenshotsNeedAccess.value = recentScreenshotsWanted() && !hasFullPhotoAccess()
         _images.value = publishedImages
         // 历史和最近截图只供手动浏览，不从列表挑一张图片反复弹出。
         expiry?.cancel()

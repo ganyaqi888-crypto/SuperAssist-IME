@@ -75,6 +75,7 @@ enum class ToolbarButton(
     // 不另存一套：常用语就是剪贴板分组里的记录，清空剪贴板时分组的不删。不在默认工具栏，「排列」里可加。
     PHRASES("phrases", "常用语", Icons.TwoTone.Bookmarks),
     LIBRARY("library", "常用资料", Icons.TwoTone.Bookmarks),
+    REMOTE_ASSIST("remote_assist", "远程协助", Icons.Default.Computer),
     ARRANGE("arrange", "排列", Icons.TwoTone.Padding);
 
     companion object {

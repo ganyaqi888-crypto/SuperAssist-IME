@@ -15,8 +15,8 @@ class EnglishLearningTest {
     @Test fun unsafeSnapshotsHaveNoTranslation() {
         assertNull(LearningText("秘密", 3, 3, 0, 2, "", "", 1).source())
         assertNull(LearningText("拼音", 2, 2, 0, 9, "中文", "", 1).source())
-        assertNull(LearningText("中".repeat(513), 0, 0, -1, -1, "", "", 1).source())
-        assertNull(LearningText("English", 7, 7, -1, -1, "", "", 1).source())
+        assertNull(LearningText("中".repeat(MessageTranslation.MAX_SOURCE + 1), 0, 0, -1, -1, "", "", 1).source())
+        assertEquals("English", LearningText("English", 7, 7, -1, -1, "", "", 1).source())
     }
     @Test fun sameTextInNewEditorIsDifferentOwner() {
         val old = LearningText("你好", 2, 2, -1, -1, "", "", 1)

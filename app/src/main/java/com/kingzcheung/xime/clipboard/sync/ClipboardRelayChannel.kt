@@ -91,7 +91,7 @@ object ClipboardRelayChannel {
         val key = openKey() ?: return null
         val account = WebDav.config(appContext).takeIf { it.configured && it.password.isNotEmpty() } ?: return null
         val group = prefs.getString(KEY_GROUP, "").orEmpty()
-        val store = runCatching { WebDavRelayStore(account.url, group, account.user, account.password) }.getOrNull() ?: return null
+        val store = runCatching { WebDavRelayStore(account.url, group, account.user, account.password, requireAccess = account.requireAccess) }.getOrNull() ?: return null
         return RelaySync(store, key, group, deviceId(), prefs.getLong(KEY_SEEN, 0))
     }
 
@@ -120,7 +120,7 @@ object ClipboardRelayChannel {
             group = if (keep != null) prefs.getString(KEY_GROUP, "").orEmpty() else UUID.randomUUID().toString()
             key = keep ?: ByteArray(RelayEnvelope.KEY_SIZE).also(SecureRandom()::nextBytes)
         }
-        val store = WebDavRelayStore(address, group, account.user, account.password)
+        val store = WebDavRelayStore(address, group, account.user, account.password, requireAccess = account.requireAccess)
         store.ensureFolder()
         store.list()
         lock.withLock {

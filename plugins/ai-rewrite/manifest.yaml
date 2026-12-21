@@ -15,7 +15,7 @@ activation: multi
 
 entry: main.lua
 
-minHostVersion: 1.15.101
+minHostVersion: 1.0.0
 
 toolbarButtons:
   - id: com.kingzcheung.xime.plugin.ai_rewrite:open

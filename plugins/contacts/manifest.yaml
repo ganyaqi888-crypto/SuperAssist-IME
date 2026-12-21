@@ -16,7 +16,7 @@ activation: multi
 
 entry: main.lua
 
-minHostVersion: 1.16.0
+minHostVersion: 1.0.0
 
 # 不联网：不声明任何域名
 

@@ -332,26 +332,10 @@ class MainActivity : ComponentActivity() {
     
     private fun handleSharedIntent(intent: Intent?) {
         if (intent == null) return
-        when (intent.action) {
-            Intent.ACTION_SEND -> {
-                val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
-                val mime = intent.type
-                if (uri != null) {
-                    if (mime?.startsWith("image/") == true) {
-                        importThemeImage(uri, mime)
-                    } else {
-                        importSchema(uri)
-                    }
-                }
-            }
-            Intent.ACTION_SEND_MULTIPLE -> {
-                val uris = intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM)
-                if (uris != null) {
-                    for (uri in uris) {
-                        importSchema(uri)
-                    }
-                }
-            }
+        if (intent.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_VIEW)) {
+            // Also handle cached chooser entries pointing at the old main activity.
+            startActivity(Intent(intent).setClass(this, com.kingzcheung.xime.library.LibraryShareActivity::class.java))
+            intent.action = null
         }
     }
     

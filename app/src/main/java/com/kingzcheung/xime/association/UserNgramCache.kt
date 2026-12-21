@@ -3,9 +3,10 @@ package com.kingzcheung.xime.association
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import com.kingzcheung.xime.learning.SensitiveLearning
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -22,7 +23,8 @@ class UserNgramCache(context: Context) {
     /** 打字学到的词组接续：上一次上屏的词 → 紧接着上屏的词（「明天」后面接「开会」），联想里整词给出。 */
     private val phrases = TypedPhraseTable()
     private val stateLock = Any()
-    private val fileMutex = Mutex()
+    // 备份入口同步执行。文件临界区内不挂起，读写都在 IO 线程，不在 stateLock 中等待文件锁。
+    private val fileMutex = ReentrantLock()
     private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pendingSave: Job? = null
     /** Learned since the last save started; guarded by [stateLock]. */
@@ -35,28 +37,56 @@ class UserNgramCache(context: Context) {
     suspend fun initialize(): Boolean = withContext(Dispatchers.IO) {
         fileMutex.withLock {
             if (!loaded) {
-                if (cacheFile.exists()) {
-                    val root = org.json.JSONObject(AtomicFile(cacheFile).readFully().toString(Charsets.UTF_8))
-                    val reference = if (root.has("profileReference")) root.getString("profileReference") else null
-                    if (reference != null) {
-                        require(reference.matches(Regex("[a-f0-9]{64}"))) { "无效的个人方案引用" }
-                        val profile = File(cacheFile.parentFile, "learning-profiles/$reference.json")
-                        root.put("profile", org.json.JSONObject(profile.readText()))
-                    }
-                    // 本机文件按存储上限读入：长期使用超过条目或次数上限时裁剪后继续学习，不再读取失败而冻结。
-                    val data = PersonalLearningData.decode(root.toString(), storedLocally = true)
-                    replaceInMemory(data)
-                    // 个人语料已在不可变文件里：记下它，之后的保存只写小的观察文件，
-                    // 不再把几万条语料整份重新编码、算哈希（旧版内嵌格式仍在首次保存时迁移）。
-                    if (reference != null) synchronized(stateLock) {
-                        storedProfileRows = continuations
-                        storedProfileReference = reference
-                    }
-                }
+                if (cacheFile.exists()) loadFile()
                 loaded = true
             }
             true
         }
+    }
+
+    private fun loadFile(restored: Set<File>? = null) {
+        // 恢复时只读事务刚写入的文件，不能让 AtomicFile 先拿本机旧 .bak 替换它。
+        val bytes = if (restored == null) AtomicFile(cacheFile).readFully() else cacheFile.readBytes()
+        val root = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
+        val reference = if (root.has("profileReference")) root.getString("profileReference") else null
+        if (reference != null) {
+            require(reference.matches(Regex("[a-f0-9]{64}"))) { "无效的个人方案引用" }
+            val profile = File(cacheFile.parentFile, "learning-profiles/$reference.json")
+            if (restored != null) require(profile.canonicalFile in restored) { "备份缺少引用的个人方案" }
+            val content = profile.readBytes()
+            if (restored != null) require(profileHash(content) == reference) { "备份的个人方案校验失败" }
+            root.put("profile", org.json.JSONObject(content.toString(Charsets.UTF_8)))
+        }
+        val data = PersonalLearningData.decode(root.toString(), storedLocally = true)
+        synchronized(stateLock) {
+            if (restored != null) {
+                check(!dirty) { "恢复期间产生了新学习记录，请暂停输入后重试" }
+                pendingSave?.cancel()
+                pendingSave = null
+            }
+            replaceInMemory(data)
+            // 旧版内嵌语料仍在首次保存时迁移。切回内嵌格式时必须忘掉先前的引用。
+            storedProfileRows = if (reference != null) continuations else null
+            storedProfileReference = reference
+        }
+    }
+
+    /** 同步备份和恢复与定时保存共用文件锁。上屏仍可更新内存，锁内不等待协程。 */
+    internal fun <T> withLearningFiles(action: () -> T): T = fileMutex.withLock {
+        if (synchronized(stateLock) { dirty }) saveLocked(PersonalLearningData::boundedForStorage)
+        action()
+    }
+
+    /** 在恢复事务最后调用，校验失败由事务回滚；仅设置的备份不能重置联想。 */
+    internal fun reloadRestoredLearning(restored: Set<File>) {
+        check(fileMutex.isHeldByCurrentThread)
+        if (cacheFile.canonicalFile !in restored) {
+            val profiles = File(cacheFile.parentFile, "learning-profiles").canonicalFile
+            require(restored.none { it.parentFile == profiles }) { "备份的个人方案缺少学习主文件" }
+            return
+        }
+        loadFile(restored)
+        loaded = true
     }
 
     /**
@@ -69,6 +99,10 @@ class UserNgramCache(context: Context) {
      */
     fun recordInput(text: String, preceding: String = "", previousCommit: String = "",
                     withinCommit: List<Pair<String, String>> = emptyList(), wordContext: String = "") {
+        if (SensitiveLearning.blocked(text) ||
+            listOf(previousCommit, wordContext, preceding.takeLast(32)).any {
+                it.isNotEmpty() && SensitiveLearning.blocked(it.takeLast(32) + text)
+            } || withinCommit.any { (left, right) -> SensitiveLearning.blocked(left + right) }) return
         val tokens = tokenize(text)
         if (tokens.none(String::isNotEmpty)) return
         val lead = tokenize(preceding.takeLast(2))
@@ -128,7 +162,16 @@ class UserNgramCache(context: Context) {
 
     /** 打字学到的、上文最后一个词后面接过的词（各自占比）和这个词后面一共接过几次，见 [TypedPhraseTable.predict]。 */
     fun phraseCandidates(context: String, topK: Int = 10): TypedPhraseTable.Prediction =
-        synchronized(stateLock) { phrases.predict(context, topK) }
+        synchronized(stateLock) { phrases.predict(context, topK, com.kingzcheung.xime.learning.SharedHabits.remotePairs()) }
+
+    /** Only local typed pairs, never the shared view, imported profiles, recent input or n-grams. */
+    internal fun localPhraseCounts(): List<PersonalContinuation> = fileMutex.withLock {
+        if (!loaded) {
+            if (cacheFile.exists()) loadFile()
+            loaded = true
+        }
+        synchronized(stateLock) { phrases.entries() }
+    }
 
     internal fun likelySecond(context: String, first: String): Pair<String, Float>? =
         synchronized(stateLock) { trigramTrie.likelySecond(context, first) }
@@ -170,13 +213,16 @@ class UserNgramCache(context: Context) {
         }
     }
 
+    private fun profileHash(profile: ByteArray) =
+        java.security.MessageDigest.getInstance("SHA-256").digest(profile).joinToString("") { "%02x".format(it) }
+
     private fun write(data: PersonalLearningData) {
         // Large imported corpora are immutable blobs. Ordinary typing rewrites only
         // the small observation file, not the entire corpus after every pause.
         val reference = if (storedProfileRows === data.continuations) storedProfileReference
             else if (data.continuations.isEmpty()) null else {
                 val profile = org.json.JSONObject(data.encode()).getJSONObject("profile").toString().toByteArray(Charsets.UTF_8)
-                val hash = java.security.MessageDigest.getInstance("SHA-256").digest(profile).joinToString("") { "%02x".format(it) }
+                val hash = profileHash(profile)
                 val file = File(cacheFile.parentFile, "learning-profiles/$hash.json")
                 if (!file.isFile) {
                     check(file.parentFile!!.mkdirs() || file.parentFile!!.isDirectory)
@@ -206,21 +252,23 @@ class UserNgramCache(context: Context) {
             if (pendingSave !== caller) pendingSave?.cancel()
             pendingSave = null
         }
-        withContext(Dispatchers.IO) { fileMutex.withLock {
-            check(loaded) { "学习数据尚未成功读取，不能覆盖保存" }
-            val data = synchronized(stateLock) { dirty = false; snapshot() }
-            try {
-                val bounded = bound(data)
-                // 裁剪期间仍能打字。只在内存未变时换回快照，新输入或清空操作已安排自己的保存。
-                if (bounded !== data) synchronized(stateLock) {
-                    if (!dirty) replaceInMemory(bounded)
-                }
-                write(bounded)
-            } catch (error: Throwable) {
-                synchronized(stateLock) { dirty = true }
-                throw error
+        withContext(Dispatchers.IO) { fileMutex.withLock { saveLocked(bound) } }
+    }
+
+    private fun saveLocked(bound: (PersonalLearningData) -> PersonalLearningData) {
+        check(loaded) { "学习数据尚未成功读取，不能覆盖保存" }
+        val data = synchronized(stateLock) { dirty = false; snapshot() }
+        try {
+            val bounded = bound(data)
+            // 裁剪期间仍能打字。只在内存未变时换回快照，新输入或清空操作已安排自己的保存。
+            if (bounded !== data) synchronized(stateLock) {
+                if (!dirty) replaceInMemory(bounded)
             }
-        } }
+            write(bounded)
+        } catch (error: Throwable) {
+            synchronized(stateLock) { dirty = true }
+            throw error
+        }
     }
     /** [merge] 为 true 时按 [PersonalLearningData.mergedWith] 新增，否则整份替换。 */
     suspend fun importData(data: PersonalLearningData, merge: Boolean = false) = withContext(Dispatchers.IO) {

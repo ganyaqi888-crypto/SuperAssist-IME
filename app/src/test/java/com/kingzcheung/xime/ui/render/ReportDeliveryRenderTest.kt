@@ -49,6 +49,8 @@ class ReportDeliveryRenderTest {
         val uploads = ContribUpload.available()
         for (en in listOf(false, true)) {
             rule.runOnIdle { english.value = en }
+            rule.waitForIdle()
+            if (en) org.junit.Assert.assertEquals("Stop and describe the problem", translations.translate("结束，填写问题"))
             rule.onNodeWithText(if (en) "Stop and describe the problem" else "结束，填写问题", substring = true)
                 .assertIsDisplayed()
             rule.onNodeWithText(if (en) "“Share”" else "「分享」", substring = true).assertIsDisplayed()

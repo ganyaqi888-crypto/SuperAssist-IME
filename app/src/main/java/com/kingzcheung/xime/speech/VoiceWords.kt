@@ -14,6 +14,20 @@ import java.io.File
 internal object VoiceWords {
     const val USER_FILE = "voice/user_words.txt"
     const val MAX_CHARS = 6
+    private const val MANUAL = "\tmanual"
+    fun explicitTerm(text: String) = text.length in 2..12 && text.all(::isHan)
+    fun snapshot(explicit: List<String>, learned: List<String>): String {
+        val own = explicit.asSequence().map { it.trim() }.filter(::explicitTerm).distinct().take(MAX_USER).toSet()
+        val rows = own.map { it + MANUAL } + learned.filter { eligible(it) && it !in own }.distinct().take(MAX_LEARNED)
+        return rows.joinToString("\n", postfix = if (rows.isEmpty()) "" else "\n")
+    }
+
+    // 常驻引擎也需要感知首次添加、修改或移除热词。键里不包含个人词条。
+    fun revision(dir: File): String = listOf(USER_FILE, "cell-dictionaries/state.json").joinToString("|") {
+        val file = File(dir, it)
+        "${file.isFile}:${file.lastModified()}:${file.length()}"
+    }
+
     const val MAX_USER = 1000
     const val MAX_CELL = 3000
     /** ln P 高于这个（约百万分之六）的词算常见。输入法 −12.0、豆包 −12.9、原神 −13.2、其中 −10.4、我们 −5.6。 */
@@ -34,7 +48,8 @@ internal object VoiceWords {
      * [user]：用户词，重要的在前。[cell]：细胞词库的词，重要的在前。[model] 为 null 时不按常见程度筛。
      * 同一个词只留一次（用户词优先）。
      */
-    fun select(user: Sequence<String>, cell: Sequence<String>, model: WordLanguageModel?): List<Word> {
+    fun select(user: Sequence<String>, cell: Sequence<String>, model: WordLanguageModel?,
+        explicit: Sequence<String> = emptySequence()): List<Word> {
         val seen = HashSet<String>()
         fun common(w: String): Boolean {
             val m = model ?: return false
@@ -44,7 +59,8 @@ internal object VoiceWords {
         fun take(words: Sequence<String>, limit: Int, isUser: Boolean): List<Word> =
             words.map { it.trim() }.filter { eligible(it) && it !in seen && !common(it) }
                 .onEach { seen.add(it) }.take(limit).map { Word(it, isUser) }.toList()
-        val own = take(user, MAX_USER, true)
+        val priority = explicit.filter(::explicitTerm).filter { seen.add(it) }.take(MAX_USER).map { Word(it, true) }.toList()
+        val own = priority + take(user, MAX_USER - priority.size, true)
         return own + take(cell, MAX_CELL, false)
     }
 
@@ -102,9 +118,9 @@ internal object VoiceWords {
         val store = com.kingzcheung.xime.settings.CellDictionaryStore(File(filesDir, "cell-dictionaries"))
         val cellFiles = store.read().applied.sorted().map { store.dictionaryFile(it) }.filter { it.isFile }
         val lm = File(filesDir, "rime/t9_ngram.lm")
-        val key = (listOf(userFile, lm) + cellFiles).joinToString("|") { "${it.name}:${it.isFile}:${it.length()}:${it.lastModified()}" }
+        val key = filesDir.absolutePath + "|" + (listOf(userFile, lm) + cellFiles).joinToString("|") { "${it.name}:${it.isFile}:${it.length()}:${it.lastModified()}" }
         cached?.let { if (it.first == key) return@runCatching it.second }
-        val user = if (userFile.isFile) userFile.readLines(Charsets.UTF_8).map { it.substringBefore('\t') } else emptyList()
+        val user = if (userFile.isFile) userFile.readLines(Charsets.UTF_8) else emptyList()
         // 细胞词库各自按权重排好后轮流取，一本大词库（如方舟 5000 多条）不会把别的挤掉。
         val perDict = cellFiles.map { f -> f.useLines(Charsets.UTF_8) { cellWords(it) } }
         val cell = sequence {
@@ -112,6 +128,7 @@ internal object VoiceWords {
             for (i in 0 until longest) for (d in perDict) if (i < d.size) yield(d[i])
         }
         val model = if (lm.isFile) runCatching { WordNgram.open(lm) }.getOrNull() else null
-        select(user.asSequence(), cell, model).also { cached = key to it }
+        select(user.asSequence().filterNot { it.endsWith(MANUAL) }.map { it.substringBefore('\t') }, cell, model,
+            user.asSequence().filter { it.endsWith(MANUAL) }.map { it.removeSuffix(MANUAL) }).also { cached = key to it }
     }.getOrDefault(emptyList())
 }

@@ -61,6 +61,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     val bottomGesture = if (reverseSwipe) "下滑" else "上滑"
     val scope = rememberCoroutineScope()
     var english by rememberSaveable { mutableStateOf(false) }
+    val uppercase = inputSettings.uppercaseKeyLabels || (!english && inputSettings.chineseUppercaseKeyLabels)
     // 合并键布局按键编辑：内置 14 键（FourteenKeySymbols）或某个自建双字母布局（CustomLayoutSymbols，存布局 id）；
     // null 是 26 键。不为 null 时 english 一定是 false。
     var merged by rememberSaveable { mutableStateOf<String?>(null) }
@@ -281,7 +282,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                         val (boundUp, boundDown) = if (merged == null) LetterSwipeBindings.cornerLabels(swipes, key, reverseSwipe)
                             else null to null
                         // 和键盘、选择卡片、点键面板同一种画法（12-04）：上方角标右上、下方角标左下，动作名强调色。
-                        SettingsKeyFace(if (inputSettings.uppercaseKeyLabels) key.uppercase() else key,
+                        SettingsKeyFace(if (uppercase) key.uppercase() else key,
                             boundUp ?: values["up.$key"].orEmpty(), boundDown ?: values["down.$key"].orEmpty(),
                             Modifier.weight(width(key).toFloat()).height(56.dp).testTag("symbol-editor-key:$key")
                                 .clickable(enabled = loaded && !busy) { editing = key; message = "" },
@@ -311,7 +312,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         // 原在「按键与手势」「主题与外观 › 角标与气泡」的角标设置（12-04 搬来）：卡片里画的是这一套 A 键（14 键是 AS 键）的真实角标。
         val sampleKey = boardRows.getOrNull(1)?.firstOrNull() ?: "a"
-        KeyEditorSettingsSections(Triple(if (inputSettings.uppercaseKeyLabels) sampleKey.uppercase() else sampleKey,
+        KeyEditorSettingsSections(Triple(if (uppercase) sampleKey.uppercase() else sampleKey,
             values["up.$sampleKey"].orEmpty(), values["down.$sampleKey"].orEmpty()), numberRow = merged == null)
     }
     if (side != null && message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall,

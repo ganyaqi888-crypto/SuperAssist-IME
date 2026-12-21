@@ -48,7 +48,9 @@ class WindowsClipboardInteropTest {
         }
     }
     @Test(timeout = 30_000) fun `real Windows server and Android Lua exchange text and enforce failures`() = runBlocking {
-        val dll = File("../tools/clipboard-sync-fixture/bin/Debug/net9.0/ClipboardFixture.dll")
+        val fixture = System.getenv("SUPERASSIST_WINDOWS_FIXTURE")?.takeIf { it.isNotBlank() }
+        val dll = File(fixture ?: "../tools/clipboard-sync-fixture/bin/Debug/net9.0/ClipboardFixture.dll")
+        if (fixture != null) check(dll.isFile) { "Explicit Windows fixture does not exist: $dll" }
         assumeTrue("Build tools/clipboard-sync-fixture first for local Windows interoperability", dll.exists())
         Server(dll).use { server ->
             val http = Network()

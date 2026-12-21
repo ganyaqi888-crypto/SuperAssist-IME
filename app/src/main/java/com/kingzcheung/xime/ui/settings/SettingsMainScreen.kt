@@ -130,7 +130,7 @@ fun SettingsMainContent(
         topBar = {
             MediumTopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
-                actions = { TypingStatsTitleEntry { onNavigateToRoute(SettingsRoutes.TypingStats) } },
+                actions = { SyncEntry { onNavigateToRoute("settings_sync") }; TypingStatsTitleEntry { onNavigateToRoute(SettingsRoutes.TypingStats) } },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
@@ -395,6 +395,21 @@ fun SettingsMainContent(
                         onClick = onNavigateToClipboard,
                         showArrow = true
                     )
+                    if (context.checkSelfPermission(android.Manifest.permission.INTERNET) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        SettingsItem(
+                            icon = Icons.TwoTone.MoreHoriz,
+                            title = stringResource(R.string.remote_assist_title), searchKey = "远程协助",
+                            subtitle = "经对方确认后共享屏幕和操作",
+                            onClick = {
+                                context.startActivity(android.content.Intent(
+                                    context, com.kingzcheung.xime.remote.AssistActivity::class.java,
+                                ))
+                            },
+                            showArrow = true,
+                        )
+                    }
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 56.dp),
                         thickness = 0.5.dp,
@@ -428,7 +443,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Info,
-                        title = stringResource(R.string.item_about_title), searchKey = "关于 CyIME",
+                        title = stringResource(R.string.item_about_title), searchKey = "关于 超级助手输入法",
                         subtitle = stringResource(R.string.item_about_summary),
                         onClick = onNavigateToAbout,
                         showArrow = true

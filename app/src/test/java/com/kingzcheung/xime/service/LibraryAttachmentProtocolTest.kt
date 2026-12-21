@@ -27,6 +27,19 @@ class LibraryAttachmentProtocolTest {
     private fun content(mime: String = "application/pdf") = InputContentInfo(Uri.parse("content://test/delivery/report.pdf"),
         ClipDescription("report.pdf", arrayOf(mime)), null)
 
+    @Test fun `image support requires matching native or legacy MIME advertisement`() {
+        val info = EditorInfo()
+        assertFalse(ImagePasteProtocol.advertises(info, "image/png"))
+        info.contentMimeTypes = arrayOf("text/plain")
+        assertFalse(ImagePasteProtocol.advertises(info, "image/png"))
+        info.contentMimeTypes = arrayOf("image/*")
+        assertTrue(ImagePasteProtocol.advertises(info, "image/png"))
+        info.contentMimeTypes = emptyArray()
+        info.extras = Bundle().apply { putStringArray("$prefix.EditorInfoCompat.CONTENT_MIME_TYPES", arrayOf("image/jpeg")) }
+        assertFalse(ImagePasteProtocol.advertises(info, "image/png"))
+        assertTrue(ImagePasteProtocol.advertises(info, "image/jpeg"))
+    }
+
     @Test fun `native acceptance preserves the actual MIME and never issues a send action`() = runTest {
         val connection = mock<InputConnection>()
         whenever(connection.commitContent(any(), any(), anyOrNull())).thenReturn(true)

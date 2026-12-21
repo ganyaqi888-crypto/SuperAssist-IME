@@ -8,4 +8,8 @@
     <cache-path name="updates" path="updates/" />
     <cache-path name="stats_share" path="stats_share/" />
     <files-path name="files" path="." />
+    <external-files-path name="clipboard_attachments" path="ClipboardArchive/attachments/" />
+    <files-path name="clipboard_fallback" path="ClipboardArchive/attachments/" />
+    <external-files-path name="library_spaces" path="ReplyLibrarySpaces/" />
+    <files-path name="library_spaces_fallback" path="ReplyLibrarySpaces/" />
 </paths>

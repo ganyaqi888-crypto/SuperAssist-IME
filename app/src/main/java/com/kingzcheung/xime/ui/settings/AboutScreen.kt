@@ -243,7 +243,7 @@ fun AboutContent(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "SuperAssist IME · 斗笠夜雨定制，基于 Cyletix/CyIME（其基于 Xime），非上游官方版本。保留中文输入与本地模型能力，加入英语学习、AI 助手和同步资料库；在线 AI 与云同步需要联网。以 GNU GPLv3 开源，原作者与第三方许可保留在下方。",
+                            text = "SuperAssist IME · 斗笠夜雨维护。输入、资料库、跨设备剪贴板与英语学习，集中在同一个键盘里。云同步和在线 AI 需联网。开源许可和项目来源见下方。",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -286,7 +286,7 @@ fun AboutContent(
             
             // 作者与源代码使用同一种完整卡片。
                 AboutLinkCard(
-                    title = "斗笠夜雨 · 定制与维护",
+                    title = "斗笠夜雨 · 开发与维护",
                     subtitle = "SuperAssist IME",
                     icon = Icons.TwoTone.PersonOutline,
                     onClick = { uriHandler.openUri("https://github.com/ganyaqi888-crypto") },
@@ -297,19 +297,6 @@ fun AboutContent(
                     icon = Icons.TwoTone.Code,
                     onClick = { uriHandler.openUri(AppUpdateCatalog.REPOSITORY_URL) },
                 )
-                AboutLinkCard(
-                    title = "Cyletix · CyIME 上游作者",
-                    subtitle = "github.com/Cyletix",
-                    icon = Icons.TwoTone.PersonOutline,
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix") },
-                )
-                AboutLinkCard(
-                    title = "CyIME 上游源代码",
-                    subtitle = "github.com/Cyletix/CyIME",
-                    icon = Icons.TwoTone.Code,
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME") },
-                )
-
                 AppUpdateSection()
 
             // 链接项
@@ -359,7 +346,7 @@ fun AboutContent(
                         SettingsItem(
                             icon = Icons.TwoTone.Description,
                             title = "使用文档",
-                            onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/blob/main/docs/usage.md") }
+                            onClick = { uriHandler.openUri("https://github.com/ganyaqi888-crypto/SuperAssist-IME#readme") }
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 56.dp),
@@ -583,12 +570,12 @@ fun PrivacyPolicyContent(
                         
                         PrivacySection(
                             title = "数据收集",
-                            content = "CyIME 默认使用本地输入与识别。主动启用在线语音或其他联网服务时，相应音频或文本会发送给您选择的服务商。手写贡献和贡献滑行轨迹须同意 CC0 1.0 才能向魔搭上传。手写包含题目、笔迹、时间、识别结果（如有）、机型、版本及随机编号。滑行只在「贡献滑行轨迹」页开启贡献时发送题目、布局、轨迹及随机编号，平时打字不记录。贡献样本可公开使用。在「贡献词库」页分享或上传时，只有列表里勾选的词、拼音和次数，用于改进 CyIME 词库。在「输入纠错记录」页上传或分享时，只有勾选的那几条：按键、出来的句子、想打的句子、当时候选栏前几个、输入方式、日期、版本及随机编号，用于改进打字；「自动记录输入错误」默认关闭，记下的只存在本机。在「问题反馈」页上传或分享时，只有你写的问题、勾选的日志、机型、系统、键盘设置、用过键盘的应用名、版本及随机编号，用于查问题；录日志要自己点开始，日志里打的字在记下之前就换成记号，录下的只存在本机。平时手写和打字的原文不会自动上传。"
+                            content = "超级助手输入法 默认使用本地输入与识别。主动启用在线语音或其他联网服务时，相应音频或文本会发送给您选择的服务商。手写贡献和贡献滑行轨迹须同意 CC0 1.0 才能向魔搭上传。手写包含题目、笔迹、时间、识别结果（如有）、机型、版本及随机编号。滑行只在「贡献滑行轨迹」页开启贡献时发送题目、布局、轨迹及随机编号，平时打字不记录。贡献样本可公开使用。在「贡献词库」页分享或上传时，只有列表里勾选的词、拼音和次数，用于改进 超级助手输入法 词库。在「输入纠错记录」页上传或分享时，只有勾选的那几条：按键、出来的句子、想打的句子、当时候选栏前几个、输入方式、日期、版本及随机编号，用于改进打字；「自动记录输入错误」默认关闭，记下的只存在本机。在「问题反馈」页上传或分享时，只有你写的问题、勾选的日志、机型、系统、键盘设置、用过键盘的应用名、版本及随机编号，用于查问题；录日志要自己点开始，日志里打的字在记下之前就换成记号，录下的只存在本机。平时手写和打字的原文不会自动上传。"
                         )
                         
                         PrivacySection(
                             title = "本地存储",
-                            content = "超级助手输入法在本地保存设置、词库、资料库及剪贴板历史。配置 WebDAV 并启用同步后，资料库的文字、图片、视频和文件会同步到您指定的云端文件夹，下载的附件保存在应用的本地资料库中。启用个性化设置自动备份后，设置变化会上传为最新习惯备份；新手机由您选择是否恢复，不会自动覆盖本机习惯。习惯备份不包含密码、API Key、插件配置、模型、剪贴板内容或附件；词库使用单独的手动备份。主动启用剪贴板同步插件时，剪贴板内容按插件配置传输。您可以关闭同步并管理本地与云端资料。"
+                            content = "超级助手输入法在本地保存设置、词库、资料库及剪贴板历史。配置 WebDAV 并启用同步后，资料库的文字、图片、视频和文件会同步到您指定的云端文件夹，下载的附件保存在应用的本地资料库中。启用个性化设置自动备份后，设置变化会上传为最新习惯备份；新手机由您选择是否恢复，不会自动覆盖本机习惯。习惯备份可包含模型清单和 AI 助手的通用参数，不含密码、API Key、接口地址、其他插件配置、模型文件、剪贴板内容或附件。个人词库、语音纠错和学习记录仅随手动完整备份保存；自定义提示词与技能须另行勾选。主动启用剪贴板同步插件时，剪贴板内容按插件配置传输。您可以关闭同步并管理本地与云端资料。"
                         )
                         
                         PrivacySection(

@@ -905,6 +905,22 @@ internal fun ClipboardBoardView(
         itemMenu?.let { anchor ->
             val card = anchor.card
             val actions = buildList {
+                if (card !is ClipboardCard.Text || !card.item.sensitive) {
+                    add(LongPressMenuEntry(Icons.Default.Folder, "收藏到资料库", tag = "clipboard-item-save-library") {
+                        scope.launch {
+                            val saved = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val library = com.kingzcheung.xime.library.LibraryStore.get(appContext)
+                                when (card) {
+                                    is ClipboardCard.Text -> library.save("text", card.item.text.lineSequence().firstOrNull()
+                                        .orEmpty().take(80).ifBlank { "剪贴板文字" }, "", text = card.item.text)
+                                    is ClipboardCard.Image -> library.import(android.net.Uri.parse(card.item.uri), "")
+                                }
+                            } }
+                            if (saved.isSuccess) com.kingzcheung.xime.library.LibrarySync.auto(appContext)
+                            Toast.makeText(appContext, if (saved.isSuccess) "已收藏到资料库" else "收藏失败，请确认内容仍可读取", Toast.LENGTH_SHORT).show()
+                        }
+                    })
+                }
                 add(LongPressMenuEntry(Icons.Default.PushPin, if (card.key in pins) "取消固定" else "固定") {
                     onPinsChange(if (card.key in pins) pins - card.key else pins + card.key)
                 })
@@ -987,6 +1003,9 @@ internal fun ClipboardBoardView(
                 addPinned?.let { action -> add(CompactActionMenuEntry(Icons.Default.Edit,
                     (tab as? ClipboardTab.Group)?.let { group -> "新增到「${group.label}」" } ?: "新增固定内容",
                     tag = "clipboard-add-text", onClick = action)) }
+                add(CompactActionMenuEntry(Icons.Default.Folder, "剪贴板附件 / 视频 / 文件", tag="clipboard-attachments") {
+                    com.kingzcheung.xime.library.LibraryActivity.open(appContext,clipboard=true)
+                })
                 add(CompactActionMenuEntry(Icons.Default.Image, "添加图片", tag = "clipboard-pick", onClick = onPick))
                 onRecognizeDocument?.let { action -> add(CompactActionMenuEntry(Icons.Default.DocumentScanner,
                     "拍照识别", tag = "clipboard-ocr", onClick = action)) }
@@ -1087,9 +1106,12 @@ private fun ClipboardRecordCard(
     val highlighted = chosen || keyboardFocused
     val shape = RoundedCornerShape(clipboardCardCorner(previewHeight == ClipboardPinnedRowHeight))
     val oneLine = previewHeight == ClipboardPinnedRowHeight
+    val canTranslate = card is ClipboardCard.Text && !masked && !card.item.sensitive && !selecting &&
+        !com.kingzcheung.xime.settings.IncognitoState.active &&
+        com.kingzcheung.xime.clipboard.ClipboardTranslation.eligible(card.item.text)
     val liquid = com.kingzcheung.xime.ui.theme.LiquidGlass.surfacesOn()
     BoxWithConstraints(modifier.fillMaxWidth()
-        .then(if (previewHeight != null) Modifier.height(previewHeight) else Modifier)
+        .then(if (previewHeight != null && !canTranslate) Modifier.height(previewHeight) else Modifier)
         .clip(shape)
         .background(frostedKeyColor(if (highlighted) colors.secondaryContainer else clipboardCardColor(),
             colors.onSurface, glass))
@@ -1105,11 +1127,12 @@ private fun ClipboardRecordCard(
             onClick = onClick, onLongClick = onLongClick,
             onLongClickLabel = if (selecting) "切换选择" else "更多操作")) {
         when (card) {
-            is ClipboardCard.Text -> Text(if (masked) com.kingzcheung.xime.clipboard.ClipboardLinkChoices.SENSITIVE_MASK
+            is ClipboardCard.Text -> Column(Modifier.fillMaxWidth()) {
+                Text(if (masked) com.kingzcheung.xime.clipboard.ClipboardLinkChoices.SENSITIVE_MASK
                 else clipboardPreviewText(card.item.text),
                 // A one-line record is as tall as a pinned row and its line sits in the middle; the old
                 // 48dp floor left a strip under the text (user 10-30). Longer text grows the card.
-                Modifier.align(Alignment.CenterStart).fillMaxWidth()
+                Modifier.fillMaxWidth()
                     .heightIn(min = if (previewHeight == null) ClipboardPinnedRowHeight else 0.dp)
                     .wrapContentHeight(Alignment.CenterVertically)
                     .padding(start = if (selecting || pinned) 28.dp else 8.dp,
@@ -1120,6 +1143,8 @@ private fun ClipboardRecordCard(
                 fontSize = 16.sp, lineHeight = 23.sp,
                 maxLines = if (oneLine) 1 else if (previewHeight != null) 3 else maxLines,
                 overflow = TextOverflow.Ellipsis)
+                if (canTranslate) ClipboardChineseTranslation(card.item.text)
+            }
             is ClipboardCard.Image -> {
                 val context = LocalContext.current
                 val density = LocalDensity.current
@@ -1143,7 +1168,7 @@ private fun ClipboardRecordCard(
                 // empty strips on both sides). The card already follows the picture's shape, so only a picture taller
                 // than the board is cut, and it keeps its top (a screenshot's top is what tells it apart).
                 val keepTop = previewHeight == null && imageHeight == ClipboardImageHeight.FULL
-                AsyncImage(thumbnail, card.item.label, contentScale = ContentScale.Crop,
+                AsyncImage(thumbnail, card.item.label, contentScale = if (previewHeight != null) ContentScale.Fit else ContentScale.Crop,
                     alignment = if (keepTop) Alignment.TopCenter else Alignment.Center,
                     modifier = if (previewHeight == null) Modifier.fillMaxWidth().height(cardHeight)
                     else Modifier.fillMaxSize())

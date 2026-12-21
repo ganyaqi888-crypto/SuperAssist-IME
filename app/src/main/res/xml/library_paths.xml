@@ -4,4 +4,8 @@
     <files-path name="fallback" path="ReplyLibrary/attachments/" />
     <cache-path name="pdf_pages" path="ReplyLibraryPages/" />
     <files-path name="delivery" path="ReplyLibraryDelivery/" />
+    <external-files-path name="clipboard_attachments" path="ClipboardArchive/attachments/" />
+    <files-path name="clipboard_fallback" path="ClipboardArchive/attachments/" />
+    <external-files-path name="library_spaces" path="ReplyLibrarySpaces/" />
+    <files-path name="library_spaces_fallback" path="ReplyLibrarySpaces/" />
 </paths>

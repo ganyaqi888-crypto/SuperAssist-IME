@@ -27,24 +27,32 @@ import com.kingzcheung.xime.platform.AndroidPlatform
  */
 internal class ImeTextCommit(private val service: XimeInputMethodService) {
     internal suspend fun pasteClipboardImage(image: com.kingzcheung.xime.clipboard.ClipboardImage): Boolean? {
+        ImageDeliveryTrace.mark(service, "entry")
         val connection = service.currentInputConnection ?: return null
         val editor = service.currentInputEditorInfo ?: return null
         val session = service.uiState.value.inputSessionId
         if (service.uiState.value.inputTarget.isInternal) return null
         service.dismissPredictionsForPaste()
+        ImageDeliveryTrace.mark(service, "prepare_start internal=${service.uiState.value.inputTarget.isInternal}")
         val cached = service.clipboardManager.images.prepare(image)
+        ImageDeliveryTrace.mark(service, "prepared")
         if (service.uiState.value.inputSessionId != session || service.currentInputConnection !== connection) return null
         val uri = Uri.parse(cached.uri)
         runCatching { service.grantUriPermission(editor.packageName, uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         val content = InputContentInfo(uri, android.content.ClipDescription("图片", arrayOf(cached.mimeType)), null)
-        val accepted = ImagePasteProtocol.commit(connection, editor, content)
+        val delivery = LibraryAttachmentProtocol.commit(connection, editor, content, trace = { ImageDeliveryTrace.mark(service, it) })
+        ImageDeliveryTrace.mark(service, "result=$delivery")
+        val advertised = ImagePasteProtocol.advertises(editor, cached.mimeType)
+        // Some chat editors acknowledge the command but silently ignore its image.
+        // Without advertised support, keep a manual fallback instead of claiming success.
+        val accepted = delivery == LibraryAttachmentProtocol.Result.ACCEPTED && advertised
         if (accepted) {
             service.clipboardManager.images.dismissPreview(image.uri)
             service.clipboardManager.images.dismissPreview(cached.uri)
         }
         else {
             service.clipboardManager.copyImageUriToSystemClipboard(cached)
-            service.clipboardManager.images.reportPasteFailure(cached, editor.packageName)
+            service.clipboardManager.images.reportPasteFailure(cached, editor.packageName, delivery != LibraryAttachmentProtocol.Result.REJECTED)
         }
         return accepted
     }

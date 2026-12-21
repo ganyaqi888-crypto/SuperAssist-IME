@@ -54,7 +54,7 @@ object WindowsPairingProtocol {
                 require(bytes.size <= 4096)
                 JSONObject(bytes.toString(Charsets.UTF_8))
             }
-            else -> error("不是 CyIME 电脑配对二维码")
+            else -> error("不是 超级助手输入法 电脑配对二维码")
         }
         return data.also {
             require(data.getInt("v") == 2)
@@ -84,7 +84,7 @@ object WindowsPairingProtocol {
         }
         fun uuid() = UUID(buffer.long, buffer.long).toString()
         fun take(size: Int) = ByteArray(size).also { buffer.get(it) }
-        return JSONObject().put("v", 2).put("endpoints", origins).put("name", "CyIME 电脑")
+        return JSONObject().put("v", 2).put("endpoints", origins).put("name", "超级助手输入法 电脑")
             .put("server_id", uuid())
             .put("certificate_sha256", take(32).joinToString("") { "%02x".format(it.toInt() and 255) })
             .put("pairing_id", uuid()).put("secret", Base64.getUrlEncoder().withoutPadding().encodeToString(take(32)))
@@ -101,7 +101,7 @@ object WindowsPairingProtocol {
         require(port in 1..65535)
         val token = json.getString("token")
         require(token.matches(Regex("[A-Za-z0-9_-]{43}")))
-        val name = json.optString("name").filterNot { it.isISOControl() }.take(64).ifBlank { "CyIME 设备" }
+        val name = json.optString("name").filterNot { it.isISOControl() }.take(64).ifBlank { "超级助手输入法 设备" }
         val host = if (remoteHost.contains(':')) "[$remoteHost]" else remoteHost
         return WindowsPeer(id, name, localOrigin("https://$host:$port"), fingerprint(json.getString("fingerprint")), token)
     }

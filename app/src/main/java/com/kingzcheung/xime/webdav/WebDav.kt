@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.webdav
 
 import android.content.Context
+import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.plugin.SecureValueCipher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -33,8 +34,8 @@ object WebDav {
     /** 坚果云：账号是登录邮箱，密码要在网页「安全选项 → 第三方应用管理」里生成应用密码。 */
     const val JIANGUOYUN_URL = "https://dav.jianguoyun.com/dav/"
 
-    data class Config(val url: String, val user: String, val password: String, val folder: String = DEFAULT_FOLDER) {
-        val configured: Boolean get() = url.startsWith("http://") || url.startsWith("https://")
+    data class Config(val url: String, val user: String, val password: String, val folder: String = DEFAULT_FOLDER, val requireAccess: () -> Unit = {}) {
+        val configured: Boolean get() = WebDav.isSecureUrl(url)
 
         /** {服务器}/{文件夹} 下的一个路径（各段分别编码），以 / 结尾的是目录。 */
         fun resolve(relative: String): String = join(url, folder, relative)
@@ -43,7 +44,8 @@ object WebDav {
     fun config(context: Context): Config = prefs(context).let {
         Config(it.getString(KEY_URL, "").orEmpty().trim(), it.getString(KEY_USER, "").orEmpty().trim(),
             it.getString(KEY_PASSWORD, null)?.takeIf { p -> p.isNotEmpty() }?.let(SecureValueCipher::decrypt).orEmpty(),
-            it.getString(KEY_FOLDER, DEFAULT_FOLDER).orEmpty().trim())
+            it.getString(KEY_FOLDER, DEFAULT_FOLDER).orEmpty().trim(),
+            { com.kingzcheung.xime.cloud.CloudSelection.require(context, com.kingzcheung.xime.cloud.CloudProvider.WEBDAV) })
     }
 
     fun save(context: Context, config: Config) {
@@ -54,7 +56,19 @@ object WebDav {
 
     /** 只看地址，不解密码。 */
     fun isConfigured(context: Context): Boolean =
-        prefs(context).getString(KEY_URL, "").orEmpty().trim().let { it.startsWith("http://") || it.startsWith("https://") }
+        prefs(context).getString(KEY_URL, "").orEmpty().trim().let { isSecureUrl(it) }
+
+    /**
+     * WebDAV 只走 https：Basic Auth 的账号密码、剪贴板同步和备份内容都在这条连接上。
+     * 仅 Debug 构建放行本机回环地址，供 JVM 单测/本地 mock 使用；发布版拒绝明文，不静默降级。
+     */
+    fun isSecureUrl(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        if (lower.startsWith("https://")) return true
+        if (!BuildConfig.DEBUG) return false
+        return lower.startsWith("http://127.0.0.1:") || lower.startsWith("http://localhost:") ||
+            lower.startsWith("http://[::1]:")
+    }
 
     @Volatile private var transport: WebDavClipboardTransport? = null
 
@@ -119,6 +133,10 @@ internal class WebDavClient(private val config: WebDav.Config, private val http:
 
     fun request(method: String, url: String, body: ByteArray? = null, contentType: String = "application/octet-stream",
         headers: Map<String, String> = emptyMap(), maxBytes: Int? = null): DavResponse {
+        config.requireAccess()
+        if (!WebDav.isSecureUrl(config.url) || !WebDav.isSecureUrl(url)) {
+            throw DavException("WebDAV 地址必须使用 https://，已拒绝明文发送账号、密码和备份数据。")
+        }
         val builder = Request.Builder().url(url)
         if (config.user.isNotEmpty() || config.password.isNotEmpty())
             builder.header("Authorization", okhttp3.Credentials.basic(config.user, config.password, Charsets.UTF_8))

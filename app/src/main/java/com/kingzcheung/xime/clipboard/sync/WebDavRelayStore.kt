@@ -25,6 +25,7 @@ class WebDavRelayStore(
     user: String,
     password: String,
     private val client: OkHttpClient = defaultClient,
+    private val requireAccess: () -> Unit = {},
 ) : RelayStore {
     private val folder: HttpUrl
     private val authorization = Credentials.basic(user, password, Charsets.UTF_8)
@@ -44,6 +45,7 @@ class WebDavRelayStore(
         folder.newBuilder().setPathSegment(folder.pathSize - 1, UUID.fromString(deviceId).toString() + ".cyr").build()
 
     private suspend fun <T> call(request: Request, block: (Response) -> T): T = withContext(Dispatchers.IO) {
+        requireAccess()
         try { client.newCall(request).execute().use(block) }
         catch (e: RelayFailure) { throw e }
         catch (e: IOException) { throw RelayFailure("连不上网盘，请检查网络。", 0, e) }

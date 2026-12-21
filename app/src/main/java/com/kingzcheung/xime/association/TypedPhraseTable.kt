@@ -32,11 +32,16 @@ class TypedPhraseTable {
      * 上文结尾最长的、学过的词后面接过的词，按次数占比排；[Prediction.observations] 是那个词后面一共接过几次，
      * 融合时按它慢慢加权（和打字学到的字一样，见 NgramFusionEngine.USER_CONFIDENCE_EVENTS），打过一次不会直接排第一。
      */
-    fun predict(context: String, topK: Int = 10): Prediction {
-        if (topK <= 0 || rows.isEmpty()) return Prediction.EMPTY
+    fun predict(context: String, topK: Int = 10, shared: Map<String, Map<String,Int>> = emptyMap()): Prediction {
+        if (topK <= 0 || rows.isEmpty() && shared.isEmpty()) return Prediction.EMPTY
         var single: Prediction? = null
         for (length in minOf(context.length, MAX_LENGTH) downTo 1) {
-            val group = rows[context.takeLast(length)] ?: continue
+            val suffix = context.takeLast(length)
+            val own = rows[suffix]
+            val extra = shared[suffix]
+            val group = if (extra == null) own ?: continue else own.orEmpty().toMutableMap().apply {
+                for ((word, n) in extra) put(word, ((get(word) ?: 0).toLong() + n).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            }
             val total = group.values.sumOf { it.toLong() }
             if (total == 0L) continue
             val words = group.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })

@@ -10,15 +10,15 @@ import android.util.Log
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.util.FileLogger
 
-/** 屏蔽外放音的三种做法（用户 11-04 截图的选项和叫法）；默认不屏蔽，和以前一样（用户「默认不变」）。 */
+/** 未设置时优先暂停外放，显式选项不变。 */
 enum class VoiceOtherAudio(val id: String, val label: String) {
     DUCK("duck", "压低音量"),
     PAUSE("pause", "暂停播放"),
     OFF("off", "不屏蔽");
 
     companion object {
-        val DEFAULT = OFF
-        fun fromId(id: String?): VoiceOtherAudio = entries.firstOrNull { it.id == id } ?: DEFAULT
+        val DEFAULT = PAUSE
+        fun fromId(id: String?): VoiceOtherAudio = if (id == null) DEFAULT else entries.firstOrNull { it.id == id } ?: OFF
     }
 }
 
@@ -50,8 +50,8 @@ internal class VoiceAudioFocus(
         private const val DUCK_DIVISOR = 3
         /** 压低后隔这么久再读一次实际音量：有的系统（三星细调音量）过一会儿才落到最终的档。 */
         private const val DUCK_SETTLE_MS = 600L
-        /** 拿到焦点后等这么久还在放，算播放器不理焦点。播放器淡出、停下一般在 300 ms 内。 */
-        internal const val IGNORED_FOCUS_CHECK_MS = 800L
+        /** 拿到焦点后等这么久还在放，算播放器不理焦点。尽量在第一个识别块内处理。 */
+        internal const val IGNORED_FOCUS_CHECK_MS = 90L
     }
 
     private val lock = Any()
@@ -84,6 +84,11 @@ internal class VoiceAudioFocus(
             Log.w(TAG, "Restoring media volume failed", error)
         }
     }
+
+    /** Do not buffer a playing video's dialogue on speculative spacebar touch-down. */
+    fun deferUntilConfirmed(): Boolean = try {
+        SettingsPreferences.getSttOtherAudio(context) == VoiceOtherAudio.PAUSE && audio?.isMusicActive == true
+    } catch (_: Exception) { false }
 
     fun acquire(owner: Any) { synchronized(lock) {
         if (!owners.add(owner) || owners.size > 1) return

@@ -17,7 +17,7 @@ class BuiltinAiAssistantTest {
     @Test fun bundledArchiveContainsCodeOnlyAndMatchesInstallerIdentity() {
         ZipFile(File("src/learning/assets/${BuiltinAiAssistant.ASSET}")).use { zip ->
             assertEquals(setOf("LICENSE", "README.txt", "manifest.yaml", "main.lua", "libs/api.lua",
-                "libs/calc.lua", "libs/skills.lua", "libs/response.lua"), zip.entries().asSequence().map { it.name }.toSet())
+                "libs/calc.lua", "libs/skills.lua", "libs/response.lua"), zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toSet())
             val manifest = zip.getInputStream(zip.getEntry("manifest.yaml")).bufferedReader().use { it.readText() }
             assertTrue(manifest.contains("id: ${BuiltinAiAssistant.ID}"))
             assertTrue(manifest.contains("version: ${BuiltinAiAssistant.VERSION}"))

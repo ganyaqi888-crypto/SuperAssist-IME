@@ -70,6 +70,8 @@ object AutomaticSettingsBackup {
             }
             BackupManager.SETTINGS_PREFS.forEach { observePreferences(context, it) { true } }
             BackupManager.PARTIAL_PREFS.forEach { (name, keys) -> observePreferences(context, name) { it in keys } }
+            observePreferences(context, "market_installed_versions") { it.startsWith("model:") }
+            observePreferences(context, PortableAssistant.STORE) { PortableAssistant.allowed(it, true, true) }
             // Saving/changing the cloud destination retries an outstanding backup; passwords are never exported.
             observePreferences(context, WebDav.PREFS) { true }
             observeSettingsFiles(context)
@@ -104,7 +106,7 @@ object AutomaticSettingsBackup {
     private fun observePreferences(context: Context, name: String, accepts: (String) -> Boolean) {
         val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || accepts(key)) markChanged(context)
+            if (key == null || accepts(key)) markChanged(context, notifySync = key == null || !SyncApplyPolicy.localOnly("$name/$key"))
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         listeners += prefs to listener // SharedPreferences only retains listeners weakly.
@@ -126,15 +128,16 @@ object AutomaticSettingsBackup {
                         File(root, BackupManager.CELLS_DIR) -> BackupManager.isCellEntry(path)
                         else -> true
                     }
-                    if (relevant) markChanged(context)
+                    if (relevant) markChanged(context, notifySync = folder != File(root, "rime/themes") && !(folder == File(root, "rime") && path == "themes"))
                 }
             }
             observer.startWatching(); observers += observer
         }
     }
 
-    private fun markChanged(context: Context) {
+    private fun markChanged(context: Context, notifySync: Boolean = true) {
         synchronized(lock) {
+            if (notifySync && restoring == 0) SettingsSync.changed(context)
             if (!state.enabled || restoring > 0) return
             state = state.copy(pending = true, revision = state.revision + 1, changedAt = System.currentTimeMillis(), error = "")
             save(context)
@@ -145,9 +148,9 @@ object AutomaticSettingsBackup {
     }
 
     internal fun beginRestore() = synchronized(lock) { restoring++ }
-    internal fun endRestore(context: Context) {
+    internal fun endRestore(context: Context, notifySync: Boolean = true) {
         synchronized(lock) { restoring = (restoring - 1).coerceAtLeast(0) }
-        markChanged(context)
+        markChanged(context, notifySync)
     }
 
     private fun liveAttemptAgain() { liveAttempt.signal() }
@@ -162,16 +165,16 @@ object AutomaticSettingsBackup {
             state
         }
         try {
-            if (!WebDav.isConfigured(context)) {
-                synchronized(lock) { state = state.copy(pending = true, error = "请先保存坚果云连接"); save(context) }
+            if (!com.kingzcheung.xime.cloud.CloudBackups.configured(context)) {
+                synchronized(lock) { state = state.copy(pending = true, error = "请先选择并连接网盘"); save(context) }
                 return@withLock false // Saving the connection wakes us; avoid a permanent retry loop without an account.
             }
-            val config = WebDav.config(context)
             val destination = MessageDigest.getInstance("SHA-256")
-                .digest((config.url + "\u0000" + config.user + "\u0000" + config.folder).toByteArray())
+                .digest(com.kingzcheung.xime.cloud.CloudBackups.destination(context).toByteArray())
                 .joinToString("") { "%02x".format(it) }
-            val bytes = PersonalSettingsBackup.snapshot(context)
-            val digest = PersonalSettingsFingerprint.of(bytes)
+            val vaultKey = ProfileVault.active(context)
+            val raw = PersonalSettingsBackup.snapshot(context, privateProfile = vaultKey != null)
+            val digest = ProfileVault.fingerprint(raw, vaultKey)
             val name = initial.remoteName.ifBlank {
                 PersonalSettingsBackup.automaticName(PersonalSettingsBackup.deviceName(context), initial.deviceId)
             }
@@ -180,7 +183,8 @@ object AutomaticSettingsBackup {
                 if (restoring > 0 || state.revision != initial.revision) return@withLock true
             }
             if (digest != initial.digest || destination != initial.destination) {
-                PersonalSettingsBackup.uploadBytes(context, name, bytes, createOnly = false, config = config)
+                val bytes = if (vaultKey == null) raw else ProfileVault.seal(raw, vaultKey)
+                PersonalSettingsBackup.uploadBytes(context, name, bytes, createOnly = false)
             }
             currentCoroutineContext().ensureActive()
             synchronized(lock) {
@@ -207,7 +211,7 @@ object AutomaticSettingsBackup {
 
     /** Close the small completion race: a setting may change after the upload was marked clean. */
     internal fun finished(context: Context, rescheduled: Boolean) = synchronized(lock) {
-        if (!rescheduled && state.enabled && state.pending && WebDav.isConfigured(context)) scheduleChange(context)
+        if (!rescheduled && state.enabled && state.pending && com.kingzcheung.xime.cloud.CloudBackups.configured(context)) scheduleChange(context)
     }
 
     private fun scheduler(context: Context) = context.getSystemService(JobScheduler::class.java)

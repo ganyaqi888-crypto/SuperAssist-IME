@@ -548,15 +548,19 @@ internal fun rememberImeKeyboardCallbacks(
                 onClipboardPartSelect = { text, source -> service.textCommit.selectClipboardItem(text, source) },
                 onClipboardRecordCommitted = { service.feedbackManager.clipboardCommitFeedback(view) },
                 onClipboardImageSelect = { image ->
+                    ImageDeliveryTrace.mark(service, "clicked")
                     service.serviceScope.launch {
                         try {
                             when (service.textCommit.pasteClipboardImage(image)) {
-                                false -> service.keyboardViewModel.showOverlay(OverlayRoute.Clipboard(2))
+                                false -> {
+                                    service.keyboardViewModel.showOverlay(OverlayRoute.Clipboard(2))
+                                    android.widget.Toast.makeText(service, "未确认图片插入，可保存到相册后从聊天的＋选择图片", android.widget.Toast.LENGTH_LONG).show()
+                                }
                                 null -> android.widget.Toast.makeText(service, "请先选中支持图片的输入框", android.widget.Toast.LENGTH_SHORT).show()
                                 true -> service.clipboardManager.images.clearPasteFailure()
                             }
                         } catch (_: Exception) {
-                            android.widget.Toast.makeText(service, "图片无法读取，请重新选择（最大 32 MiB）", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(service, "图片无法读取或超过 100 MB，请重新选择图片", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -572,7 +576,7 @@ internal fun rememberImeKeyboardCallbacks(
                     if (failure?.packageName == service.currentInputEditorInfo?.packageName) {
                         service.dismissPredictionsForPaste()
                         val pasted = runCatching { service.currentInputConnection?.performContextMenuAction(android.R.id.paste) == true }.getOrDefault(false)
-                        if (pasted) service.clipboardManager.images.clearPasteFailure()
+                        // A system paste acknowledgement does not prove an image appeared; keep manual alternatives.
                         if (!pasted) android.widget.Toast.makeText(service, "此输入框不支持系统图片粘贴，请使用分享图片", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 },

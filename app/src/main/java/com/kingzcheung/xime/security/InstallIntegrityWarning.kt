@@ -29,7 +29,7 @@ fun InstallIntegrityWarning() {
         onDismissRequest = { dismissed = true },
         properties = DialogProperties(dismissOnClickOutside = false),
         title = { Text("安装包签名不同") },
-        text = { Text("当前安装包的签名与超级助手输入法发布版不同。若不是你自行编译，请核对下载来源。本应用基于 CyIME 独立维护；发布记录和对应源码可在项目页面查看。") },
+        text = { Text("当前安装包的签名与超级助手输入法发布版不同。若不是你自行编译，请核对下载来源。本应用基于 超级助手输入法 独立维护；发布记录和对应源码可在项目页面查看。") },
         confirmButton = {
             TextButton(onClick = {
                 dismissed = true

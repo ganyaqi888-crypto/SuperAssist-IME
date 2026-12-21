@@ -27,6 +27,7 @@ fun SettingsScreen(
     onWizardBack: () -> Unit = {},
     navigationRequest: SettingsNavigationRequest? = null,
 ) {
+    SettingsSyncObserver()
     val navController = rememberNavController()
     val startDestination = if (initialRoute == "manage_dict") SettingsRoutes.Dictionary
     else if (initialRoute == "schema") SettingsRoutes.Schema
@@ -181,7 +182,7 @@ fun SettingsScreen(
                 onNavigateToModelDetail = { modelId ->
                     navController.navigate("model_market_detail/$modelId")
                 },
-                onNavigateToPluginDetail = { pluginId -> openInstalledPlugin(navController, pluginId) },
+                onNavigateToPluginMarket = { navController.navigate(SettingsRoutes.MarketPlugins) },
                 // 方案的已安装管理与「语言与方案 › 已安装的方案」是同一页，不再另开一份本地方案页。
                 onNavigateToLocal = { navController.navigate(SettingsRoutes.Schema) },
                 onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
@@ -235,11 +236,22 @@ fun SettingsScreen(
                 onThemeChanged = onThemeChanged
             )
         }
+        composable(SettingsRoutes.MarketPlugins) {
+            MorePluginsScreen(
+                onBack = { navController.popBackStack() },
+                onInstalled = {
+                    if (navController.previousBackStackEntry?.destination?.route == SettingsRoutes.Plugins)
+                        navController.popBackStack()
+                    else navController.navigate(SettingsRoutes.Plugins)
+                },
+                onDetail = { openInstalledPlugin(navController, it) },
+            )
+        }
         composable(SettingsRoutes.Plugins) {
             PluginsSettingsContent(
                 onBack = { navController.popBackStack() },
                 onNavigateToPluginMarket = {
-                    if (navController.previousBackStackEntry?.destination?.route == "${SettingsRoutes.Market}?tab={tab}")
+                    if (navController.previousBackStackEntry?.destination?.route == SettingsRoutes.MarketPlugins)
                         navController.popBackStack()
                     else navController.navigate(SettingsRoutes.MarketPlugins)
                 },
@@ -350,6 +362,8 @@ fun SettingsScreen(
             BackupSettingsContent(onBack = { navController.popBackStack() },
                 onOpenWebDav = { navController.navigate(SettingsRoutes.WebDav) })
         }
+        composable("settings_sync") { SettingsSyncScreen({ navController.popBackStack() }, { navController.navigate("phone_transfer") }) }
+        composable("phone_transfer") { PhoneTransferScreen { navController.popBackStack() } }
         composable(SettingsRoutes.WebDav) {
             WebDavSettingsContent(onBack = { navController.popBackStack() })
         }

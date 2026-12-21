@@ -13,7 +13,8 @@ internal interface BackupPreferenceStore {
 /** Validate the complete archive, then commit files and preferences with rollback. */
 internal object BackupRestoreTransaction {
     @Synchronized
-    fun restore(filesDir: File, preferences: BackupPreferenceStore, bytes: ByteArray): Result<Unit> {
+    fun restore(filesDir: File, preferences: BackupPreferenceStore, bytes: ByteArray,
+                onFilesRestored: (Set<File>) -> Unit = {}): Result<Unit> {
         val staging = File(filesDir, ".restore-${UUID.randomUUID()}")
         val changes = mutableListOf<Pair<File, File>>()
         val oldFiles = linkedMapOf<File, File?>()
@@ -54,7 +55,8 @@ internal object BackupRestoreTransaction {
                         }
                         metadata && rel.startsWith("prefs/") && rel.endsWith(".json") ->
                             rel.removePrefix("prefs/").removeSuffix(".json")
-                                .takeIf { it in BackupManager.SETTINGS_PREFS || it in BackupManager.PARTIAL_PREFS }
+                                .takeIf { it in BackupManager.SETTINGS_PREFS || it in BackupManager.PARTIAL_PREFS ||
+                                    it == ModelRestore.PREFS || it == PortableAssistant.ENTRY }
                         else -> null
                     }
                     if (prefsName != null) {
@@ -120,6 +122,8 @@ internal object BackupRestoreTransaction {
                 }
                 strays.forEach { check(!it.exists() || it.delete()) { "无法清理旧词库文件: ${it.name}" } }
                 settings.forEach { (name, data) -> preferences.restore(name, data) }
+                // 仍在回滚范围内。校验学习档案失败时，文件和设置一起还原。
+                onFilesRestored(restored)
             } catch (failure: Exception) {
                 oldFiles.entries.toList().asReversed().forEach { (destination, old) ->
                     try {

@@ -20,6 +20,7 @@ data class LibraryRecord(
         require(uuid.matches(revision) && uuid.matches(id) && parents.size <= 64 && parents.all { uuid.matches(it) && it != revision }) { "资料版本格式无效" }
         require(category.isEmpty() || uuid.matches(category)) { "分类编号无效" }
         require(kind in kinds && title.isNotBlank() && title.length <= 200 && text.length <= 32000 && filename.length <= 255 && mime.length <= 150) { "资料内容超过限制" }
+        require(time > 0) { "资料时间无效" }
         require(bytes in 0..MAX_ATTACHMENT && (hash.isEmpty() || sha.matches(hash))) { "附件格式无效" }
         require(if (kind in setOf("text", "category")) hash.isEmpty() && bytes == 0L else hash.isNotEmpty() && bytes > 0) { "附件信息不完整" }
     }

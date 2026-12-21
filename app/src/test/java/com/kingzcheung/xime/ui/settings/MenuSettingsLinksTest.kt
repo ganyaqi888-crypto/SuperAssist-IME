@@ -23,6 +23,8 @@ class MenuSettingsLinksTest {
     @Test fun onlyActionsAndTransientStatesHaveNoSetting() {
         val noSetting = setOf(
             ToolbarButton.EDIT, ToolbarButton.FULL_SHAPE, ToolbarButton.SETTINGS, ToolbarButton.EMOJI, ToolbarButton.SYMBOL,
+            // 资料库是键盘上的面板，设置里没有单独一页。
+            ToolbarButton.LIBRARY,
         )
         assertEquals(ToolbarButton.entries.toSet() - noSetting, MenuSettingsTitles.keys)
         for (b in noSetting) assertNull(b.id, menuSettingsEntry(ToolbarButtonItem.Builtin(b)))
@@ -34,6 +36,8 @@ class MenuSettingsLinksTest {
         assertEquals(SettingsRoutes.KeyboardResize, target(ToolbarButton.FLOATING))
         assertEquals(SettingsRoutes.ToolbarArrange, target(ToolbarButton.ARRANGE))
         assertEquals(SettingsRoutes.ClipboardPanel, target(ToolbarButton.CLIPBOARD))
+        assertEquals(SettingsRoutes.Main, target(ToolbarButton.REMOTE_ASSIST))
+        assertEquals("远程协助", menuSettingsEntry(ToolbarButtonItem.Builtin(ToolbarButton.REMOTE_ASSIST))?.anchor)
         assertEquals(SettingsRoutes.SmartPrediction, target(ToolbarButton.INCOGNITO))
         assertEquals("无痕模式", menuSettingsEntry(ToolbarButtonItem.Builtin(ToolbarButton.INCOGNITO))?.anchor)
     }

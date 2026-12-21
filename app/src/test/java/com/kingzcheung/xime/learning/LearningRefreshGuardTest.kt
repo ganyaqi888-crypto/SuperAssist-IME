@@ -18,12 +18,12 @@ class LearningRefreshGuardTest {
         repeat(50) { assertFalse(guard.shouldRefresh(true, text.copy(), connection)) }
     }
 
-    @Test fun emptyAndNonChineseEditorsPreserveTheIdleLesson() {
-        listOf("", "Hello").forEach { raw ->
+    @Test fun emptyAndEnglishEditorsKeepStableRefreshOwners() {
+        listOf("", "Hello", "🙂123").forEach { raw ->
             val guard = LearningRefreshGuard()
             val connection = Any()
             val owner = LearningText(raw, raw.length, raw.length, raw.length, raw.length, "", "", 1)
-            assertNull(owner.source())
+            if (raw == "Hello") assertEquals(raw, owner.source()) else assertNull(owner.source())
             assertTrue(guard.shouldRefresh(true, owner, connection))
             assertFalse(guard.shouldRefresh(true, owner.copy(), connection))
         }

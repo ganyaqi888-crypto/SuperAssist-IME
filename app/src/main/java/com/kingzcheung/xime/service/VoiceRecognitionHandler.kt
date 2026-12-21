@@ -46,6 +46,7 @@ class VoiceRecognitionHandler(
      * 每次开始说话、取输入框之前调用：宿主借此定下这次写进哪个框（键盘自己的翻译栏、剪贴板搜索等，见 [VoiceTarget]），
      * 说完前不换。
      */
+    private val onHostFinal: (InputConnection, String) -> Unit = { _, _ -> },
     private val onSessionStart: () -> Unit = {},
 ) {
     companion object {
@@ -137,7 +138,12 @@ class VoiceRecognitionHandler(
         val languages = getState().voiceKeyboardLanguages
         val language = languages.recognitionLanguage
         // 语音参考的用户词：过时了就在后台重写，下一次加载识别模型时用上（VoiceUserWords）。
-        VoiceUserWords.refreshIfStale(context)
+        if (SettingsPreferences.isSttUseLocal(context) && language == InputLanguage.CHINESE &&
+            !com.kingzcheung.xime.settings.IncognitoState.active) {
+            VoiceUserWords.refreshIfStale(context)
+            if (SettingsPreferences.contextualDictation(context) && !TerminalEditor.active &&
+                !com.kingzcheung.xime.settings.IncognitoState.passwordField) VoiceContext.warm(context)
+        }
         if (inputLanguage != null && inputLanguage != language) endInputSession()
         // 上一次会话若还在收尾等待中（快速再次开始），直接废弃收尾状态。那份最终结果会随新会话作废，先把已显示的字上屏，
         // 免得它留在组字区里被这一次的临时结果盖掉（2026-11-16 用户：重按会盖掉前一次）。
@@ -479,7 +485,7 @@ class VoiceRecognitionHandler(
             // 部分引擎 stop 时重发上一句 final；没有新 partial 时只保留一次。
             if (cleanText.isNotEmpty() && !text.trimStart().startsWith("错误:") && !text.trimStart().startsWith("错误：") &&
                 !(wasFinishing && lastPartialText.isEmpty() && cleanText == lastToolbarFinal)) {
-                getInputConnection()?.let { updateToolbarText(it, cleanText) }
+                getInputConnection()?.let { updateToolbarText(it, cleanText); onHostFinal(it, cleanText) }
                 lastToolbarFinal = cleanText
             } else if (cleanText.isEmpty() && lastPartialText.isNotEmpty() && !SettingsPreferences.isSttUseLocal(context)) {
                 getInputConnection()?.let { updateToolbarText(it, lastPartialText) }
@@ -503,6 +509,7 @@ class VoiceRecognitionHandler(
         if (ic != null && cleanText.isNotEmpty() && !text.trimStart().startsWith("错误:") && !text.trimStart().startsWith("错误：")) {
             // 终端里临时结果没写进去（见 handlePartialResult），整句按新文字上屏。
             commitFinal(ic, cleanText, if (TerminalEditor.active) "" else lastPartialText)
+            onHostFinal(ic, cleanText)
         }
         lastPartialText = ""
 
@@ -612,16 +619,33 @@ class VoiceRecognitionHandler(
         // 定稿时记一笔标点走了哪条路（不记文字本身）：下次有人说没有标点，日志里能看出是识别没出标点还是这里没留。
         if (isFinal) FileLogger.i(TAG, "voice punctuation: auto=$automatic local=$local whole=$localSentences " +
             "segments=${segments.joinToString { "${it.language.id}/server=${it.serverPunctuation}/marks=${it.text.any { c -> c in "，。？！、；,.?!;" }}" }}")
-        return segments.mapIndexed { index, part ->
+        val complete = isFinal && automatic && local && language == InputLanguage.CHINESE &&
+            segments.size == 1 && segments.none { it.serverPunctuation } &&
+            !TerminalEditor.active && !com.kingzcheung.xime.settings.IncognitoState.passwordField
+        val output = segments.mapIndexed { index, part ->
             // 本地整句定稿只在中文上带模型标点。段语言是「未标注语言」时也按中文识别，标点一样留（#415）。
             // 英文、日语照旧换成空格。
             val keep = automatic && (part.serverPunctuation || (localSentences &&
                 (part.language == InputLanguage.CHINESE || part.language == InputLanguage.UNSPECIFIED)))
             normalizeVoiceText(part.text, language, keep, if (index == segments.lastIndex) marks else marks.copy(trailing = true),
-                arabicNumbers)
+                arabicNumbers, completeChinese = complete &&
+                    (part.language == InputLanguage.CHINESE || part.language == InputLanguage.UNSPECIFIED))
         }.filter(String::isNotEmpty).joinToString(" ")
+            .let { raw ->
+                if (isFinal && local && language == InputLanguage.CHINESE && SettingsPreferences.contextualDictation(context) &&
+                    !TerminalEditor.active && !com.kingzcheung.xime.settings.IncognitoState.passwordField &&
+                    !com.kingzcheung.xime.settings.IncognitoState.active && !com.kingzcheung.xime.learning.SensitiveLearning.contextBlocked() &&
+                    (corrections == null || corrections.apply(raw) == raw)) VoiceContext.finish(raw) else raw
+            }
             .let { formatVoiceScript(it, SettingsPreferences.isSttPauseSpace(context), traditional) }
             .let { corrections?.apply(it) ?: it }
+        if (isFinal && local && !com.kingzcheung.xime.settings.IncognitoState.active) {
+            // 仅报告路线与标点是否存在，不记录原文、应用、词库或音频。
+            fun hasMark(value: String) = value.any { it in "，。？！、；" }
+            Log.i("CyIME-AsrTiming", "punctuation auto=$automatic whole=$localSentences fallbackEligible=$complete " +
+                "trailing=${marks.trailing} sourceMarks=${segments.any { hasMark(it.text) }} outputMarks=${hasMark(output)}")
+        }
+        return output
     }
 
     private fun voiceMarks() = VoiceMarks(comma = SettingsPreferences.isSttPunctuationComma(context),

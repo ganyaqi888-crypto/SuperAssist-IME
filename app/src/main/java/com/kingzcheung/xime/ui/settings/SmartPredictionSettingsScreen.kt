@@ -47,6 +47,9 @@ import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.kingzcheung.xime.learning.SharedHabits
+import com.kingzcheung.xime.learning.PhraseSharing
+import com.kingzcheung.xime.learning.HabitCloud
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,6 +118,39 @@ fun SmartPredictionSettingsContent(
         ) {
             item {
                 PredictionSwitches(uiState.isEnabled, uiState.isLoading, viewModel::setEnabled)
+            }
+
+            item {
+                val status by HabitCloud.status.collectAsStateWithLifecycle()
+                var sharing by remember { mutableStateOf(SharedHabits.enabled(context)) }
+                var phrases by remember { mutableStateOf(PhraseSharing.opted(context)) }
+                SettingsSection(title = "多端学习", content = {
+                    SettingsToggleItem(
+                        icon = Icons.Filled.CloudDownload,
+                        title = "通过百度网盘共享习惯",
+                        subtitle = "同一账号共享常用单键选字，手机之间还共享重复出现的日常搭配。仅同步预设字词的编号和次数。关闭后暂停同步和使用云端偏好，保留已有数据。",
+                        checked = sharing,
+                        onCheckedChange = {
+                            SharedHabits.toggle(context, it)
+                            sharing = SharedHabits.enabled(context)
+                        }
+                    )
+                    SettingsToggleItem(
+                        icon = Icons.Filled.CloudDownload,
+                        title = "额外共享常用词组",
+                        subtitle = "默认关闭。各端单独开启后，同一拼法连续两次选中的预设词组会同步编号。只调整已有候选，本机优先。关闭会停止使用这些偏好，已同步的数据仍保留。",
+                        checked = phrases,
+                        lockMessage = if (!phrases && (!sharing || !PhraseSharing.connected(context)))
+                            "请登录百度网盘并开启共享习惯" else null,
+                        onCheckedChange = {
+                            PhraseSharing.toggle(context,it)
+                            phrases = PhraseSharing.opted(context)
+                        }
+                    )
+                    Text(if (sharing) status else "已暂停或账号已变更", modifier = Modifier.padding(horizontal = 16.dp))
+                    OutlinedButton(onClick = { HabitCloud.syncNow(context) }, enabled = sharing,
+                        modifier = Modifier.padding(horizontal = 16.dp)) { Text("立即同步") }
+                })
             }
 
             if (uiState.isEnabled) {
@@ -224,6 +260,38 @@ fun SmartPredictionSettingsContent(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                     // 学习标记（用户 11-19 要开关；11-25 小铅笔换成小圆点；11-27 他要笔／点／关自己选，默认点）：关掉只是不画，照常学习。
+                    var shortCodeEnabled by remember { mutableStateOf(SettingsPreferences.shortCodeEnabled(context)) }
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "单键选字偏好",
+                        subtitle = "单字母和九键单数字分别记忆。累计手选 4 次可优先显示，开启共享时综合各设备的选择。固定首位优先。",
+                        checked = shortCodeEnabled,
+                        onCheckedChange = {
+                            shortCodeEnabled = it
+                            SettingsPreferences.setShortCodeEnabled(context, it)
+                        },
+                        lockMessage = when {
+                            toggles.incognito -> "无痕模式下暂停使用"
+                            lockWordOrder -> "锁定词序时暂停使用"
+                            else -> null
+                        },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    var localPhrases by remember { mutableStateOf(SettingsPreferences.localPhraseEnabled(context)) }
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "本机常用词偏好",
+                        subtitle = "未开启词组共享时，记住手选的内置常用词。九键和全键盘可互用，仅存在本机，无痕和锁定词序时暂停。",
+                        checked = localPhrases,
+                        onCheckedChange = {
+                            localPhrases = it
+                            SettingsPreferences.setLocalPhraseEnabled(context, it)
+                        },
+                    )
                     var learnedMarkStyle by remember { mutableStateOf(SettingsPreferences.learnedMarkStyle(context)) }
                     LearnedMarkChoice(learnedMarkStyle) {
                         learnedMarkStyle = it

@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.speech
 
+import com.kingzcheung.xime.BuildConfig
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -66,6 +67,35 @@ internal object VolcengineSpeechApi {
     }
 
     fun isFlash(url: String): Boolean = "/recognize/flash" in url.lowercase()
+
+    /**
+     * 发送前校验：按 [endpoint] 归一化后的实际连接地址判断，流式必须 wss、极速版必须 https。
+     * Debug 构建放行本机回环地址，供 JVM 单测/本地 mock 使用；发布版拒绝明文，不静默降级。
+     */
+    fun isSecure(baseUrl: String): Boolean {
+        if (baseUrl.isBlank()) return false
+        return isSecureEndpoint(endpoint(baseUrl))
+    }
+
+    private fun isSecureEndpoint(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        if (isFlash(url)) {
+            if (lower.startsWith("https://")) return true
+            if (!BuildConfig.DEBUG) return false
+            return lower.startsWith("http://127.0.0.1:") || lower.startsWith("http://localhost:") ||
+                lower.startsWith("http://[::1]:")
+        }
+        if (lower.startsWith("wss://")) return true
+        if (!BuildConfig.DEBUG) return false
+        return lower.startsWith("ws://127.0.0.1:") || lower.startsWith("ws://localhost:") ||
+            lower.startsWith("ws://[::1]:")
+    }
+
+    private fun insecureMessage(url: String): String {
+        val scheme = url.trim().substringBefore("://", "").lowercase()
+        val current = if (scheme.isEmpty()) "未写协议" else "$scheme://"
+        return "火山引擎语音地址不安全（$current）：流式必须使用 wss://，极速版必须使用 https://；已拒绝明文发送录音和密钥。"
+    }
 
     /**
      * 双向流式 `/sauc/bigmodel`、`/sauc/bigmodel_async`：说话时就发音频，服务器边认边回字。
@@ -232,6 +262,7 @@ internal object VolcengineSpeechApi {
         timeoutMs: Long = 25_000L,
     ): String {
         val url = endpoint(baseUrl)
+        require(isSecureEndpoint(url)) { insecureMessage(url) }
         val headers = headers(appId, apiKey, resourceId(model, url), UUID.randomUUID().toString())
         return if (isFlash(url)) flash(client, url, headers, pcm, httpError) else stream(client, url, headers, pcm, httpError, timeoutMs)
     }

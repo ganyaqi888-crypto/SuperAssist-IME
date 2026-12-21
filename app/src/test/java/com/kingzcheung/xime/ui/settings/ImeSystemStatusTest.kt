@@ -22,7 +22,7 @@ class ImeSystemStatusTest {
 
     @Test fun eitherTheSettingOrTheSystemsCurrentImeCounts() {
         assertTrue(imeSelectedFrom(pkg, "$pkg/com.kingzcheung.xime.service.XimeInputMethodService", null))
-        assertTrue("系统报的当前输入法是 CyIME，设置里留着旧值也算（#508）", imeSelectedFrom(pkg, "com.other/.Ime", pkg))
+        assertTrue("系统报的当前输入法是 超级助手输入法，设置里留着旧值也算（#508）", imeSelectedFrom(pkg, "com.other/.Ime", pkg))
         assertFalse(imeSelectedFrom(pkg, "com.other/.Ime", "com.other"))
         assertTrue("读不到设置时看当前输入法", imeSelectedFrom(pkg, "", pkg))
         assertFalse(imeSelectedFrom(pkg, "", null))

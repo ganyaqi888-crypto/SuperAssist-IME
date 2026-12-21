@@ -88,9 +88,11 @@ class WordContinuationTableTest {
     /** 打包生成的那张表（跑过 prepareWordAssociations 才有）和内置联想表一起：厄尔尼诺后面第一个是「现象」。 */
     @Test fun generatedTableFollowsTheWholeWord() {
         val generated = java.io.File("build/generated/word-association-assets/association/dict-words-v1.gz")
-        assumeTrue(generated.isFile)
+        val prebuilt = java.io.File("build/generated/superassist-prebuilt-assets/association/dict-words-v1")
+        assumeTrue(generated.isFile || prebuilt.isFile)
         fun gz(file: java.io.File) = java.util.zip.GZIPInputStream(file.inputStream()).reader(Charsets.UTF_8)
-        val words = gz(generated).use(WordContinuationTable::read)
+        val words = (if (generated.isFile) gz(generated) else prebuilt.reader(Charsets.UTF_8))
+            .use(WordContinuationTable::read)
         assertTrue(words.contextCount.toString(), words.contextCount in 50_000..250_000)
         val dir = java.io.File("src/main/assets/association")
         val base = gz(java.io.File(dir, "lccc-base-v1.bin")).use { table ->
@@ -100,7 +102,8 @@ class WordContinuationTableTest {
         // 真实资源里「开会」在基础表，不在生成的接续表。联想开、关两条导入路径都应学到完整的词。
         val cold = gz(java.io.File(dir, BaseAssociationModel.ASSET.substringAfterLast('/')))
             .use(BaseAssociationModel::readTwoCharacterContexts)
-        val dictionary = LearningLexicon.readDictionary(java.io.File(generated.parentFile, "han-words-2-v1.bin").inputStream())
+        val tables = if (generated.isFile) generated.parentFile else prebuilt.parentFile
+        val dictionary = LearningLexicon.readDictionary(java.io.File(tables, "han-words-2-v1.bin").inputStream())
         val domain = java.io.File("src/main/assets", DomainContinuations.ASSET).reader().use(DomainContinuations::read)
         for (pairs in listOf(base::hasTwoCharacterContext, cold)) {
             val lexicon = LearningLexicon(words, pairs, dictionary, domain)

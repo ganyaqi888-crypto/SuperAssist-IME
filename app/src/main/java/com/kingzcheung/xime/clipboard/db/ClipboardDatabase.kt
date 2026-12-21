@@ -7,9 +7,11 @@ import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlin.coroutines.EmptyCoroutineContext
 import java.io.File
 
 @Database(
@@ -162,25 +164,42 @@ abstract class ClipboardDatabase : RoomDatabase() {
         @Volatile
         private var instance: ClipboardDatabase? = null
 
+        /** 单例跟着 Application 走：进程里只有一个，测试里每个用例换一套 SQLite 连接，旧库的指针会失效。 */
+        @Volatile
+        private var instanceApp: Context? = null
+
         fun getInstance(context: Context): ClipboardDatabase {
-            return instance ?: synchronized(this) {
-                val app = context.applicationContext
-                val name = moveLegacyDatabase(app.getDatabasePath(LEGACY_DATABASE_NAME), app.getDatabasePath(DATABASE_NAME))
-                runCatching { setAsideNewerDatabase(app.getDatabasePath(name), VERSION) }
-                    .onFailure { android.util.Log.e("ClipboardDatabase", "Could not set aside a newer clipboard database", it) }
-                instance ?: Room.databaseBuilder<ClipboardDatabase>(app, name)
-                    .setDriver(AndroidSQLiteDriver())
-                    .setQueryCoroutineContext(Dispatchers.IO)
-                    // 只在上面没能挪开时才会走到：不崩。挪开（或复制）过的库就不会走到这里清空。
-                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                    .build()
-                    .also { instance = it }
+            val app = context.applicationContext
+            instance?.let { current -> if (instanceApp === app) return current }
+            return synchronized(this) {
+                val current = instance
+                if (current != null && instanceApp === app) {
+                    current
+                } else {
+                    // 换了 Application（测试里每个用例一套 Robolectric SQLite 连接）就先关掉旧库，
+                    // 否则它的连接失效后 Room 的失效追踪器刷新会抛未捕获异常。
+                    runCatching { current?.close() }
+                    val name = moveLegacyDatabase(app.getDatabasePath(LEGACY_DATABASE_NAME), app.getDatabasePath(DATABASE_NAME))
+                    runCatching { setAsideNewerDatabase(app.getDatabasePath(name), VERSION) }
+                        .onFailure { android.util.Log.e("ClipboardDatabase", "Could not set aside a newer clipboard database", it) }
+                    Room.databaseBuilder<ClipboardDatabase>(app, name)
+                        .setDriver(AndroidSQLiteDriver())
+                        .setQueryCoroutineContext(
+                            Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+                                android.util.Log.w("ClipboardDatabase", "Clipboard query failed", error)
+                            },
+                        )
+                        // 只在上面没能挪开时才会走到：不崩。挪开（或复制）过的库就不会走到这里清空。
+                        .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+                        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                        .build()
+                        .also { instance = it; instanceApp = app }
+                }
             }
         }
 
-        fun scope(): CoroutineScope {
-            return CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun scope(handler: CoroutineExceptionHandler? = null): CoroutineScope {
+            return CoroutineScope(SupervisorJob() + Dispatchers.IO + (handler ?: EmptyCoroutineContext))
         }
     }
 }

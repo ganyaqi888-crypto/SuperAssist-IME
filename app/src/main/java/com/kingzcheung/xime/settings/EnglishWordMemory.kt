@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.settings
 
 import java.io.File
+import com.kingzcheung.xime.learning.SensitiveLearning
 
 /**
  * English words the user typed by hand in Chinese 26-key input (letters committed with Enter, e.g. Obsidian),
@@ -28,7 +29,7 @@ object EnglishWordMemory {
 
     @Synchronized
     fun remember(rimeDir: File, text: String) {
-        if (IncognitoState.active) return
+        if (IncognitoState.active || SensitiveLearning.contextBlocked() || SensitiveLearning.blocked(text)) return
         // 删过（排到后面）的词再回车打出来就回到原位。放在最前：下面「和上一个一样就不重复记」会提前返回，
         // 以前那时不会撤销「排到后面」（2026-11-26 appointment 删了以后回车打几遍也回不来）。
         undemote(rimeDir, text)
@@ -60,6 +61,7 @@ object EnglishWordMemory {
     fun rememberWithDigits(rimeDir: File, word: String, digits: String) {
         if (!isLearnable(word) || digits.isEmpty() || digits.length > 12 || digits.any { it !in '0'..'9' }) return
         val token = word + digits
+        if (IncognitoState.active || SensitiveLearning.contextBlocked() || SensitiveLearning.blocked(token)) return
         val file = File(rimeDir, FILE_NAME)
         runCatching {
             val lines = if (file.exists()) file.readLines() else emptyList()

@@ -820,10 +820,18 @@ private fun LayoutDisplayPage(
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp))
                             var learningEnabled by remember { mutableStateOf(prefs.getBoolean("english_learning_enabled", false)) }
-                            SettingsToggleItem(Icons.TwoTone.FormatColorFill, "整句英语学习", "本地翻译与彩色发音分组；左右滑动看长句，双击替换，长按请求发送，喇叭自然朗读。中文拟音仅作近似辅助。", learningEnabled, {
+                            SettingsToggleItem(Icons.TwoTone.FormatColorFill, "整句英语学习", "中文译成英文，英文为主时译成中文。预译仅供参考，完成后双击替换，长按请求发送，喇叭朗读英文。", learningEnabled, {
                                 learningEnabled = it
                                 prefs.edit().putBoolean("english_learning_enabled", it).apply()
                             })
+                            if (learningEnabled) {
+                                val draftContext = LocalContext.current
+                                val consent = com.kingzcheung.xime.learning.DraftConsent
+                                var aiDraft by remember { mutableStateOf(consent.enabled(draftContext)) }
+                                SettingsToggleItem(Icons.TwoTone.FormatColorFill, "停顿后 AI 整句校译",
+                                    "打字时本地预译。停顿后将当前输入框中的草稿发给 AI 全能助手配置的服务，结合上下文纠错再翻译。长文分段，可能产生接口费用。关闭后仅离线翻译。",
+                                    aiDraft, { aiDraft = it; consent.set(draftContext, it) })
+                            }
                             var glossDownloadRequest by remember { mutableStateOf(0) }
                             if (commentContent != com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN) {
                                 GlossDictionaryStatus(glossDownloadRequest)

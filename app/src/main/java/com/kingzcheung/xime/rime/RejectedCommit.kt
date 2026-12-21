@@ -12,6 +12,17 @@ internal class RejectedCommit {
     private var pending: String? = null
     private var deleted = 0
     private var pairs: EditedPairs? = null
+    private var shortUndo: Pair<String, () -> Unit>? = null
+
+    @Synchronized fun learnShortCode(word: String, record: () -> (() -> Unit)?) {
+        if (pending == word) shortUndo = record()?.let { word to it }
+    }
+
+    @Synchronized fun undoShortCode(word: String) {
+        val undo = shortUndo
+        shortUndo = null
+        if (undo?.first == word) undo.second.invoke()
+    }
 
     @Synchronized fun rememberPairs(value: EditedPairs) {
         if (pending == value.sentence) pairs = value
@@ -26,12 +37,14 @@ internal class RejectedCommit {
 
     /** Rime 刚交出一段上屏文字；[learned] 为 false（无痕）时这次本来就没学，不跟踪。 */
     @Synchronized fun committed(text: String, learned: Boolean) {
+        shortUndo = null
         pairs = null
         pending = text.takeIf { learned && hasHan(it) }
         deleted = 0
     }
 
     @Synchronized fun clear() {
+        shortUndo = null
         pairs = null
         finishTracking()
     }

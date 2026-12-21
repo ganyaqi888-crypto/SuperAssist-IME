@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InlinePronunciationTest {
+    @Test fun commonSentencesKeepAlignedHintsAndNormalSpelling() {
+        listOf("The weather was good today.", "We'll see you tomorrow.",
+            "I like to learn English.", "Thank you for your help.", "I'm really happy.").forEach { sentence ->
+            val result = words(sentence)
+            result.forEach { assertNotNull("Missing hint: ${it.text}", it.chineseHint) }
+            assertLossless(sentence)
+        }
+    }
     private fun words(text: String, dict: Map<String, List<List<String>>> = dictionary) =
         InlinePronunciation.sentence(text, dict).filter { it.kind == InlinePronunciation.TokenKind.WORD }
 
@@ -43,11 +51,11 @@ class InlinePronunciationTest {
         assertLossless("Beautiful", mismatch)
     }
 
-    @Test fun dictionaryHeteronymsAndStressOnlyAlternativesRemainUnhinted() {
+    @Test fun dictionaryAlternativesAreMarkedAsApproximateInsteadOfSilentlyDropped() {
         words("read record permit").forEach {
             assertTrue(it.text, it.ambiguousPronunciation)
-            assertEquals(listOf(it.text), it.chunks)
-            assertNull(it.chineseHint)
+            assertEquals(it.text, it.chunks.joinToString(""))
+            assertTrue(it.chineseHint.orEmpty().startsWith("≈"))
         }
         val repeated = mapOf("day" to List(2) { listOf("D", "EY1") })
         assertFalse(words("Day", repeated).single().ambiguousPronunciation)
@@ -60,7 +68,8 @@ class InlinePronunciationTest {
             "fbi" to listOf(listOf("EH1", "F", "B", "IY1", "AY1")))
         words("US U.S. FBI", dict).forEach {
             assertEquals(listOf(it.text), it.chunks)
-            assertNull(it.chineseHint)
+            assertNotNull(it.chineseHint)
+            assertNotEquals("阿斯", it.chineseHint)
         }
         assertTrue(words("US", mapOf("us" to dict.getValue("us"))).single().ambiguousPronunciation)
         assertTrue(words("UK", emptyMap()).single().ambiguousPronunciation)
@@ -88,8 +97,8 @@ class InlinePronunciationTest {
             assertTrue(actual!!.all { it in '\u4e00'..'\u9fff' })
         }
         assertNull(words("help", emptyMap()).single().chineseHint)
-        // A valid but unreviewed consonant coda must not acquire a mechanically inserted vowel.
-        assertNull(words("six", mapOf("six" to listOf("S IH1 K S".split(' ')))).single().chineseHint)
+        // Dictionary-supported codas now retain a clearly approximate Chinese reading.
+        assertEquals("西克斯", words("six", mapOf("six" to listOf("S IH1 K S".split(' ')))).single().chineseHint)
     }
 
     @Test fun reviewedConversationalReadingsRequireExactDictionaryEvidence() {
@@ -98,7 +107,8 @@ class InlinePronunciationTest {
         // A configured dictionary without the reviewed reading must not inherit that pronunciation.
         val different = mapOf("fine" to listOf("F IH1 N AH0".split(' '), "F EH1 N".split(' ')))
         assertTrue(words("fine", different).single().ambiguousPronunciation)
-        assertNull(words("fine", different).single().chineseHint)
+        assertTrue(words("fine", different).single().chineseHint.orEmpty().startsWith("≈"))
+        assertNotEquals("法因", words("fine", different).single().chineseHint)
         assertNull(words("hello", emptyMap()).single().chineseHint)
     }
 
@@ -147,7 +157,8 @@ class InlinePronunciationTest {
                 .map(::File).first { it.isFile }
             val wanted = setOf("a", "beautiful", "day", "apple", "happy", "banana", "computer", "morning", "letter",
                 "read", "record", "permit", "good", "fine", "nice", "sheep", "make", "help", "love", "home", "need", "cat", "yes",
-                "i", "am", "hello", "how", "are", "you")
+                "i", "am", "hello", "how", "are", "you", "the", "weather", "was", "today", "we'll",
+                "see", "tomorrow", "like", "to", "learn", "english", "thank", "for", "your", "i'm", "really")
             val result = linkedMapOf<String, MutableList<List<String>>>()
             file.useLines { lines -> lines.forEach { line ->
                 val fields = line.substringBefore('#').trim().split(Regex("\\s+"))

@@ -242,8 +242,11 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.dismissInlineSuggestions()
         }
 
+        val displayed = service.candidateState.value
+        val refined = if (engineInput == inputText && engineInput.isNotEmpty() && !isAsciiMode)
+            service.rimeEngine.refinedRevision(displayed.engineRevision) else null
         engineInput = inputText
-        service.candidateState.value = service.candidateState.value.copy(
+        service.candidateState.value = displayed.copy(
             traceEventId = composition.traceEventId,
             engineRevision = composition.engineRevision,
             // T9 保持合成显示态同源；非 T9 仅显示层用 preedit 回显，inputText 保留原始键入串
@@ -263,7 +266,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasPrevPage = hasPrevPage,
             // 候选词变换映射（全键盘 pluginActions / T9 平行 actions；防御空）
             candidateActions = if (isT9Schema) t9CandidateActions else pluginActions
-        )
+        ).withShortCodePreference(service, inputText, isAsciiMode)
+            .keepVisibleFirst(displayed, refined, service.rimeEngine::candidatePinState)
         if (isAsciiMode != service.uiState.value.isAsciiMode) {
             FileLogger.i(XimeInputMethodService.TAG, "applyComposition: ascii ${service.uiState.value.isAsciiMode}->$isAsciiMode")
         }
@@ -401,8 +405,11 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             service.dismissInlineSuggestions()
         }
 
+        val displayed = service.candidateState.value
+        val refined = if (engineInput == result.inputText && engineInput.isNotEmpty() && !isAsciiMode)
+            service.rimeEngine.refinedRevision(displayed.engineRevision) else null
         engineInput = result.inputText
-        service.candidateState.value = service.candidateState.value.copy(
+        service.candidateState.value = displayed.copy(
             engineRevision = result.engineRevision,
             inputText = if (isT9Schema) displayText else result.inputText,
             preeditText = displayText,
@@ -420,7 +427,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             hasPrevPage = result.hasPrevPage,
             // 候选词变换映射（T9 不接入变换，防御清空；ascii 时调用方不产生 actions）
             candidateActions = if (isT9Schema) emptyList() else pluginActions
-        )
+        ).withShortCodePreference(service, result.inputText, isAsciiMode)
+            .keepVisibleFirst(displayed, refined, service.rimeEngine::candidatePinState)
         service.uiState.value = service.uiState.value.copy(isAsciiMode = isAsciiMode)
         // 展开态时刷新跨页全量候选并重置页码（编码已变化）
         scheduleOmission(isAsciiMode)

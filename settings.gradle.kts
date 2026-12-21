@@ -24,6 +24,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CyIME"
+rootProject.name = "SuperAssist-IME"
 include(":app")
 include(":plugin-core")

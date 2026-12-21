@@ -54,6 +54,14 @@ class PluginMarketTest {
         }
     }
 
+    @Test fun assistantTabKeepsOtherPluginsReachable() {
+        rule.setContent { XimeTheme { SettingsScreen(initialRoute = "market?tab=2") } }
+        rule.onNodeWithText("AI 助手").assertIsDisplayed()
+        rule.onNodeWithText("更多插件").performClick()
+        rule.onNodeWithTag("market-installed").performClick()
+        rule.onNodeWithText("插件管理").assertIsDisplayed()
+    }
+
     @Test fun browseFromManagementAndInstallWithoutNetwork() {
         val plugin = XimeIndexSource.bundledPlugins(app).plugins.first { it.name == "AI 改写" }
         rule.setContent { XimeTheme { SettingsScreen(initialRoute = "plugins") } }

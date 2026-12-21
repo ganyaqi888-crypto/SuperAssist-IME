@@ -173,7 +173,7 @@ fun WebDavSettingsContent(onBack: () -> Unit) {
                         label = { Text("网盘里的文件夹") }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(enabled = busy == null, modifier = Modifier.testTag("webdav-save"), onClick = {
-                            val config = WebDav.Config(url.trim(), user.trim(), password, folder.trim().ifBlank { WebDav.DEFAULT_FOLDER })
+                            val config = WebDav.Config(url.trim(), user.trim(), password, folder.trim().ifBlank { WebDav.DEFAULT_FOLDER }, { com.kingzcheung.xime.cloud.CloudSelection.require(context, com.kingzcheung.xime.cloud.CloudProvider.WEBDAV) })
                             WebDav.save(context, config)
                             configured = config.configured
                             com.kingzcheung.xime.clipboard.sync.ClipboardRelayChannel.accountChanged(context)

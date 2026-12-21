@@ -134,7 +134,9 @@ class SpeechRecognitionManager(
 
         loadingCancelled = false
         stopAfterLoad = false
-        // A pending gesture may already have opened the mic. Quiet media as soon as voice is confirmed.
+        // Discard speculative audio if media began playing during the gesture. Reopen only
+        // after requesting focus, retaining the user's first words while the model loads.
+        if (audioFocus.deferUntilConfirmed()) startPreStart(confirmed = true)
         synchronized(this) { preStartedRecord?.let { audioFocus.acquire(it) } }
         FileLogger.i(TAG, "Starting speech recognition")
         setState(RecognitionState.PROCESSING)
@@ -340,22 +342,26 @@ class SpeechRecognitionManager(
     private val bluetoothMic by lazy { BluetoothMicRoute(context) }
     private fun bluetoothMicWanted() = com.kingzcheung.xime.settings.SettingsPreferences.isSttBluetoothMic(context)
 
-    fun startPreStart() {
+    fun startPreStart() = startPreStart(confirmed = loadPending && !loadingCancelled && !stopAfterLoad)
+
+    private fun startPreStart(confirmed: Boolean) {
+        if (loadPending && (stopAfterLoad || loadingCancelled || preStartedRecord != null)) return
         releasePreStart()
+        if (!confirmed && audioFocus.deferUntilConfirmed()) return
         if (released || recordingThread != null) return
         // 要用蓝牙耳机麦克风时不先开手机麦克风：先开的那支会被这次录音接着用。
         if (bluetoothMicWanted() && bluetoothMic.input() != null) return
         val record = createAudioRecord(PRE_START_BUFFER_SECS) ?: return
         try {
+            if (confirmed) audioFocus.acquire(record)
             record.startRecording()
             preStartedAtNs = System.nanoTime()
             synchronized(this) {
                 preStartedRecord = record
-                // The toolbar can request voice first, then open this mic while the model loads.
-                if (loadPending && !loadingCancelled && !stopAfterLoad) audioFocus.acquire(record)
             }
         } catch (error: Exception) {
             try { record.release() } catch (_: Exception) { }
+            audioFocus.release(record)
             Log.w(TAG, "Microphone pre-start failed", error)
             return
         }
@@ -740,7 +746,7 @@ class SpeechRecognitionManager(
                     bluetoothRouted = headset != null
                     createAudioRecord(preferred = headset)
                 }
-                    ?: if (stopRequested) return else error("麦克风打不开：请检查 CyIME 的录音权限，或关掉正在用麦克风的应用")
+                    ?: if (stopRequested) return else error("麦克风打不开：请检查 超级助手输入法 的录音权限，或关掉正在用麦克风的应用")
                 if (stopRequested) return
                 // 麦克风启动失败不能悄无声息地结束：报给用户（键盘上会显示）。
                 val started = microphone.start {

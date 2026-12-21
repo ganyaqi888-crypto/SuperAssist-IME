@@ -72,15 +72,17 @@ fun LibraryPanel(onClose: ()->Unit, onInsert: (String)->Unit, onAttachment:((Lib
     }
 }
 
+internal fun groupLabel(c: LibraryRecord) = "${kindLabels[LibraryGroups.scope(c)]} · ${c.title}"
+
 @Composable
 internal fun CategoryPicker(categories: List<LibraryRecord>, selected: String, onSelect:(String)->Unit, all: Boolean=false) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick={expanded=true}) { Text((if(all && selected=="*") "所有分类" else categories.firstOrNull{it.id==selected}?.title ?: "未分类")+" ▾",maxLines=1,overflow=TextOverflow.Ellipsis) }
+        TextButton(onClick={expanded=true}) { Text((if(all && selected=="*") "所有分类" else categories.firstOrNull{it.id==selected}?.let(::groupLabel) ?: "未分类")+" ▾",maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=146.dp)) }
         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
             if(all) DropdownMenuItem(text={Text("所有分类")},onClick={onSelect("*");expanded=false})
             DropdownMenuItem(text={Text("未分类")},onClick={onSelect("");expanded=false})
-            categories.forEach { c -> DropdownMenuItem(text={Text(c.title)},onClick={onSelect(c.id);expanded=false}) }
+            categories.forEach { c -> DropdownMenuItem(text={Text(groupLabel(c))},onClick={onSelect(c.id);expanded=false}) }
         }
     }
 }
@@ -88,21 +90,26 @@ internal fun CategoryPicker(categories: List<LibraryRecord>, selected: String, o
 @Composable
 internal fun ColumnScope.LibraryBrowser(compact:Boolean=false,onInsert:((String)->Unit)?=null,
     onPdfPage:((File,Int)->Unit)?=null,onAttachment:((LibraryRecord)->Unit)?=null,onEdit:((LibraryRecord)->Unit)?=null,onNew:(()->Unit)?=null,onCloud:(()->Unit)?=null,
-    resetToken:Int=0,onDetailChanged:((Boolean)->Unit)?=null) {
-    val context=LocalContext.current; val store=remember { LibraryStore.get(context) }
+    resetToken:Int=0,onDetailChanged:((Boolean)->Unit)?=null,suppliedStore:LibraryStore?=null,initialRevision:String?=null) {
+    val context=LocalContext.current
+    val initialized by produceState<LibraryStore?>(suppliedStore,suppliedStore,resetToken) { value=suppliedStore?:withContext(Dispatchers.IO){LibraryStore.get(context)} }
+    val store=suppliedStore ?: initialized
+    if(store==null) { Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){CircularProgressIndicator()};return }
     val heads by store.heads.collectAsState(); val status by store.status.collectAsState(); val busy by store.busy.collectAsState()
     val scope=rememberCoroutineScope()
     var category by remember { mutableStateOf("*") }; var kind by remember { mutableStateOf("") }; var search by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<LibraryRecord?>(null) }; var error by remember { mutableStateOf("") }
     var compactMenu by remember { mutableStateOf("") }
-    LaunchedEffect(resetToken){selected=null;compactMenu=""}
+    LaunchedEffect(resetToken,initialRevision){selected=heads.firstOrNull{it.revision==initialRevision&&!it.deleted};compactMenu=""}
     LaunchedEffect(selected?.revision){onDetailChanged?.invoke(selected!=null)}
     var cachedTick by remember { mutableIntStateOf(0) }
-    val categories=heads.filter { it.kind=="category" && !it.deleted }.distinctBy{it.id}.sortedBy{it.title}
+    val categories=remember(heads,kind) { LibraryGroups.active(heads,kind) }
+    val ids=remember(categories) { categories.mapTo(hashSetOf()) { it.id } }
+    LaunchedEffect(ids,category) { if(category!="" && category!="*" && category !in ids) category="*" }
     val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while(true) { LibrarySync.auto(context);delay(30000) }
+            while(true) { LibrarySync.auto(store);delay(30000) }
         }
     }
     fun useRecord(r:LibraryRecord) {
@@ -122,6 +129,19 @@ internal fun ColumnScope.LibraryBrowser(compact:Boolean=false,onInsert:((String)
         if(!compact) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             TextButton(onClick={selected=null;error=""}) { Text("返回列表") }
             onEdit?.let { TextButton(onClick={it(r);selected=null}) { Text("编辑") } }
+        }
+        if(store.clipboard) {
+            var saving by remember(r.revision){mutableStateOf(false)}
+            Button(enabled=!saving,onClick={scope.launch {
+                saving=true
+                try {
+                    if(r.hash.isNotEmpty() && store.file(r)==null) LibrarySync.fetch(store,r)
+                    withContext(Dispatchers.IO){store.favorite(r)}
+                    LibrarySync.auto(context)
+                    android.widget.Toast.makeText(context,"已独立收藏到资料库",android.widget.Toast.LENGTH_SHORT).show()
+                } catch(e:Exception) { error="收藏未完成：${e.message}" }
+                finally {saving=false}
+            }}) {Text(if(saving) "正在收藏…" else "收藏到资料库")}
         }
         var file by remember(r.revision){mutableStateOf(store.file(r))}
         var loading by remember(r.revision){mutableStateOf(r.kind!="text"&&file==null)}
@@ -148,7 +168,7 @@ internal fun ColumnScope.LibraryBrowser(compact:Boolean=false,onInsert:((String)
     if(!compact) OutlinedTextField(value=search,onValueChange={search=it},label={Text("搜索标题、正文或文件名")},singleLine=true,modifier=Modifier.fillMaxWidth())
     Row(Modifier.fillMaxWidth().then(if(compact)Modifier.height(48.dp)else Modifier),horizontalArrangement=Arrangement.SpaceBetween) {
         if(compact) TextButton(onClick={compactMenu=if(compactMenu=="category") "" else "category"}) {
-            Text((if(category=="*") "所有分类" else categories.firstOrNull{it.id==category}?.title?:"未分类")+" ▾",maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=140.dp))
+            Text((if(category=="*") "所有分类" else categories.firstOrNull{it.id==category}?.let(::groupLabel)?:"未分类")+" ▾",maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=140.dp))
         } else CategoryPicker(categories,category,{category=it},all=true)
         if(compact) {
             TextButton(onClick={compactMenu=if(compactMenu=="kind") "" else "kind"}){Text("${kindLabels[kind]} ▾")}
@@ -157,7 +177,7 @@ internal fun ColumnScope.LibraryBrowser(compact:Boolean=false,onInsert:((String)
         TextButton(enabled=!busy,onClick={if(!store.prefs.getBoolean("sync",false)) { if(onCloud!=null) onCloud() else LibraryActivity.open(context,true) } else scope.launch { LibrarySync.sync(store) }}) { Text(if(busy) "同步中" else "同步") }
     }
     if(compact&&compactMenu.isNotEmpty()) {
-        val options=if(compactMenu=="kind")kindLabels.toList() else listOf("*" to "所有分类","" to "未分类")+categories.map{it.id to it.title}
+        val options=if(compactMenu=="kind")kindLabels.toList() else listOf("*" to "所有分类","" to "未分类")+categories.map{it.id to groupLabel(it)}
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(options,key={it.first}){(key,label)->TextButton(onClick={if(compactMenu=="kind")kind=key else category=key;compactMenu=""},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
                 Text((if(key==if(compactMenu=="kind")kind else category)"✓  " else "")+label,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -171,7 +191,7 @@ internal fun ColumnScope.LibraryBrowser(compact:Boolean=false,onInsert:((String)
     if(!compact||status.startsWith("同步未完成")) Text(status,style=MaterialTheme.typography.labelSmall,maxLines=if(compact)1 else 2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(bottom=4.dp))
     if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     val visible=heads.filter { !it.deleted && it.kind!="category" && (kind.isEmpty()||it.kind==kind) &&
-        (category=="*" || it.category==category || (category.isEmpty() && categories.none {c->c.id==it.category})) &&
+        (category=="*" || it.category==category || (category.isEmpty() && it.category !in ids)) &&
         (search.isBlank() || listOf(it.title,it.text,it.filename).any {s->s.contains(search,true)}) }
     if(visible.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth()) { Text(if(heads.none{!it.deleted&&it.kind!="category"}) "还没有常用资料\n从其他应用分享给「${androidx.compose.ui.res.stringResource(com.kingzcheung.xime.R.string.library_share_label)}」，或在管理中添加" else "没有匹配的资料",Modifier.padding(16.dp)) }
     else LazyVerticalGrid(columns=GridCells.Fixed(2),modifier=Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {

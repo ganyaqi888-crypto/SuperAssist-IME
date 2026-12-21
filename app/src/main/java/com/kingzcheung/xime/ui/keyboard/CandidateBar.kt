@@ -534,7 +534,7 @@ fun CandidateBar(
     val learningPopup = englishLearning != null &&
         SettingsPreferences.getPrefsPublic(LocalContext.current).getBoolean("english_learning_enabled", false) &&
         learningMode != com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN &&
-        page is KeyboardPage.Main && !directEnglishInput && showPreeditPreview
+        page is KeyboardPage.Main && showPreeditPreview
     val showPreedit = !learningPopup && showPreeditPreview && showInputTextRow && preeditText.isNotEmpty() &&
         previewPrefs.showCodeInCandidateBar
     // 分体时工具栏和候选栏也分到中缝两侧；剪贴板预览与自动填充建议仍是整条。

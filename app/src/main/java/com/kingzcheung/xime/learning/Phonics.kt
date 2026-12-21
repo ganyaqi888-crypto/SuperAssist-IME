@@ -14,7 +14,7 @@ object Phonics {
         when (p) { "AH0" -> "ə"; "ER0" -> "ɚ"; else -> ipa[p.trimEnd('0','1','2')] ?: "?" }
     }
     private val rules = mapOf(
-        "a" to "AE|EY|AH|AA|AO", "e" to "EH|IY|AH|IH", "i" to "IH|AY|IY", "o" to "AA|AO|OW|AH|UW", "u" to "AH|UW|UH|Y UW", "y" to "Y|IY|AY|IH",
+        "a" to "AE|EY|AH|AA|AO", "e" to "EH|IY|AH|IH", "i" to "IH|AY|IY|AH", "o" to "AA|AO|OW|AH|UW", "u" to "AH|UW|UH|Y UW", "y" to "Y|IY|AY|IH",
         "b" to "B", "c" to "K|S", "d" to "D", "f" to "F", "g" to "G|JH", "h" to "HH", "j" to "JH", "k" to "K", "l" to "L", "m" to "M", "n" to "N", "p" to "P", "q" to "K", "r" to "R", "s" to "S|Z", "t" to "T", "v" to "V", "w" to "W", "x" to "K S|G Z", "z" to "Z",
         "sh" to "SH", "ch" to "CH|K|SH", "th" to "TH|DH", "ph" to "F", "wh" to "W|HH", "ng" to "NG", "ck" to "K", "qu" to "K W", "tch" to "CH", "dge" to "JH",
         "ai" to "EY", "ay" to "EY", "ee" to "IY", "ea" to "IY|EH|EY", "oa" to "OW", "ow" to "OW|AW", "oo" to "UW|UH", "ou" to "AW|AH|UW|OW", "oi" to "OY", "oy" to "OY", "au" to "AO", "aw" to "AO", "igh" to "AY", "ie" to "AY|IY", "ue" to "UW", "ew" to "UW|Y UW",

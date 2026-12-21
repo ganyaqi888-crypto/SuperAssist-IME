@@ -80,9 +80,15 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
     val context = LocalContext.current.applicationContext
     val colors = MaterialTheme.colorScheme
     val englishScroll = rememberScrollState()
-    val hasTranslation = result.english.isNotBlank() && !result.pending && result.error.isBlank()
-    val showingExample = !result.pending && result.error.isBlank() && result.english.isBlank()
+    var speedMenu by remember { mutableStateOf(false) }
+    val hasTranslation = result.ready
+    var wantChinese by remember(result.source) { mutableStateOf(false) }
+    val checkChinese = wantChinese
+    val chineseScroll = rememberScrollState()
+    // Keep the idle strip quiet; learning content comes only from actual input.
+    val showingExample = false
     val displayEnglish = if (showingExample) EXAMPLE_ENGLISH else result.english.takeIf { hasTranslation }.orEmpty()
+    val preview = remember(displayEnglish) { if (displayEnglish.length > 1800) displayEnglish.take(1800).dropLastWhile { it.isHighSurrogate() } + "…（仅预览，双击填入全文）" else displayEnglish }
     var table by remember { mutableStateOf(pronunciationTable) }
     var dictionaryFailed by remember { mutableStateOf(false) }
     LaunchedEffect(context) {
@@ -95,7 +101,7 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
     LaunchedEffect(displayEnglish, table) {
         if (displayEnglish.isEmpty()) return@LaunchedEffect
         try {
-            inlineWords = withContext(Dispatchers.Default) { InlinePronunciation.sentence(displayEnglish, table.orEmpty()) }
+            inlineWords = withContext(Dispatchers.Default) { InlinePronunciation.sentence(preview, table.orEmpty()) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { inlineWords = null }
     }
@@ -110,23 +116,81 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
     Column(Modifier.fillMaxWidth().background(colors.surface)
         .testTag("english-learning")) {
         Row(Modifier.fillMaxWidth().height(rowHeight.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).combinedClickable(enabled = hasTranslation || showingExample,
-                onClickLabel = "朗读英语",
+            Box(Modifier.size(44.dp).combinedClickable(
+                onClickLabel = "朗读英语", onLongClickLabel = "选择朗读速度",
+                onLongClick = { speedMenu = true },
                 onClick = { if (showingExample) controller.speakExample() else controller.speak() })
                 .semantics { contentDescription = "朗读英语" }.testTag("learning-speaker"),
                 contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.VolumeUp, null, tint = if (hasTranslation || showingExample) colors.onSurface else colors.onSurfaceVariant)
+                // IME menus must not take focus away from the editor: a focusable
+                // popup triggers an input-view restart and dismisses itself immediately.
+                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false },
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = false)) {
+                    EnglishSpeechSpeed.entries.forEach { speed ->
+                        val selectedSpeed = controller.speechSpeed() == speed
+                        DropdownMenuItem(
+                            text = { Text(speed.label) },
+                            leadingIcon = { RadioButton(selected = selectedSpeed, onClick = null) },
+                            modifier = Modifier.semantics { selected = selectedSpeed },
+                            onClick = { controller.setSpeechSpeed(speed); speedMenu = false })
+                    }
+                }
             }
-            Column(Modifier.weight(1f).fillMaxHeight().combinedClickable(enabled = hasTranslation,
-                onClickLabel = "双击英文替换输入框", onClick = {}, onDoubleClick = { controller.replace() },
-                onLongClickLabel = "长按发送英文", onLongClick = { controller.replace(send=true) })
+            if (checkChinese || result.corrected.isNotEmpty()) {
+                Text(if (checkChinese) "看英文" else if (result.reviewed) "中文校对" else "本地校对", color = colors.primary,
+                    fontSize = 13.sp, maxLines = 1, modifier = Modifier.clickable {
+                        wantChinese = !checkChinese
+                    }.padding(horizontal = 5.dp, vertical = 9.dp))
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().combinedClickable(enabled = checkChinese || hasTranslation || result.error.isNotEmpty(),
+                onClickLabel = "双击译文替换输入框", onClick = { if (!checkChinese && result.error.isNotEmpty()) controller.refresh(force = true) }, onDoubleClick = { controller.replace(chinese = checkChinese, displayed = result) },
+                onLongClickLabel = if (checkChinese) "采用校对后的中文" else if (result.manual || result.translation.length > 2048) "长按填入全文" else "长按发送译文", onLongClick = { controller.replace(send=!result.manual && result.translation.length <= 2048, chinese = checkChinese, displayed = result) })
                 .testTag("learning-english"), verticalArrangement = Arrangement.Center) {
-                if (displayEnglish.isNotEmpty()) {
+                if (checkChinese && result.corrected.isEmpty()) {
+                    Text("复核后无需修改中文", color = colors.onSurfaceVariant, fontSize = 14.sp)
+                } else if (checkChinese) {
+                    val changes = remember(result.corrected) {
+                        val start = result.source.commonPrefixWith(result.corrected).length
+                        val end = (result.corrected.length - result.source.commonSuffixWith(result.corrected).length).coerceAtLeast(start)
+                        val from = (start - 14).coerceAtLeast(0)
+                        val until = (from + 1800).coerceAtMost(result.corrected.length)
+                        buildAnnotatedString {
+                            if (from > 0) append("…")
+                            append(inlineEnglishDisplay(result.corrected.substring(from, start)))
+                            withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold)) {
+                                append(inlineEnglishDisplay(result.corrected.substring(start, minOf(end, until))))
+                            }
+                            if (end < until) append(inlineEnglishDisplay(result.corrected.substring(end, until)))
+                            if (until < result.corrected.length) append("…")
+                        }
+                    }
+                    Text(changes, color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1,
+                        softWrap = false, style = compactTextStyle, modifier = Modifier.horizontalScroll(chineseScroll))
+                    Text("双击采用中文全文，不发送", color = colors.primary, fontSize = 11.sp,
+                        lineHeight = 14.sp, maxLines = 1, style = compactTextStyle)
+                } else if (result.referenceOnly || (result.ready && result.reverse)) {
+                    Text(result.translation.take(1800).replace('\n', ' '), color = if (result.referenceOnly) colors.onSurfaceVariant else colors.onSurface,
+                        fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false, style = compactTextStyle,
+                        modifier = Modifier.horizontalScroll(englishScroll))
+                    val label = when {
+                        result.error.isNotBlank() -> "仅预译 · " + result.error
+                        result.reviewing -> "预译 · AI 校译中"
+                        result.pending -> "本地预译 · 等待定稿"
+                        result.manual -> "核对后手动发送"
+                        result.reviewed -> "AI 英译中 · 双击替换"
+                        else -> "离线英译中 · 双击替换"
+                    }
+                    Text(label, color = if (result.error.isBlank()) colors.primary else colors.error,
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, style = compactTextStyle)
+                } else if (displayEnglish.isNotEmpty()) {
                     Row(Modifier.horizontalScroll(englishScroll), verticalAlignment = Alignment.Top) {
+                        Text(if (result.manual && result.ready) (if (result.reviewed) "AI · 手动发送  " else "离线 · 手动发送  ") else if (result.reviewed) "AI  " else "离线  ", color = colors.primary, fontSize = 12.sp, style = compactTextStyle)
                         val words = inlineWords
                         if (words == null) {
                             Column {
-                                Text(inlineEnglishDisplay(displayEnglish), color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp,
+                                Text(inlineEnglishDisplay(preview), color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp,
                                     maxLines = 1, softWrap = false, style = compactTextStyle)
                                 // Reserve the hint line while background pronunciation alignment is pending.
                                 Text("", fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, style = compactTextStyle)
@@ -148,7 +212,12 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
                         }
                     }
                 } else {
-                    Text(if (result.pending) "正在本地翻译…" else result.error,
+                    Text(when {
+                        result.reviewing -> "AI 正在校译全文" + if (result.progress > 0) " " + result.progress + "%" else ""
+                        result.error.isNotEmpty() -> result.error
+                        result.pending -> "本地预译中"
+                        else -> result.error
+                    },
                         color = if (result.error.isNotEmpty()) colors.error else colors.onSurface, fontSize = 15.sp,
                         lineHeight = 19.sp, maxLines = 1, softWrap = false, style = compactTextStyle,
                         modifier = Modifier.horizontalScroll(englishScroll))
@@ -197,7 +266,7 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
             val lesson by controller.lesson
             val lessonEnglish by controller.lessonEnglish
             val lessonLoading by controller.lessonLoading
-            val localLesson = remember(displayEnglish) { LearningLesson.localLesson(displayEnglish) }
+            val localLesson = remember(displayEnglish) { LearningLesson.localLesson(preview) }
             val currentLesson = lesson.takeIf { lessonEnglish == displayEnglish } ?: localLesson
             val currentLessonLoading = lessonLoading && lessonEnglish == displayEnglish
             var entries by remember(displayEnglish) { mutableStateOf<List<Phonics.Entry>?>(null) }
@@ -208,7 +277,7 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
                 val loaded = table ?: return@LaunchedEffect
                 try {
                     entries = withContext(Dispatchers.Default) {
-                        Phonics.words(displayEnglish).map { Phonics.entry(it, loaded) }
+                        Phonics.words(preview).map { Phonics.entry(it, loaded) }
                     }
                     failed = false
                 } catch (cancelled: CancellationException) { throw cancelled }
@@ -232,13 +301,13 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
                     .verticalScroll(if (showWordDetails) wordScroll else sentenceScroll)
                     .padding(horizontal = 10.dp, vertical = 6.dp)) {
                     if (!showWordDetails) {
-                        Text(displayEnglish, fontSize = 16.sp, lineHeight = 22.sp,
+                        Text(preview, fontSize = 16.sp, lineHeight = 22.sp,
                             fontWeight = FontWeight.Medium, color = colors.onSurface)
                         Spacer(Modifier.height(6.dp))
-                        TextButton(enabled = (hasTranslation || showingExample) && !currentLessonLoading,
+                        TextButton(enabled = (hasTranslation || showingExample) && displayEnglish.length <= LearningLesson.MAX_INPUT_CHARACTERS && !currentLessonLoading,
                             onClick = { controller.requestLesson(displayEnglish) },
                             modifier = Modifier.testTag("learning-ai-lesson")) { Text("AI 讲解") }
-                        Text("使用 AI 全能助手的接口，仅发送当前英文", fontSize = 12.sp,
+                        Text(if (displayEnglish.length > LearningLesson.MAX_INPUT_CHARACTERS) "长文仅预览，AI 讲解限 2048 字" else "使用 AI 全能助手的接口，仅发送当前英文", fontSize = 12.sp,
                             lineHeight = 17.sp, color = colors.onSurfaceVariant)
                         if (currentLessonLoading) {
                             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -256,7 +325,7 @@ fun EnglishLearningRow(controller: EnglishLearningController?, pinyin: String = 
                                 color = if (currentLesson.status == LearningLesson.Status.ERROR) colors.error else colors.onSurfaceVariant)
                         } else Text("查看中文含义、句子结构和表达用法。", fontSize = 13.sp, color = colors.onSurfaceVariant)
                     } else {
-                        Text("美式词典发音 · 字母组合对齐（不是音节切分）", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        Text("美式词典发音 · 中文为近似拟音；≈ 表示词典有多种读法，请结合听音。颜色仅用于可对齐的发音组合。", fontSize = 12.sp, color = colors.onSurfaceVariant)
                         if (entries == null) Text(if (failed || dictionaryFailed) "发音词典暂不可用" else "加载本地发音词典…")
                         entries.orEmpty().forEach { entry ->
                             Column(Modifier.fillMaxWidth().clickable(enabled = hasTranslation || showingExample) {

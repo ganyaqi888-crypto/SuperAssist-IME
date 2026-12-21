@@ -149,8 +149,26 @@ class FourteenCornerHintsRenderTest {
         rule.onNodeWithTag("symbol-target:k14", true).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("symbol-editor-key:qw", true).assertExists()
-        assertTrue(rule.onAllNodesWithText("QW", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        rule.onNodeWithText("中文14键").assertExists()
-        shot(out, "editor-14", "editor-body")
+        // Default labels are lowercase. The Chinese-only setting must update this editor live.
+        val prefs = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(app)
+        val global = KeyboardInputPreferences.UPPERCASE_KEY_LABELS_KEY
+        val chinese = KeyboardInputPreferences.CHINESE_UPPERCASE_KEY_LABELS_KEY
+        val before = listOf(global,chinese).associateWith { if (prefs.contains(it)) prefs.getBoolean(it,false) else null }
+        try {
+            rule.runOnIdle { prefs.edit().putBoolean(global,false).putBoolean(chinese,false).apply() }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodesWithText("qw", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+            rule.runOnIdle { prefs.edit().putBoolean(chinese,true).apply() }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodesWithText("QW", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+            rule.onNodeWithText("中文14键").assertExists()
+            shot(out, "editor-14", "editor-body")
+        } finally {
+            rule.runOnIdle {
+                val restore = prefs.edit()
+                before.forEach { (k,v) -> if (v==null) restore.remove(k) else restore.putBoolean(k,v) }
+                restore.apply()
+            }
+        }
     }
 }

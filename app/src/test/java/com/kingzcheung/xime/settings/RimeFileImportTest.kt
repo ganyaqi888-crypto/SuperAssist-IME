@@ -34,16 +34,28 @@ class RimeFileImportTest {
     private val schema = "schema:\n  schema_id: example\n  name: 示例\n  version: '1.0'\n"
 
     @Test fun missingCompanionsAreNamedInTheImportReport() {
+        // "stroke" is bundled with this IME. Only genuinely missing companions belong in the report.
+        val dir = SchemaManager.getRimeDir(app).apply { mkdirs() }
+        val present = "qa_existing_dep"
+        val missing = "qa_absent_dep"
+        val dictionary = "qa_absent_dict"
+        File(dir, "$present.schema.yaml").writeText("schema:\n  schema_id: $present\n  name: Existing\n")
+        for (prefix in listOf("", "build/")) {
+            assertFalse(File(dir, "$prefix$missing.schema.yaml").exists())
+            assertFalse(File(dir, "$prefix$dictionary.dict.yaml").exists())
+            assertFalse(File(dir, "$prefix$dictionary.table.bin").exists())
+        }
         val file = File(app.cacheDir, "example.schema.yaml").apply {
-            writeText(schema + "  dependencies: [stroke]\ntranslator:\n  dictionary: words # 主词库\n")
+            writeText(schema + "  dependencies: [$missing, $present]\ntranslator:\n  dictionary: $dictionary # 主词库\n")
         }
         rule.setContent { XimeTheme { SchemaSettingsContent(onBack = {}) } }
         rule.runOnIdle {
             ViewModelProvider(rule.activity)[SchemaSettingsViewModel::class.java].importSchemaFile(Uri.fromFile(file))
         }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("方案导入结果").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("words.dict.yaml", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("stroke.schema.yaml", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("$dictionary.dict.yaml", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("$missing.schema.yaml", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("$present.schema.yaml", substring = true).assertDoesNotExist()
         System.getenv("CYIME_RENDER_OUT")?.let { dir ->
             val view = ShadowDialog.getLatestDialog().window!!.decorView
             val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

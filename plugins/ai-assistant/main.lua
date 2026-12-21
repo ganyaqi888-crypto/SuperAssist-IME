@@ -1,4 +1,4 @@
--- AI 全能助手 0.1.5 — GPL-3.0-or-later, community plugin, not an official CyIME release.
+-- AI 全能助手 0.1.6 — GPL-3.0-or-later, community plugin, not an official CyIME release.
 local api=require("api")
 local calc=require("calc")
 local skills=require("skills")
@@ -269,10 +269,14 @@ function plugin.getPanelState(text)
     return {inputText=input,ui=ui,items=items,loading=false}
   end
   local s=current()
-  -- Keep the captured application text above all skill/prompt choices.
-  node("section",nil,editTarget=="copy" and "复制结果" or "输入框原文／本轮问题")
-  node("textarea","host:edit",nil,editTarget=="copy" and result or input)
-  ui[#ui].placeholder=editTarget=="copy" and "暂无结果" or "点这里输入问题，或编辑已识别的原文"
+  if editTarget=="copy" or trim(input)=="" then
+    node("section",nil,editTarget=="copy" and "复制结果" or "本轮问题")
+    node("textarea","host:edit",nil,editTarget=="copy" and result or input)
+    ui[#ui].placeholder=editTarget=="copy" and "暂无结果" or "点这里输入问题，或先在聊天框打字"
+  else
+    node("section",nil,"当前草稿 · 改写类技能生成后直接填回原处，可撤销，不发送")
+    say(input)
+  end
   button("toggleSkills",s and ("技能："..s.name..(showSkills and " ▴" or " ▾")) or "选择技能 ▾")
   if showSkills then
     local list,err=skills.read()
@@ -283,7 +287,7 @@ function plugin.getPanelState(text)
   end
   if editTarget=="copy" then say("点文本栏后长按全选复制；原版宿主不支持一键复制。"); button("endCopy","返回问题")
   else
-    button("run",s and s.mode=="calc" and "本地计算" or (result~="" and "重新生成" or "生成答案"))
+    button("run",s and s.mode=="calc" and "本地计算" or (s and s.mode=="rewrite" and "改写并填入" or (result~="" and "重新生成" or "生成答案")))
     if s and s.mode=="calc" then button("propose","AI 拟定算式") end
   end
   if notice~="" then say(notice) end
@@ -299,10 +303,11 @@ function plugin.getPanelState(text)
     if nativeResultActions() or cfg("enhancedHost","false")=="true" then
       button("host:result:copy:answer","复制回复")
       button("host:result:insert:answer","光标处插入")
+      if s and s.mode=="rewrite" then button("host:draft:undo","撤销本次改写") end
       button("host:result:replace:answer","替换原文")
     else button("copyEditor","复制回复：打开文本栏") end
     say(result)
-    say("以下结果卡片点击才上屏：有原文时替换，空输入框时插入。不会发送消息。")
+    say(s and s.mode=="rewrite" and "改写只填入原草稿。请核对后自行发送。" or "点结果卡片填入，不会发送消息。")
     items={{id="answer",text=result,insertText=result}}
   elseif notice=="" and not calcProposal then
     say("尚未生成：点「技能 ▾」选择后自动生成；也可点生成答案使用当前技能。")

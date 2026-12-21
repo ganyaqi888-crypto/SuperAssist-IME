@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
@@ -106,7 +105,7 @@ import com.kingzcheung.xime.viewmodel.SchemaMarketUiState
 import com.kingzcheung.xime.viewmodel.SchemaMarketViewModel
 
 /**
- * 扩展：方案、模型、插件的统一入口，三页左右滑动。
+ * 扩展：方案、模型、AI 助手的统一入口，三页左右滑动。
  * 右上角按当前页进入对应的本地管理。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,7 +114,7 @@ fun MarketHubContent(
     onBack: () -> Unit,
     onNavigateToDetail: (String) -> Unit = {},
     onNavigateToModelDetail: (String) -> Unit = {},
-    onNavigateToPluginDetail: (String) -> Unit = {},
+    onNavigateToPluginMarket: () -> Unit = {},
     onNavigateToPlugins: () -> Unit = {},
     onNavigateToLocal: () -> Unit = {},
     onNavigateToModelLocal: () -> Unit = {},
@@ -138,12 +137,12 @@ fun MarketHubContent(
                     }
                 },
                 actions = {
-                    TextButton(modifier = Modifier.testTag("market-installed"), onClick = when (tabIndex) {
+                    TextButton(modifier = Modifier.testTag(if (tabIndex == 2) "market-more" else "market-installed"), onClick = when (tabIndex) {
                         0 -> onNavigateToLocal
                         1 -> onNavigateToModelLocal
-                        else -> onNavigateToPlugins
+                        else -> onNavigateToPluginMarket
                     }) {
-                        Text("已安装", style = MaterialTheme.typography.labelMedium)
+                        Text(if (tabIndex == 2) "更多插件" else "已安装", style = MaterialTheme.typography.labelMedium)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -172,7 +171,7 @@ fun MarketHubContent(
                 Tab(
                     selected = tabIndex == 2,
                     onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
-                    text = { Text("插件") },
+                    text = { Text("AI 助手") },
                 )
             }
             androidx.compose.foundation.pager.HorizontalPager(
@@ -188,7 +187,7 @@ fun MarketHubContent(
                     1 -> ModelsMarketTab(
                         onNavigateToDetail = onNavigateToModelDetail,
                     )
-                    else -> PluginsMarketTab(onNavigateToPluginDetail)
+                    else -> if (tabIndex == 2) AssistantSettingsTab(onNavigateToPlugins)
                 }
             }
         }
@@ -334,7 +333,7 @@ private fun SchemesMarketTab(
                         item {
                             Spacer(Modifier.height(8.dp))
                             val updatedAt = uiState.updatedAt.takeIf { it.isNotBlank() }
-                            val sourceLabel = if (uiState.source.isNotBlank()) "来源：${uiState.source}" else "来自 CyIME 官方源"
+                            val sourceLabel = if (uiState.source.isNotBlank()) "来源：${uiState.source}" else "来自 超级助手输入法 官方源"
                             val footerText = buildString {
                                 append("共 ${uiState.filteredSchemes.size} 个方案($sourceLabel")
                                 if (updatedAt != null) append(" · 更新于 $updatedAt")
@@ -517,6 +516,7 @@ private fun ModelsMarketTab(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item { RestoreModelsCard() }
                 when {
                     uiState.isLoading && uiState.models.isEmpty() -> item {
                         MarketCenterBox(

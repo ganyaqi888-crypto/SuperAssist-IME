@@ -20,12 +20,12 @@ internal class RecordingAudioOwner(initial: AudioRecord? = null) {
         }
     }
 
-    fun start(onStarted: () -> Unit = {}): Boolean = synchronized(lock) {
+    fun start(beforeCapture: () -> Unit = {}): Boolean = synchronized(lock) {
         val current = record
         if (closed || current == null) return false
+        // Hold the same lock through focus acquisition and capture startup.
+        beforeCapture()
         if (current.recordingState != AudioRecord.RECORDSTATE_RECORDING) current.startRecording()
-        // Complete capture startup before a concurrent close can restore the media volume.
-        onStarted()
         true
     }
 

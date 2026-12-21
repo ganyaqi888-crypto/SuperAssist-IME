@@ -309,6 +309,7 @@ class T9InputController(
         }
     }
 
+    private val omissionPause = com.kingzcheung.xime.service.OmissionPause()
     private var refinementPoll: Runnable? = null
     private fun rawDigitsForSpelling(input: String, panel: LeftPanelInfo) =
         input.length in 6..32 && panel.selectedPinyin.isEmpty() && !panel.leftLocked &&
@@ -316,8 +317,13 @@ class T9InputController(
 
     private fun scheduleRefinement(revision: Long, generation: Long, admission: Long, epoch: Long,
                                    data: T9RefreshData, attempt: Int = 0) {
-        refinementPoll?.let(mainHandler::removeCallbacks)
         if (attempt >= 40 || !accepts(admission, epoch) || generation != uiGeneration.get()) return
+        refinementPoll?.let(mainHandler::removeCallbacks)
+        val length = data.result.inputText.length
+        val now = android.os.SystemClock.uptimeMillis()
+        if (attempt == 0) omissionPause.onComposition(length, now)
+        val spelling = rawDigitsForSpelling(data.result.inputText, data.panel) &&
+            omissionPause.withinBudget(length, now)
         val ownerContext = captureInputContext()
         val poll = Runnable {
             if (!accepts(admission, epoch) || generation != uiGeneration.get()) return@Runnable
@@ -330,8 +336,13 @@ class T9InputController(
                         return@withContext
                     }
                     val ranked = if (state == 2) rimeEngine.refineQueuedT9Result(revision) else null
-                    val edited = rawDigitsForSpelling(data.result.inputText, data.panel) &&
-                        rimeEngine.refineOmission(ranked?.engineRevision ?: revision)
+                    val edited = spelling && run {
+                        val begin = android.os.SystemClock.uptimeMillis()
+                        val changed = rimeEngine.refineOmission(ranked?.engineRevision ?: revision)
+                        val finish = android.os.SystemClock.uptimeMillis()
+                        mainHandler.post { omissionPause.onRefined(length, finish - begin, finish) }
+                        changed
+                    }
                     if (edited || ranked != null) {
                         refreshOnBackground(result = if (edited) null else ranked, admission = admission,
                             epoch = epoch, refineWhenIdle = false)
@@ -340,7 +351,7 @@ class T9InputController(
             }
         }
         refinementPoll = poll
-        mainHandler.postDelayed(poll, 100)
+        mainHandler.postDelayed(poll, if (attempt == 0 && spelling) omissionPause.delayMs() else 100L)
     }
 
     /** 一次 flush 后取回的全部刷新数据（composition 全量 + 左栏面板 + 首音节候选）。 */

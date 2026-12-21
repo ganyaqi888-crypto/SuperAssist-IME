@@ -25,7 +25,16 @@ object InlinePronunciation {
     // Semantic heteronyms (read, lead, live, bass, bow, wind...) are deliberately absent.
     private val conversationalReadings = mapOf(
         "good" to "G UH1 D", "fine" to "F AY1 N", "nice" to "N AY1 S", "hello" to "HH AH0 L OW1",
-        "am" to "AE1 M", "are" to "AA1 R"
+        "am" to "AE1 M", "are" to "AA1 R",
+        "the" to "DH AH0", "is" to "IH1 Z", "it" to "IH1 T", "in" to "IH1 N",
+        "and" to "AE1 N D", "can" to "K AE1 N", "did" to "D IH1 D", "does" to "D AH1 Z",
+        "has" to "HH AE1 Z", "for" to "F AO1 R", "that" to "DH AE1 T", "this" to "DH IH1 S",
+        "to" to "T UW1", "today" to "T AH0 D EY1", "tomorrow" to "T AH0 M AA1 R OW2",
+        "english" to "IH1 NG G L IH0 SH", "really" to "R IY1 L IY0", "want" to "W AA1 N T",
+        "was" to "W AA1 Z", "will" to "W IH1 L", "with" to "W IH1 DH", "your" to "Y AO1 R",
+        "what" to "W AH1 T", "when" to "W EH1 N", "where" to "W EH1 R", "why" to "W AY1",
+        "we'll" to "W IY1 L", "i'm" to "AY1 M", "don't" to "D OW1 N T",
+        "yesterday" to "Y EH1 S T ER0 D EY2", "our" to "AW1 ER0", "on" to "AA1 N"
     ).mapValues { it.value.split(' ') }
     private val onsetSounds = setOf("pl", "bl", "kl", "ɡl", "fl", "sl", "pɹ", "bɹ", "tɹ", "dɹ", "kɹ", "ɡɹ", "fɹ", "θɹ",
         "kw", "tw", "dw", "sw", "sp", "st", "sk", "sm", "sn", "spl", "spɹ", "stɹ", "skɹ", "skw")
@@ -76,9 +85,10 @@ object InlinePronunciation {
         val preferred = article ?: conversationalReadings[key]?.takeIf { it in entries }
         val selected = preferred ?: entries.first()
         val distinct = entries.distinct()
-        if (preferred == null && distinct.size > 1) return plain(true)
+        val ambiguous = preferred == null && distinct.size > 1
         val chunks = readingChunks(text, key, selected)
-        return Word(text, chunks, chineseHint(selected), 0, text.length, TokenKind.WORD)
+        val hint = chineseHint(selected)
+        return Word(text, chunks, hint?.let { if (ambiguous) "≈$it" else it }, 0, text.length, TokenKind.WORD, ambiguous)
     }
 
     private fun valid(phones: List<String>) = phones.size in 1..64 && phones.any { bare(it) in vowels } &&
@@ -93,7 +103,10 @@ object InlinePronunciation {
         val aligned = Phonics.align(key, phones)
         if (aligned.isEmpty() || aligned.joinToString("") { it.letters } != key) return listOf(text)
         val vowelUnits = aligned.indices.filter { aligned[it].kind == "元音组合" }
-        if (vowelUnits.size != nuclei.size) return listOf(text)
+        if (vowelUnits.size != nuclei.size) {
+            var offset = 0
+            return aligned.map { unit -> text.substring(offset, offset + unit.letters.length).also { offset += unit.letters.length } }
+        }
         val starts = IntArray(aligned.size)
         for (i in 1 until aligned.size) starts[i] = starts[i - 1] + aligned[i - 1].letters.length
         val cuts = ArrayList<Int>()
@@ -124,6 +137,21 @@ object InlinePronunciation {
     // Reviewed whole-pronunciation approximations: deliberately no general coda-to-extra-vowel rule.
     // These apply only after a dictionary reading has been checked; heteronyms still remain unhinted.
     private val wholeHints = mapOf(
+        "DH AH" to "德", "IH Z" to "伊兹", "IH T" to "伊特", "IH N" to "因",
+        "AE N D" to "安德", "K AE N" to "坎", "K AE N T" to "坎特", "K UH D" to "库德",
+        "D IH D" to "迪德", "D AH Z" to "达兹", "HH AE Z" to "海兹", "F AO R" to "佛尔",
+        "DH AE T" to "泽特", "DH IH S" to "泽斯", "DH IY Z" to "迪兹", "DH OW Z" to "兜兹",
+        "DH EY" to "贼", "W AA Z" to "沃兹", "W ER" to "沃尔", "W IH L" to "威尔",
+        "W IH DH" to "威兹", "W UH D" to "伍德", "SH UH D" to "舒德",
+        "T AH D EY" to "特得", "T AH M AA R OW" to "特马柔", "Y EH S T ER D EY" to "耶斯特得",
+        "W EH DH ER" to "韦泽儿", "L ER N" to "勒恩", "L ER N IH NG" to "勒宁",
+        "IH NG G L IH SH" to "英格利什", "R IY L IY" to "瑞利", "V EH R IY" to "韦瑞",
+        "M IY T" to "米特", "W AA N T" to "旺特", "N AA T" to "纳特", "N OW" to "诺",
+        "W AH T" to "沃特", "W EH N" to "温", "W EH R" to "韦尔", "W AY" to "歪",
+        "W IY L" to "威尔", "AY M" to "艾姆", "D OW N T" to "东特", "W EH L" to "韦尔",
+        "AW ER" to "奥尔", "Y AO R" to "约尔", "AH V" to "阿夫", "AA N" to "昂",
+        "AE T" to "艾特", "B AH T" to "巴特", "M AY" to "麦",
+        "TH AE NG K" to "桑克", "TH AE NG K S" to "桑克斯",
         "G UH D" to "古德", "HH EH L P" to "赫尔普", "F AY N" to "法因", "L AH V" to "拉夫",
         "N AY S" to "奈斯", "M AO R N IH NG" to "莫宁", "K AE T" to "凯特", "D AO G" to "多格",
         "AE M" to "艾姆", "AA R" to "阿儿", "HH AW" to "好",
@@ -180,7 +208,7 @@ object InlinePronunciation {
         val pieces = ArrayList<String>()
         for ((a, b) in boundaries.zipWithNext()) {
             val key = phones.subList(a, b).joinToString(" ") { if (it == "AH0" || it == "ER0") it else bare(it) }
-            pieces += hintSyllables[key] ?: return null
+            pieces += hintSyllables[key] ?: PhoneHints.approximate(phones.subList(a, b), hintSyllables) ?: return null
         }
         return pieces.joinToString("").takeIf { it.length <= 32 }
     }

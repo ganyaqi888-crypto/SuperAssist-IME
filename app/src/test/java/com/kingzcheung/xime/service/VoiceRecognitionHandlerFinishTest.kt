@@ -535,6 +535,28 @@ class VoiceRecognitionHandlerFinishTest {
         assertEquals(1, voiceCompleteCount)
     }
 
+    @Test fun missingMarksOnlyAppearOnFinal() {
+        wholeSentence = true
+        autoPunctuation = true
+        startToolbar()
+        val raw = "明天下午三点把15箱发到深圳"
+        onPartial(raw)
+        assertEquals(raw, editor.toString())
+        handler.finishRecognition()
+        onResult(raw)
+        assertEquals("明天下午三点，把15箱发到深圳。", editor.toString())
+        assertEquals(1, voiceCompleteCount)
+    }
+
+    @Test fun singlePassAlsoCompletesChineseWhenEnabled() {
+        wholeSentence = false
+        autoPunctuation = true
+        startToolbar()
+        handler.finishRecognition()
+        onResult("这批货明天可以发吗")
+        assertEquals("这批货明天可以发吗？", editor.toString())
+    }
+
     @Test fun `whole sentence with auto punctuation keeps the local model's Chinese punctuation`() {
         wholeSentence = true
         autoPunctuation = true

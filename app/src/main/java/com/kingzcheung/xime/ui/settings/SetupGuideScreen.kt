@@ -889,6 +889,6 @@ private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAn
     // 语音转文本关着时不问标点。
     if (facts.sttEnabled) GuideQuestion("语音输入时是否自动添加标点？", listOf(
         Triple(false, "不自动加", "停顿处插入空格，口述“逗号”“句号”时仍输入对应标点"),
-        Triple(true, "自动加标点", "保留识别模型加上的标点"),
+        Triple(true, "自动加标点", "保留模型标点，本地中文说完后补常见句式的标点"),
     ), answers.autoPunctuation, "setup-more-punctuation") { onAnswers(answers.copy(autoPunctuation = it)) }
 }

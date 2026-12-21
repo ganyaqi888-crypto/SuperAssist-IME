@@ -70,6 +70,7 @@
     <string name="app_name">SuperAssist IME</string>
     <string name="keyboard_name">SuperAssist IME</string>
     <string name="ime_service_label">SuperAssist IME</string>
+    <string name="remote_assist_title">SuperAssist IME · Remote Assistance</string>
     <string name="subtype_label_wubi">SuperAssist IME</string>
     <string name="library_share_label">Save to SuperAssist library</string>
 </resources>

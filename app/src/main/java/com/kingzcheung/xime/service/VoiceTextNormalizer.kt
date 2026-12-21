@@ -50,8 +50,11 @@ private fun dropKinds(text: String, marks: VoiceMarks): String {
  * [marks] picks which kinds stay (自动加标点 → 逐项); [arabicNumbers]: 数字转阿拉伯数字 (Chinese only).
  */
 internal fun normalizeVoiceText(text: String, language: InputLanguage = InputLanguage.CHINESE, keepMarks: Boolean = false,
-    marks: VoiceMarks = VoiceMarks(), arabicNumbers: Boolean = false): String {
-    val clean = cleanSpeechText(text, keepMarks).let { if (keepMarks) dropMarks(it, marks) else it }
+    marks: VoiceMarks = VoiceMarks(), arabicNumbers: Boolean = false, completeChinese: Boolean = false): String {
+    val raw = cleanSpeechText(text, keepMarks)
+    // 先补后过滤：关掉问号时不能把模型原有的问号改成句号，口述标点仍优先。
+    val completed = if (completeChinese && language == InputLanguage.CHINESE) completeChineseSentence(raw) else raw
+    val clean = if (keepMarks || completeChinese) dropMarks(completed, marks) else completed
     if (language != InputLanguage.CHINESE) return clean
     val punctuated = (if (keepMarks) dictatedWithMarks else dictatedPunctuation).replace(clean) {
         val name = it.groups[1]!!

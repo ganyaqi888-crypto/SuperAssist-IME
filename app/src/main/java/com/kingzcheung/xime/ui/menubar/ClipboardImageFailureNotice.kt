@@ -6,7 +6,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.kingzcheung.xime.clipboard.ClipboardGalleryExport
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +32,10 @@ internal fun ClipboardImageFailureNotice(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saving by remember(failure.image.uri) { mutableStateOf(false) }
+    var saved by remember(failure.image.uri) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         Row(Modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(8.dp))
             .keyboardPanelBackground(colors.surfaceContainerHigh)
@@ -36,9 +43,24 @@ internal fun ClipboardImageFailureNotice(
             .testTag("images-paste-notice"), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("未能粘贴图片", color = colors.onSurfaceVariant, fontSize = 12.sp,
-                    lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(if (failure.unconfirmed) "应用已接收请求，请先查看聊天框。若没有图片，可保存到相册后用聊天的＋选择。" else "此聊天框未接受图片。可保存到相册，再用聊天的＋选择图片。", color = colors.onSurface, fontSize = 13.sp,
+                    lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 5.dp))
+                NoticeAction(if (saving) "正在保存…" else if (saved) "已保存到相册" else "保存到相册", "images-save-gallery") {
+                    if (!saving && !saved) {
+                        saving = true
+                        scope.launch {
+                            try {
+                                ClipboardGalleryExport.save(context, failure.image)
+                                saved = true
+                                android.widget.Toast.makeText(context, "已保存到相册，请在聊天中点＋选择图片", android.widget.Toast.LENGTH_LONG).show()
+                            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                            } catch (_: Exception) {
+                                android.widget.Toast.makeText(context, "保存失败，请检查图片是否可读取及手机空间", android.widget.Toast.LENGTH_LONG).show()
+                            } finally { saving = false }
+                        }
+                    }
+                }
                 NoticeAction("系统粘贴", "images-system-paste", onSystemPaste)
                 NoticeAction("分享图片", "images-share") { onShare(failure.image, failure.packageName) }
             }
@@ -88,7 +110,7 @@ internal fun ClipboardScreenshotAccessNotice(onAllow: () -> Unit, onHide: () -> 
             .testTag("clipboard-screenshot-access"), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("显示最近截图需要相册权限", color = colors.onSurfaceVariant, fontSize = 12.sp,
+                Text("自动读取新截图需要允许所有照片", color = colors.onSurfaceVariant, fontSize = 12.sp,
                     lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 5.dp))
                 NoticeAction("允许", "clipboard-screenshot-allow", onAllow)

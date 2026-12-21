@@ -133,6 +133,7 @@ fun ClipboardSyncSettingsContent(
                 .settingsVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Text("本页管理文字剪贴板同步。图片、视频和文件由「资料库 → 共享剪贴板 → 云端与存储」中的附件同步开关控制。", style = MaterialTheme.typography.bodyMedium)
             WindowsDevicesPanel()
             ClipboardRelayPanel(onOpenWebDav = onOpenWebDav)
             androidx.compose.material3.TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起手动连接与其他服务" else "备用：手动连接与其他服务") }

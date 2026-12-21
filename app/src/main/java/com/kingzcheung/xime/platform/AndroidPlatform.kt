@@ -49,6 +49,9 @@ enum class PlatformFeature(val minSdk: Int, val label: String) {
     // —— 文件与权限 ——
     MEDIASTORE_DOWNLOADS(Build.VERSION_CODES.Q, "MediaStore 写公共下载/图片目录"),
     READ_MEDIA_IMAGES(Build.VERSION_CODES.TIRAMISU, "图片权限 READ_MEDIA_IMAGES"),
+    POST_NOTIFICATIONS(Build.VERSION_CODES.TIRAMISU, "发送通知需运行时权限"),
+    VIDEO_SESSION(Build.VERSION_CODES.Q, "视频会话最低支持版本"),
+    CODEC_LOW_LATENCY(Build.VERSION_CODES.R, "解码器低延时能力查询"),
     PARTIAL_PHOTO_ACCESS(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, "只授权部分照片"),
 
     // —— 系统 ——
@@ -107,7 +110,10 @@ object AndroidPlatform {
     val manufacturer: String get() = Build.MANUFACTURER.orEmpty()
 
     /** 厂商归类，各处的厂商适配按它判断。只有这里读 `Build.BRAND`。每次现算，理由同上。 */
-    val vendor: DeviceVendor get() = DeviceVendor.of(manufacturer, Build.BRAND)
+    val vendor: DeviceVendor get() = DeviceVendor.of(manufacturer, brand)
+
+    /** 品牌名（如 "POCO"）。个别机型厂商写代工厂、品牌才是真名；只有这里读 `Build.BRAND`。 */
+    val brand: String get() = Build.BRAND.orEmpty()
 
     /**
      * 厂商系统和版本（ColorOS 12.1 等，见 [OemRom]），三星和原生安卓为 null。只有这里读系统属性。
@@ -128,7 +134,7 @@ object AndroidPlatform {
      * 公开版也写（只有设备信息，没有用户输入的文字），用户分享日志时一眼看出是什么手机、什么系统。
      */
     fun diagnosticHeader(appVersion: String): String =
-        "Device: CyIME $appVersion | $deviceLabel | 厂商：${vendor.name.lowercase()} | " +
+        "Device: 超级助手输入法 $appVersion | $deviceLabel | 厂商：${vendor.name.lowercase()} | " +
             "${rom?.let { "${it.label} | " }.orEmpty()}$versionLabel | " +
             "系统编译号：${Build.DISPLAY.orEmpty()}\nPlatform: ${summary()}"
 
@@ -189,6 +195,12 @@ object AndroidPlatform {
     val mediaStoreDownloads: Boolean = has(PlatformFeature.MEDIASTORE_DOWNLOADS)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
     val readMediaImages: Boolean = has(PlatformFeature.READ_MEDIA_IMAGES)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+    val postNotifications: Boolean = has(PlatformFeature.POST_NOTIFICATIONS)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
+    val videoSession: Boolean = has(PlatformFeature.VIDEO_SESSION)
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
+    val codecLowLatency: Boolean = has(PlatformFeature.CODEC_LOW_LATENCY)
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     val partialPhotoAccess: Boolean = has(PlatformFeature.PARTIAL_PHOTO_ACCESS)
 

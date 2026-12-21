@@ -17,7 +17,7 @@ activation: multi
 entry: main.lua
 
 # 宿主从这一版起按插件管字幕的入口
-minHostVersion: 1.15.63
+minHostVersion: 1.0.0
 
 # 不联网：不声明任何域名
 

@@ -58,6 +58,6 @@ class PersonalSettingsBackupTest {
         assertFalse(name.contains('/')); assertFalse(name.contains('\\')); assertFalse(name.any { it.isISOControl() })
     }
     @Test fun `legacy manual backups keep readable labels`() {
-        assertEquals("一加 12", PersonalSettingsBackup.displayName("CyIME个性设置-2026-12-10-132800-一加 12-d26fa68b.zip"))
+        assertEquals("一加 12", PersonalSettingsBackup.displayName("超级助手输入法个性设置-2026-12-10-132800-一加 12-d26fa68b.zip"))
     }
 }

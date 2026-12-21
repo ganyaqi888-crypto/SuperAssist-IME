@@ -361,6 +361,7 @@ object ModelManager {
             if (success) {
                 if (model.category == ModelCategory.ASR) com.kingzcheung.xime.speech.OptimizedEncoder.forget(context, model.id)
                 MarketVersionStore.removeModelVersion(context, model.id)
+                com.kingzcheung.xime.settings.ModelRestore.forget(context, model.id)
                 DefaultModelInstaller.markHandled(context, model.id)
                 notifyInstalledModelsChanged()
                 _downloadStates.update { it + (model.id to ModelDownloadState.Idle) }

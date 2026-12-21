@@ -5,6 +5,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceWordsTest {
+    @Test fun explicitTermsHavePriorityAndDoNotRelaxLearningFilters() {
+        val preferred = "超级助手输入法"
+        val snapshot = VoiceWords.snapshot(listOf(preferred, "赵小云", preferred, "A15", "13800000000"),
+            listOf("赵小云", "新产品", "过长的普通学习词"))
+        assertEquals("超级助手输入法\tmanual\n赵小云\tmanual\n新产品\n", snapshot)
+        val dir = java.nio.file.Files.createTempDirectory("voice-words-test").toFile()
+        try {
+            val file = java.io.File(dir, VoiceWords.USER_FILE)
+            val before = VoiceWords.revision(dir)
+            file.parentFile!!.mkdirs()
+            file.writeText(snapshot)
+            assertTrue(VoiceWords.revision(dir) != before)
+            assertEquals(listOf(preferred, "赵小云", "新产品"), VoiceWords.forFiles(dir).map { it.text })
+            file.delete()
+            assertTrue(VoiceWords.forFiles(dir).isEmpty())
+        } finally { dir.deleteRecursively() }
+    }
+
     /** 只认得「我们」「其中」「原神」三个词的词组模型。 */
     private val model = object : WordLanguageModel {
         val words = listOf("我们" to -5.6, "其中" to -10.4, "原神" to -13.2)

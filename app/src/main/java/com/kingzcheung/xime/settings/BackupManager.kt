@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import android.util.Log
 import android.net.Uri
 import com.kingzcheung.xime.BuildConfig
+import com.kingzcheung.xime.association.AssociationManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -49,7 +52,11 @@ object BackupManager {
     internal val SETTINGS_PREFS = listOf("caption_mode", "handwriting", "model_download_source")
 
     /** 只带其中几个键的设置文件：clipboard_board 里还存着固定条目（pins），备份只带卡片行数、图片高度、图片张数、平铺/列表和图片占用上限。 */
-    internal val PARTIAL_PREFS = mapOf("clipboard_board" to setOf("card_max_lines", "image_height", "recent_image_count", "list_layout", "image_cache_mb"))
+    internal val PARTIAL_PREFS = mapOf(
+        "clipboard_board" to setOf("card_max_lines", "image_height", "recent_image_count", "list_layout", "image_cache_mb"),
+        "asr_model" to (InputLanguage.entries.map { "selected_model_${it.id}" }.toSet() + "selected_model"),
+        "model_auto_update" to (com.kingzcheung.xime.model.BuiltinModelCatalog.models.map { "pinned_${it.id}" }.toSet() + "enabled"),
+    )
 
     /** 只留 [keys] 里的键（[prefsToJson] 格式）。 */
     internal fun keepKeys(json: String, keys: Set<String>): String {
@@ -60,6 +67,7 @@ object BackupManager {
 
     /** 描述本机部署/安装状态或指向未备份插件的键：导出不写，导入不覆盖（另含 `device_` 前缀的本机硬件判定）。 */
     internal val DEVICE_STATE_KEYS = setOf(
+        "incognito_initialized_install", "stt_music_muted_by_voice", "stt_music_volume_before_voice",
         "deployment_done", "builtin_schemas_merged", "deployment_hash", "rime_assets_version",
         "setup_completed", "installed_market_ids", "stt_online_plugin_id",
         "clipboard_sync_enabled", "clipboard_sync_plugin_id", "backup_plugin_id",
@@ -186,17 +194,18 @@ object BackupManager {
         return result.sortedBy { it.first }
     }
 
-    internal fun stripDeviceState(json: String): String {
+    internal fun stripDeviceState(json: String, includePersonal: Boolean = false): String {
         val root = org.json.JSONObject(json)
+        if (!includePersonal) root.remove(SettingsPreferences.KEY_STT_CORRECTIONS_TEXT)
         root.keys().asSequence().toList()
-            .filter { it in DEVICE_STATE_KEYS || it.startsWith("device_") }
+            .filter { it in DEVICE_STATE_KEYS || it.startsWith("device_") || it.startsWith("plugin_net_") }
             .forEach { root.remove(it) }
         return root.toString()
     }
 
     /** 写本地备份包到 [output]，返回写入的文件数（不含设置 JSON）。[clipboard]：剪贴板记录 JSON，null 不写。 */
-    fun writeLocalBackup(context: Context, output: OutputStream, includePersonal: Boolean, clipboard: String? = null): Int {
-        val files = localBackupFiles(context.filesDir, includePersonal)
+    fun writeLocalBackup(context: Context, output: OutputStream, includePersonal: Boolean, clipboard: String? = null, includePrompts: Boolean = false, privateProfile: Boolean = false): Int {
+        var fileCount = 0
         ZipOutputStream(output).use { zos ->
             fun put(name: String, bytes: ByteArray) {
                 zos.putNextEntry(ZipEntry(name)); zos.write(bytes); zos.closeEntry()
@@ -210,25 +219,39 @@ object BackupManager {
                 .put("personalData", includePersonal)
                 .toString(2).toByteArray(Charsets.UTF_8))
             val settings = prefsToJson(context.getSharedPreferences(PREFS_NAME_SETTINGS, Context.MODE_PRIVATE))
-            put(META_PREFIX + "settings.json", stripDeviceState(settings).toByteArray(Charsets.UTF_8))
+            put(META_PREFIX + "settings.json", stripDeviceState(settings, includePersonal).toByteArray(Charsets.UTF_8))
+            put(META_PREFIX + "prefs/${ModelRestore.PREFS}.json", ModelRestore.capture(context))
+            put(META_PREFIX + "prefs/${PortableAssistant.ENTRY}.json", PortableAssistant.export(context, includePrompts, privateProfile = privateProfile))
             SETTINGS_PREFS.forEach { name ->
                 val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
                 if (prefs.all.isNotEmpty()) put(META_PREFIX + "prefs/$name.json", prefsToJson(prefs).toByteArray(Charsets.UTF_8))
             }
             PARTIAL_PREFS.forEach { (name, keys) ->
                 val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-                if (prefs.all.keys.any { it in keys })
+                if (name != "clipboard_board" || prefs.all.keys.any { it in keys })
                     put(META_PREFIX + "prefs/$name.json", keepKeys(prefsToJson(prefs), keys).toByteArray(Charsets.UTF_8))
             }
             clipboard?.let { put(CLIPBOARD_ENTRY, it.toByteArray(Charsets.UTF_8)) }
-            files.forEach { (name, file) ->
+            fun putFile(entry: Pair<String, File>) {
+                val (name, file) = entry
                 zos.putNextEntry(ZipEntry(name))
                 file.inputStream().use { it.copyTo(zos) }
                 zos.closeEntry()
+                fileCount++
             }
+            // 先同步尚未落盘的输入，再枚举主文件与语料；其他文件压缩时不占用学习文件锁。
+            val remaining = if (includePersonal) AssociationManager.learningCache(context).withLearningFiles {
+                val (learning, other) = localBackupFiles(context.filesDir, true).partition { (name, _) ->
+                    name == META_PREFIX + "files/user_ngram_cache.json" ||
+                        name.startsWith(META_PREFIX + "files/learning-profiles/")
+                }
+                learning.forEach(::putFile)
+                other
+            } else localBackupFiles(context.filesDir, false)
+            remaining.forEach(::putFile)
         }
-        Log.i(TAG, "Local backup written: files=${files.size} personal=$includePersonal")
-        return files.size
+        Log.i(TAG, "Local backup written: files=$fileCount personal=$includePersonal")
+        return fileCount
     }
 
     /** 导出到用户选择的文档 Uri。 */
@@ -247,7 +270,7 @@ object BackupManager {
     /** 从别处（WebDAV）下载的备份包：太大或不是 CyIME 备份时拒绝，和 [readBackup] 同一条规矩。 */
     fun checkDownloadedBackup(bytes: ByteArray): ByteArray {
         require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件过大" }
-        require(isCyimeBackup(bytes)) { "此文件不是有效的 CyIME 备份" }
+        require(isCyimeBackup(bytes)) { "此文件不是有效的 超级助手输入法 备份" }
         return bytes
     }
 
@@ -266,7 +289,7 @@ object BackupManager {
             }
             buffer.toByteArray()
         } ?: error("无法读取所选文件")
-        require(isCyimeBackup(bytes)) { "所选文件不是 CyIME 备份" }
+        require(isCyimeBackup(bytes)) { "所选文件不是 超级助手输入法 备份" }
         bytes
     }
 
@@ -277,8 +300,9 @@ object BackupManager {
     }.getOrDefault(false)
 
     /** 恢复后重新部署 Rime 并刷新自定义布局缓存，使设置立即生效。 */
-    suspend fun importBackup(context: Context, bytes: ByteArray, replacePortablePreferences: Boolean = false): Result<Unit> {
-        restoreArchive(context, bytes, replacePortablePreferences).onFailure { return Result.failure(it) }
+    suspend fun importBackup(context: Context, bytes: ByteArray, replacePortablePreferences: Boolean = false,
+                             privateProfile: Boolean = false, incremental: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
+        restoreArchive(context, bytes, replacePortablePreferences, privateProfile).onFailure { return@withContext Result.failure(it) }
         // 剪贴板记录合并进来，已有的不重复；这一步失败不算恢复失败。
         runCatching {
             clipboardEntry(bytes)?.let { json ->
@@ -291,22 +315,32 @@ object BackupManager {
         // 自定义双拼只备份键位表，方案文件按它重新生成。
         runCatching { DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context)) }
             .onFailure { Log.w(TAG, "regenerate double pinyin schemes failed", it) }
-        val deployed = runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context) }.getOrDefault(false)
-        return if (deployed) Result.success(Unit)
+        val deployed = runCatching {
+            if (incremental) com.kingzcheung.xime.rime.RimeConfigHelper.applySchemaChanges(context)
+            else com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context)
+        }.getOrDefault(false)
+        if (deployed) Result.success(Unit)
         else Result.failure(Exception("设置已恢复，但输入方案重新部署失败，请在方案设置中重新部署"))
     }
 
     /** 校验 zip 条目路径并解压覆盖（rime 文件 + META 元数据路由），Android 入口。 */
-    fun restoreArchive(context: Context, bytes: ByteArray, replacePortablePreferences: Boolean = false): Result<Unit> {
+    fun restoreArchive(context: Context, bytes: ByteArray, replacePortablePreferences: Boolean = false, privateProfile: Boolean = false): Result<Unit> {
         val filesDir = context.filesDir
         val store = object : BackupPreferenceStore {
             override fun validate(json: ByteArray) { parsePrefs(json) }
-            override fun snapshot(name: String) = prefsToJson(context.getSharedPreferences(name, Context.MODE_PRIVATE)).toByteArray()
+            override fun snapshot(name: String) = prefsToJson(context.getSharedPreferences(
+                if (name == PortableAssistant.ENTRY) PortableAssistant.STORE else name, Context.MODE_PRIVATE)).toByteArray()
             override fun restore(name: String, json: ByteArray, replace: Boolean) {
+                if (name == PortableAssistant.ENTRY) {
+                    if (replace) restorePrefsJson(context.getSharedPreferences(PortableAssistant.STORE, 0), json, true)
+                    else PortableAssistant.applyOptions(context, json, privateProfile = privateProfile)
+                    return
+                }
+                if (!replace && name == ModelRestore.PREFS) return ModelRestore.adopt(context, json)
                 // 回滚快照（replace）原样写回；备份内容不覆盖本机部署状态
                 val data = when {
                     replace -> json
-                    name == PREFS_NAME_SETTINGS -> stripDeviceState(json.toString(Charsets.UTF_8)).toByteArray(Charsets.UTF_8)
+                    name == PREFS_NAME_SETTINGS -> stripDeviceState(json.toString(Charsets.UTF_8), includePersonal = true).toByteArray(Charsets.UTF_8)
                     // 只认允许的键，备份包写不进固定条目
                     name in PARTIAL_PREFS -> keepKeys(json.toString(Charsets.UTF_8), PARTIAL_PREFS.getValue(name)).toByteArray(Charsets.UTF_8)
                     else -> json
@@ -318,7 +352,14 @@ object BackupManager {
             }
         }
         return com.kingzcheung.xime.rime.RimeEngine.getInstance().restoreUserData {
-            BackupRestoreTransaction.restore(filesDir, store, bytes)
+            try {
+                val cache = AssociationManager.learningCache(context)
+                cache.withLearningFiles {
+                    BackupRestoreTransaction.restore(filesDir, store, bytes, cache::reloadRestoredLearning)
+                }
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
         }.onSuccess {
             Log.i(TAG, "Restore done -> ${filesDir.path}")
         }.onFailure { e ->
@@ -366,9 +407,9 @@ object BackupManager {
         }
     }
 
-    fun restorePrefsJson(prefs: SharedPreferences, json: ByteArray, replace: Boolean = false) {
+    fun restorePrefsJson(prefs: SharedPreferences, json: ByteArray, replace: Boolean = false,
+                         editor: SharedPreferences.Editor = prefs.edit()) {
         val values = parsePrefs(json)
-        val editor = prefs.edit()
         if (replace) editor.clear()
         values.forEach { (key, value) ->
             when (value) {

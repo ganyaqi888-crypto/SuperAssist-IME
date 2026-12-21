@@ -9,6 +9,17 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class RecordingAudioOwnerTest {
+    @Test fun focusBeforeFirstSampleAndNeverAfterClose() {
+        val record = mock<AudioRecord>()
+        val owner = RecordingAudioOwner(record)
+        var focused = false
+        doAnswer { assertTrue(focused); null }.whenever(record).startRecording()
+        assertTrue(owner.start { focused = true })
+        verify(record).startRecording()
+        owner.close()
+        assertFalse(owner.start { fail("closed mic requested focus") })
+    }
+
     @Test fun preStartedCaptureIsReleasedEvenBeforeWorkerRuns() {
         val record = mock<AudioRecord>()
         val owner = RecordingAudioOwner(record)

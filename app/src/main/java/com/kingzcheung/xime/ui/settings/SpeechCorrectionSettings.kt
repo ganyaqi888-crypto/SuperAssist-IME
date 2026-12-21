@@ -27,9 +27,20 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 @Composable
 internal fun SpeechCorrectionSettings() {
     val context = LocalContext.current
+    var contextual by remember { mutableStateOf(SettingsPreferences.contextualDictation(context)) }
     var enabled by remember { mutableStateOf(SettingsPreferences.isSttCorrections(context)) }
     var rules by remember { mutableStateOf(SettingsPreferences.getSttCorrectionsText(context)) }
     Column(Modifier.fillMaxWidth().settingsSearchAnchor("语音纠错")) {
+        Row(Modifier.fillMaxWidth().toggleable(value = contextual, role = Role.Switch,
+            onValueChange = { contextual = it; SettingsPreferences.setContextualDictation(context, it) })
+            .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("本地整句同音纠错", style = MaterialTheme.typography.bodyLarge)
+                Text("说完后，用这句话的前后文核对同音字。仅适用于本机中文听写，无法确定时保留原字。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = contextual, onCheckedChange = null, colors = settingsSwitchColors())
+        }
         Row(Modifier.fillMaxWidth().testTag("speech-corrections")
             .toggleable(value = enabled, role = Role.Switch,
                 onValueChange = { enabled = it; SettingsPreferences.setSttCorrections(context, it) })
@@ -37,7 +48,7 @@ internal fun SpeechCorrectionSettings() {
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("语音纠错", style = MaterialTheme.typography.bodyLarge)
-                Text("每行一条：错词 空格 正词。",
+                Text("每行输入错词和正词，用空格或 → 分隔。中文正词（2 至 12 字）还会优先用于本机听写，适合人名和专业词。含字母或数字的型号按原文替换。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = enabled, onCheckedChange = null, colors = settingsSwitchColors())

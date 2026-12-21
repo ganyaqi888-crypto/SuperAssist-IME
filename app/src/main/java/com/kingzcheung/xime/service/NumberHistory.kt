@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.service
 
 import android.content.Context
+import com.kingzcheung.xime.learning.SensitiveLearning
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -44,6 +45,7 @@ internal object NumberHistory {
 
     /** 记一次用到 [number]，在后台写文件。 */
     fun record(context: Context, number: String, now: Long = System.currentTimeMillis()) {
+        if (SensitiveLearning.contextBlocked() || SensitiveLearning.blocked(number)) return
         val m = load(context)
         if (!m.record(number, now)) return
         val target = file(context)

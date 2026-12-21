@@ -177,7 +177,9 @@ class AsrInferenceService : Service() {
                     )).also { recorders[callback.asBinder()] = it } else null
                 val selectedAt = SystemClock.elapsedRealtime()
                 val firstText = java.util.concurrent.atomic.AtomicBoolean(false)
-                val ready = sessions.start(selection.key,
+                val key = if (selection.recognitionLanguage == "zh")
+                    selection.key + ":" + com.kingzcheung.xime.speech.VoiceWords.revision(filesDir) else selection.key
+                val ready = sessions.start(key,
                     createEngine = {
                         constructed = true
                         val loadingAt = SystemClock.elapsedRealtime()
@@ -350,7 +352,9 @@ class AsrInferenceService : Service() {
                     }
                 }
                 val startedAt = SystemClock.elapsedRealtime()
-                val ready = sessions.start(selection.key,
+                val key = if (selection.recognitionLanguage == "zh")
+                    selection.key + ":" + com.kingzcheung.xime.speech.VoiceWords.revision(filesDir) else selection.key
+                val ready = sessions.start(key,
                     createEngine = { SherpaSpeechEngine(this@AsrInferenceService, selection) },
                     createSession = { engine -> CaptionSpeechSession(engine, tracker, tracker?.let { embeddingSource }, listener) },
                     owner = owner, isActive = { captionGeneration.get() == token })

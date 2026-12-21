@@ -8,7 +8,7 @@ import com.kingzcheung.xime.plugin.core.util.VersionUtil
 /** Installs the bundled assistant without a second download or touching encrypted user settings. */
 internal object BuiltinAiAssistant {
     const val ID = "org.cyime.community.ai_assistant"
-    const val VERSION = "0.1.5"
+    const val VERSION = "0.1.6"
     const val ASSET = "builtin-plugins/ai-assistant.xipk"
 
     internal fun shouldInstall(installedVersion: String?): Boolean =

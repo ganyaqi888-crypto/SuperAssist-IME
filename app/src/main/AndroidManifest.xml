@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 首次准备词库时的前台服务（PreparationService）：切到系统设置启用、熄屏时系统不冻结、不先杀掉正在编译的进程。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -43,20 +44,27 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@drawable/superassist_launcher_facet"
+        android:icon="@mipmap/superassist_minimal"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:roundIcon="@drawable/superassist_launcher_facet"
+        android:roundIcon="@mipmap/superassist_minimal"
         android:supportsRtl="true"
         android:theme="@style/Theme.Xime"
         tools:targetApi="31">
 
+        <activity android:name="com.kingzcheung.xime.cloud.BaiduAuthActivity" android:process=":baidu_auth" android:exported="false" />
         <meta-data android:name="com.kingzcheung.xime.PLUGIN_HOST_VERSION" android:value="1.16.8" />
 
         <!-- true only in 装到我的设备 builds (app/build.gradle.kts): adb may then sample where the CPU goes. -->
         <profileable android:shell="${profileableByShell}" tools:targetApi="29" />
 
+        <service
+            android:name="com.kingzcheung.xime.learning.HabitSyncJob"
+            android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name="com.kingzcheung.xime.settings.SettingsSyncJob"
+            android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name="com.kingzcheung.xime.settings.PersonalSettingsBackupJob"
             android:permission="android.permission.BIND_JOB_SERVICE"
@@ -113,6 +121,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="*/*" />
+            </intent-filter>
         </activity>
         <activity android:name="com.kingzcheung.xime.library.LibraryActivity"
             android:exported="true" android:windowSoftInputMode="adjustResize"
@@ -124,20 +137,14 @@
             android:exported="true"
             android:theme="@style/Theme.Xime">
 
-            <!-- 接收其他应用分享的 .yaml / .zip 文件 -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="*/*" />
-            </intent-filter>
+            <!-- Generic shares now enter the library; theme/schema import stays in the explicit settings importer. -->
         </activity>
         
 
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconOriginal"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="true" android:exported="true"
-            android:icon="@drawable/superassist_launcher_facet" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -146,7 +153,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconNeon"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_neon" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -155,7 +162,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconGlass"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_glass" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -164,7 +171,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconFacet"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_facet" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -173,7 +180,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconFrost"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_frost" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -183,7 +190,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconOriginalBare"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_bare_facet" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -193,7 +200,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconNeonBare"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_bare_neon" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -203,7 +210,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconGlassBare"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_bare_glass" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -213,7 +220,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconFacetBare"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_bare_facet" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -223,7 +230,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconFrostBare"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_bare_frost" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -234,7 +241,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeLavender"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_lavender" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -243,7 +250,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeSoftblue"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_softblue" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -252,7 +259,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeSakura"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_sakura" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -261,7 +268,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeSunset"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_sunset" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -270,7 +277,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeAurora"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_aurora" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -279,7 +286,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeMint"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_mint" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -288,7 +295,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeCream"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_cream" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -297,7 +304,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeDesert"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_desert" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -306,7 +313,7 @@
         <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeMono"
             android:targetActivity="com.kingzcheung.xime.MainActivity"
             android:enabled="false" android:exported="true"
-            android:icon="@drawable/superassist_launcher_theme_mono" android:label="@string/app_name">
+            android:icon="@mipmap/superassist_minimal" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -404,6 +411,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity android:name="com.kingzcheung.xime.remote.AssistActivity"
+            android:label="@string/remote_assist_title"
+            android:exported="false" android:configChanges="orientation|screenSize"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <service android:name="com.kingzcheung.xime.remote.AssistHostService"
+            android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name="com.kingzcheung.xime.remote.AssistControl"
+            android:exported="true" android:label="@string/remote_assist_title"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/remote_assist_service" />
+        </service>
         <!-- 悬浮字幕：弹系统确认框的透明页、拿着确认的前台服务、下拉快捷开关「悬浮字幕」（跟字幕插件一起开关，CaptionPlugin） -->
         <activity android:name="com.kingzcheung.xime.ui.caption.CaptionCaptureActivity"
             android:exported="false" android:excludeFromRecents="true"

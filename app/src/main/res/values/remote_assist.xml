@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_assist_title">超级助手输入法·远程协助</string>
+    <string name="remote_assist_description">在你同意的远程协助会话中，检查当前窗口并执行协助人发来的点按和滑动。通话字幕无需启用此服务。</string>
+</resources>

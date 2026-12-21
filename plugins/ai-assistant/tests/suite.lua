@@ -102,8 +102,8 @@ local list,why=require("skills").read();eq(list,nil);yes(why:find("解密",1,tru
 host.config.keys=oldKeys
 -- 0.1.1 UI correction: captured source is always above prompt/skill buttons.
 p=loadPlugin();st=p.getPanelState("识别到的输入框原文")
-eq(st.ui[1].type,"section");eq(st.ui[1].label,"输入框原文／本轮问题")
-eq(st.ui[2].type,"textarea");eq(st.ui[2].key,"host:edit");eq(st.ui[2].value,"识别到的输入框原文")
+eq(st.ui[1].type,"section");yes(st.ui[1].label:find("当前草稿",1,true))
+eq(st.ui[2].type,"text");eq(st.ui[2].value,"识别到的输入框原文")
 eq(st.ui[3].label,"技能：自由问答 ▾")
 act("skill:calc");st=inp("0.1+0.2");eq(st.ui[2].value,"0.1+0.2");st=act("run");eq(st.ui[2].value,"0.1+0.2")
 st=act("next");eq(st.ui[2].value,"");yes(st.ui[2].placeholder:find("点这里",1,true))

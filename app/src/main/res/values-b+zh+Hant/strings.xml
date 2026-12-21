@@ -70,6 +70,7 @@
     <string name="app_name">超級助手輸入法</string>
     <string name="keyboard_name">超級助手輸入法</string>
     <string name="ime_service_label">超級助手輸入法</string>
+    <string name="remote_assist_title">超級助手輸入法·遠端協助</string>
     <string name="subtype_label_wubi">超級助手輸入法</string>
     <string name="library_share_label">收藏到超級助手輸入法资料库</string>
 </resources>

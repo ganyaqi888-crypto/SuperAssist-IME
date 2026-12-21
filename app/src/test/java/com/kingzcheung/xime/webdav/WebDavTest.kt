@@ -17,7 +17,7 @@ class WebDavTest {
         assertEquals("https://dav.jianguoyun.com/dav/CyIME/backups/",
             WebDav.join("https://dav.jianguoyun.com/dav/", "CyIME", "backups/"))
         assertEquals("https://dav.example.com/dav/My%20Folder/backups/CyIME%E5%A4%87%E4%BB%BD-1.zip",
-            WebDav.join("https://dav.example.com/dav", "/My Folder/", "backups/CyIME备份-1.zip"))
+            WebDav.join("https://dav.example.com/dav", "/My Folder/", "backups/超级助手输入法备份-1.zip"))
         assertEquals("https://dav.example.com/CyIME/", WebDav.join(" https://dav.example.com/ ", "CyIME", ""))
     }
 
@@ -36,7 +36,7 @@ class WebDavTest {
         assertTrue(entries[0].directory)
         val file = entries[1]
         assertFalse(file.directory)
-        assertEquals("CyIME备份-2026-11-25-101010.zip", file.name)
+        assertEquals("超级助手输入法备份-2026-11-25-101010.zip", file.name)
         assertEquals(12345L, file.size)
         val expected = Calendar.getInstance(TimeZone.getTimeZone("GMT")).apply {
             clear(); set(2026, Calendar.NOVEMBER, 25, 1, 10, 10)
@@ -61,7 +61,7 @@ class WebDavTest {
 
     @Test fun `backup file name sorts by time`() {
         val a = WebDavBackup.fileName(java.util.Date(0))
-        assertTrue(a.startsWith("CyIME备份-") && a.endsWith(".zip"))
+        assertTrue(a.startsWith("超级助手输入法备份-") && a.endsWith(".zip"))
     }
 
     @Test fun portableDownloadChecksBytesAndPreviewsBeforeAnyMerge() {

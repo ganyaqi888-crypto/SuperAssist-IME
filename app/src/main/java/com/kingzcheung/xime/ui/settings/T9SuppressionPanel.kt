@@ -39,6 +39,9 @@ internal fun T9SuppressionPanel() {
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: LinkageError) {
+            // Missing native ABIs or a failed static initializer must not take down Settings.
+            error = "未能加载输入引擎，请检查安装是否完整"
         } catch (_: Exception) {
             error = "暂时读不到，请稍后再试"
         } finally { busy = false }
@@ -63,6 +66,8 @@ internal fun T9SuppressionPanel() {
                             else error = "恢复失败，请重试"
                         } catch (cancelled: CancellationException) {
                             throw cancelled
+                        } catch (_: LinkageError) {
+                            error = "未能加载输入引擎，请检查安装是否完整"
                         } catch (_: Exception) {
                             error = "恢复失败，请重试"
                         } finally { busy = false }

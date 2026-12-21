@@ -26,14 +26,16 @@ class IncognitoUpgradeTest {
         assertFalse(SettingsPreferences.isIncognito(app))
     }
 
-    @Test fun legacyAndSubsequentUpgradesBothSwitchOff() {
+    @Test fun legacyAndSubsequentUpgradesKeepManualPrivacyChoice() {
         // Older releases saved only this boolean, even when the user had explicitly enabled it.
         SettingsPreferences.getPrefsPublic(app).edit().putBoolean(SettingsPreferences.KEY_INCOGNITO, true).apply()
         assertTrue(SettingsPreferences.isIncognito(app))
         SettingsPreferences.initializeIncognitoForVersion(app, 100)
-        assertFalse(SettingsPreferences.isIncognito(app))
-        SettingsPreferences.setIncognito(app, true)
+        assertTrue(SettingsPreferences.isIncognito(app))
         SettingsPreferences.initializeIncognitoForVersion(app, 101)
+        assertTrue(SettingsPreferences.isIncognito(app))
+        SettingsPreferences.setIncognito(app, false)
+        SettingsPreferences.initializeIncognitoForVersion(app, 102)
         assertFalse(SettingsPreferences.isIncognito(app))
     }
 

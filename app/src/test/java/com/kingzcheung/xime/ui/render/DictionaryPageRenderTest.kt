@@ -61,6 +61,7 @@ class DictionaryPageRenderTest {
         rule.onNodeWithContentDescription("${item.name}的更多操作").performClick()
         rule.onNodeWithText("删除前请关闭词库并应用更改").assertIsNotEnabled()
         System.getenv("CYIME_RENDER_OUT")?.let { out ->
+            File(out).mkdirs()
             rule.runOnIdle {
                 val popup = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
                 val bitmap = Bitmap.createBitmap(popup.width, popup.height, Bitmap.Config.ARGB_8888)

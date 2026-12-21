@@ -123,6 +123,7 @@ internal class LocalSpeechSession(
     // 整句定稿：这次语音输入的全部原始音频（不经 VAD 筛）和真停顿的位置，结束时整段再识别一次。
     private val sessionAudio = ArrayList<FloatArray>()
     private var sessionSamples = 0
+    private var receivedSamples = 0L
     private var sessionOverflow = false
     private val sessionPauses = mutableListOf<Int>()
     /** VAD 至少打开过一段。一段都没有时多半没说话：SenseVoice 在近乎静音上会编出「我。」。 */
@@ -193,6 +194,7 @@ internal class LocalSpeechSession(
             try {
                 audio.execute {
                     if (!abandoned.get() && !failed.get()) try {
+                        receivedSamples += samples.size
                         if (wholeSentenceActive && !sessionOverflow) {
                             if (sessionSamples + samples.size > WHOLE_SESSION_MAX_SAMPLES) { sessionOverflow = true; sessionAudio.clear() }
                             else { sessionAudio.add(samples); sessionSamples += samples.size; lift.accept(samples) }
@@ -335,7 +337,7 @@ internal class LocalSpeechSession(
         } catch (e: Exception) { wholeOutcome = "error ${e.javaClass.simpleName}"; null } finally { wholeSettled.countDown() }
         // 只记走了哪条路和耗时，不记文字。整句没用上时，最后一句留的是边说边出的预览（离线定稿没跑），平板慢时会这样。
         android.util.Log.i("CyIME-AsrTiming", "finish whole=$wholeSentenceActive outcome=$wholeOutcome " +
-            "audio=${sessionSamples / 16000}s streaming=${engine.isStreaming} refine=${engine.hasRefinement}")
+            "audio=${receivedSamples / 16000}s streaming=${engine.isStreaming} refine=${engine.hasRefinement}")
         synchronized(outputLock) {
             if (!drained || !refined) {
                 pending.forEach { transcript.update(it, "", ended[it]) }

@@ -15,7 +15,7 @@ internal object PersonalSettingsPreferences {
             name == "kime_settings" -> {
                 val portableLocal = JSONObject(BackupManager.stripDeviceState(local.toString()))
                 portableLocal.keys().asSequence().toList().forEach { local.remove(it) }
-                val portableSource = JSONObject(BackupManager.stripDeviceState(source.toString()))
+                val portableSource = JSONObject(BackupManager.stripDeviceState(source.toString(), includePersonal = true))
                 portableSource.keys().forEach { local.put(it, portableSource.get(it)) }
             }
             name in BackupManager.SETTINGS_PREFS -> return incoming
@@ -38,12 +38,17 @@ internal object PersonalSettingsPreferences {
                 while (true) {
                     val entry = input.nextEntry ?: break
                     if (entry.isDirectory) continue
-                    names += BackupManager.incomingEntry(entry.name)
+                    val name = BackupManager.incomingEntry(entry.name)
+                    val path = name.removePrefix(BackupManager.META_PREFIX)
+                    require(path != "plugins.xml" && !path.startsWith("plugins/") && !path.startsWith("plugin_configs/")) {
+                        "个性化备份不能安装插件或覆盖插件凭据"
+                    }
+                    names += name
                     zip.putNextEntry(ZipEntry(entry.name))
                     input.copyTo(zip); zip.closeEntry()
                 }
             }
-            (BackupManager.SETTINGS_PREFS + BackupManager.PARTIAL_PREFS.keys).forEach { prefs ->
+            (BackupManager.SETTINGS_PREFS + "clipboard_board" + ModelRestore.PREFS).forEach { prefs ->
                 val name = BackupManager.META_PREFIX + "prefs/$prefs.json"
                 if (name !in names) {
                     zip.putNextEntry(ZipEntry(name)); zip.write("{}".toByteArray()); zip.closeEntry()

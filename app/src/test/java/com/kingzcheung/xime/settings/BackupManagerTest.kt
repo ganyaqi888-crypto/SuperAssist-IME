@@ -10,6 +10,13 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class BackupManagerTest {
+    @Test fun speechCorrectionsRequirePersonalBackup() {
+        val json = """{"stt_corrections_text":{"t":"s","v":"例子=栗子"},"dark_mode":{"t":"b","v":true}}"""
+        val settings = BackupManager.stripDeviceState(json)
+        assertTrue("stt_corrections_text" !in settings && "dark_mode" in settings)
+        assertTrue("例子=栗子" in BackupManager.stripDeviceState(json, includePersonal = true))
+    }
+
 
     @get:Rule
     val tempDir = TemporaryFolder()
@@ -274,6 +281,7 @@ class BackupManagerTest {
             "rime/custom_phrase.txt", "rime/cyime_pins.txt", "rime/user_rime_ice.dict.yaml", "rime/user_cyime_cells_0123456789abcdef.dict.yaml",
             "rime/azookey/memory/memory.louds", "rime/azookey/dictionary/mm.binary",
             "custom-keyboard-layouts.json", "user_ngram_cache.json", "learning-profiles/abc.json",
+            "user_learning_before_import.json", "t9_glide_choices.txt", "t9_glide_choices.txt.tmp",
             "plugins.xml", "models/x.bin", "logs/a.log",
             "handwriting_templates/latin.json", "handwriting_templates/kana_och.json",
             "handwriting_templates/kana_default_och_v2.json", "handwriting_training/samples.jsonl"

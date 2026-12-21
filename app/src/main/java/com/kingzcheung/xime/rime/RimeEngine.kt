@@ -1,6 +1,8 @@
 package com.kingzcheung.xime.rime
 
 import com.kingzcheung.xime.settings.EnglishWordMemory
+import com.kingzcheung.xime.learning.SensitiveLearning
+import com.kingzcheung.xime.settings.IncognitoState
 import com.kingzcheung.xime.util.FileLogger
 import android.util.Log
 import java.io.File
@@ -284,7 +286,8 @@ class RimeEngine {
     /** 按下时先算的那一键，见 [KeySpeculation]。只在锁内用。 */
     private val keySpeculation = KeySpeculation(object : KeySpeculation.Ops<RimeProcessResult> {
         override fun input(): String = nativeGetInput().orEmpty()
-        override fun process(keycode: Int): RimeProcessResult = nativeProcessKeyAndGetResult(keycode, 0)
+        override fun process(keycode: Int): RimeProcessResult =
+            guardLearning(true) { nativeProcessKeyAndGetResult(keycode, 0) }
         override fun processed(result: RimeProcessResult): Boolean = result.processed
         override fun committed(result: RimeProcessResult): String = result.committedText
         override fun restore(input: String): Boolean {
@@ -381,7 +384,9 @@ class RimeEngine {
                 listOf(segment.selected.size) + segment.selected.flatMap { listOf(it.syllableId, it.start, it.end) }
             }.toIntArray()
             if (candidateRevision.get() != snapshot.revision || !nativeHasSession() ||
-                !nativeApplySentenceEdit(snapshot.input, snapshot.sentence, start, end, code, replacement, lengths, choices)) false
+                !guardLearning(true) {
+                    nativeApplySentenceEdit(snapshot.input, snapshot.sentence, start, end, code, replacement, lengths, choices)
+                }) false
             else { candidateRevision.incrementAndGet(); true }
         } ?: return null
         if (!doublePinyinKeysPreedit || result.inputText.isEmpty() || result.preeditText != result.inputText) return result
@@ -407,6 +412,7 @@ class RimeEngine {
     }
 
     internal fun learnEditedPairs(pairs: EditedPairs, schema: String) = locked {
+        if (SensitiveLearning.contextBlocked() || SensitiveLearning.blocked(pairs.sentence)) return@locked
         if (!learningOff && isInitialized && nativeHasSession() && !nativeIsMaintaining() && nativeGetCurrentSchema() == schema) {
             if (nativeLearn(pairs.rows.joinToString("\n")) == pairs.rows.size) rejectedCommit.rememberPairs(pairs)
         }
@@ -545,7 +551,7 @@ class RimeEngine {
         return tryMutating(false) {
             if (!nativeHasSession() && !createSession()) return@tryMutating false
             enforceAsciiWidth()
-            nativeProcessKey(keycode, mask)
+            guardLearning(true) { nativeProcessKey(keycode, mask) }
         }
     }
 
@@ -555,7 +561,9 @@ class RimeEngine {
             if (!nativeHasSession() && !createSession())
                 return@tryMutating RimeProcessResult(false, "", "", "", emptyArray(), false, false, false)
             enforceAsciiWidth()
-            withDisplayPreedit(nativeProcessKeyAndGetResult(keycode, mask))
+            // The committed result of a non-letter key is unknowable until after OnCommit.
+            val suppress = keycode !in 'a'.code..'z'.code || sensitiveHead || SensitiveLearning.contextBlocked()
+            guardLearning(suppress) { withDisplayPreedit(nativeProcessKeyAndGetResult(keycode, mask)) }
         }
     }
 
@@ -795,7 +803,11 @@ class RimeEngine {
 
     private fun withDisplayPreedit(result: RimeProcessResult): RimeProcessResult = result.copy(
         preeditText = displayPreedit(result.inputText, result.preeditText, result.candidates),
-        engineRevision = candidateRevision.get()).also { noteTypoView(it.inputText, it.candidates); noteCommit(it.committedText) }
+        engineRevision = candidateRevision.get()).also {
+            sensitiveHead = it.candidates.firstOrNull()?.text?.let(SensitiveLearning::wouldBlock) == true
+            noteTypoView(it.inputText, it.candidates)
+            noteCommit(it.committedText)
+        }
 
     /** For destructive routing: null means busy/unavailable, never an empty composition. */
     internal fun compositionActiveForDeletion(): Boolean? {
@@ -830,7 +842,7 @@ class RimeEngine {
     fun selectCandidate(index: Int): Boolean {
         return tryMutating(false) {
             if (!nativeHasSession()) return@tryMutating false
-            nativeSelectCandidate(index)
+            guardLearning(suppressSelection(nativeGetCandidates()?.getOrNull(index))) { nativeSelectCandidate(index) }
         }
     }
 
@@ -841,7 +853,7 @@ class RimeEngine {
     fun selectCandidateByGlobalIndex(index: Int): Boolean {
         return tryMutating(false) {
             if (!nativeHasSession()) return@tryMutating false
-            nativeSelectCandidateByGlobalIndex(index)
+            guardLearning(true) { nativeSelectCandidateByGlobalIndex(index) }
         }
     }
 
@@ -997,7 +1009,7 @@ class RimeEngine {
             var length = expected.length
             while (length != target.length) {
                 val key = if (length > target.length) { length--; 0xff08 } else target[length++].code
-                if (!current() || !nativeProcessKey(key, 0)) return@mutateLocked false
+                if (!current() || !guardLearning(true) { nativeProcessKey(key, 0) }) return@mutateLocked false
                 nativeT9FlushRimeInput()
             }
             nativeGetInput().orEmpty() == target && nativeT9GetRemainingDigits().orEmpty() == target
@@ -1216,6 +1228,35 @@ class RimeEngine {
     }
 
     @Volatile private var learningOff = false
+    private var sensitiveHead = false
+    private var temporaryOff = false
+
+    /** Always called under rimeLock. Do not change InputPrivacy's permanent switch, including
+     * locked word order. Native Memory::OnCommit runs inside Select/ProcessKey, before JNI returns. */
+    private inline fun <T> guardLearning(suppress: Boolean, action: () -> T): T {
+        if (temporaryOff || learningOff || (!suppress && !IncognitoState.active)) return action()
+        return SensitiveLearning.guarded({ on ->
+            nativeSetIncognito(on)
+            temporaryOff = on
+        }, action)
+    }
+
+    private fun suppressSelection(text: String?): Boolean {
+        if (text.isNullOrEmpty() || SensitiveLearning.wouldBlock(text)) return true
+        // Native partial selections are not editor commits. Include their confirmed prefix.
+        val prefix = nativePinyinEditSnapshot().getOrNull(3) ?: return true
+        return prefix.isNotEmpty() && SensitiveLearning.wouldBlock(prefix + text)
+    }
+
+    /** No JNI or engine wait on the editor thread. */
+    internal fun clearLearningTrace() {
+        rejectedCommit.clear()
+        synchronized(typoLock) {
+            typoInput = ""
+            typoShown = emptyList()
+            typoCommit = null
+        }
+    }
 
     /** 最近一次上屏，供「删掉刚上屏的词不学习」判断（见 [RejectedCommit]）。 */
     internal val rejectedCommit = RejectedCommit()
@@ -1223,7 +1264,11 @@ class RimeEngine {
     /** 每段 Rime 上屏文字只从原生层取出一次，在这里记下；没有上屏时不动。 */
     private fun noteCommit(text: String) {
         if (text.isEmpty()) return
-        rejectedCommit.committed(text, learned = !learningOff)
+        if (SensitiveLearning.wouldBlock(text)) {
+            clearLearningTrace()
+            return
+        }
+        rejectedCommit.committed(text, learned = !learningOff && !temporaryOff)
         if (typoTracking) synchronized(typoLock) {
             typoCommit = TypoKeys(text, typoInput, typoShown)
             typoInput = ""
@@ -1652,7 +1697,9 @@ class RimeEngine {
         if (!isInitialized) return false
         return tryMutating(false) {
             if (!nativeHasSession() && !createSession()) return@tryMutating false
-            nativeT9SelectCandidate(pinyin, text, textLength)
+            guardLearning(text == null || SensitiveLearning.wouldBlock(text)) {
+                nativeT9SelectCandidate(pinyin, text, textLength)
+            }
         }
     }
 
@@ -1661,7 +1708,11 @@ class RimeEngine {
         if (!isInitialized || text.isEmpty() || pinyin.isEmpty()) return false
         return tryMutating(false) {
             if (!nativeHasSession() && !createSession()) return@tryMutating false
-            if (memorize) nativeT9Memorize(text, pinyin) else nativeT9Forget(text, pinyin)
+            if (memorize) {
+                if (learningOff || IncognitoState.active || SensitiveLearning.contextBlocked() ||
+                    SensitiveLearning.blocked(text)) return@tryMutating false
+                nativeT9Memorize(text, pinyin)
+            } else nativeT9Forget(text, pinyin)
         }
     }
 
@@ -1678,6 +1729,8 @@ class RimeEngine {
         // 以免锁忙或写入失败后误撤销同名旧词。
         rejectedCommit.clear()
         return tryMutating(false) {
+            if (learningOff || IncognitoState.active || SensitiveLearning.contextBlocked() ||
+                SensitiveLearning.blocked(text)) return@tryMutating false
             nativeT9Memorize(text, "").also { if (it) noteCommit(text) }
         }
     }
@@ -1957,7 +2010,9 @@ class RimeEngine {
         val before = nativeGetInput().orEmpty()
         val caretKeys = nativePinyinEditSnapshot().getOrNull(1)?.toIntOrNull()
             ?.takeIf { it < before.length }?.let { codeKeysBefore(before, it) }
-        val full = nativeT9SelectCandidate(pinyin, text, length)
+        val full = guardLearning(text == null || SensitiveLearning.wouldBlock(text)) {
+            nativeT9SelectCandidate(pinyin, text, length)
+        }
         // A caret inside the code still bounds what is left of it, as in full pinyin.
         val remaining = nativeT9GetRemainingDigits().orEmpty()
         val consumed = codeKeysBefore(before, before.length) - codeKeysBefore(remaining, remaining.length)
@@ -1971,15 +2026,19 @@ class RimeEngine {
 
     /** Validate identity and consume this selection's commit while holding the same lock. */
     @androidx.annotation.WorkerThread
-    internal fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): RimeProcessResult? = locked {
+    internal fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean = false,
+        displayed: String? = null): RimeProcessResult? = locked {
         if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
-        val selected = if (global) nativeSelectCandidateByGlobalIndex(index) else nativeSelectCandidate(index)
-        // Context::Select rejects a missing candidate before changing the composition.
-        if (!selected) return@locked null
-        candidateRevision.incrementAndGet()
-        val caret = reselectCaret.also { reselectCaret = -1 }
-        if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
-        withDisplayPreedit(nativeGetProcessResult(true))
+        val text = displayed ?: if (global) null else nativeGetCandidates()?.getOrNull(index)
+        guardLearning(suppressSelection(text)) {
+            val selected = if (global) nativeSelectCandidateByGlobalIndex(index) else nativeSelectCandidate(index)
+            // Context::Select rejects a missing candidate before changing the composition.
+            if (!selected) return@locked null
+            candidateRevision.incrementAndGet()
+            val caret = reselectCaret.also { reselectCaret = -1 }
+            if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
+            withDisplayPreedit(nativeGetProcessResult(true))
+        }
     }
 
     @androidx.annotation.WorkerThread
@@ -2019,7 +2078,9 @@ class RimeEngine {
     fun learn(rows: String): Int = locked {
         if (!isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked -1
         candidateRevision.incrementAndGet()
-        nativeLearn(rows)
+        if (learningOff || IncognitoState.active || SensitiveLearning.contextBlocked()) return@locked 0
+        val allowed = rows.lineSequence().filterNot { SensitiveLearning.blocked(it.substringBefore('\t')) }.joinToString("\n")
+        if (allowed.isBlank()) 0 else nativeLearn(allowed)
     }
 
     /**
@@ -2130,10 +2191,10 @@ class RimeEngine {
         if (target > 0) {
             val whole = candidateIndex(words.take(target).joinToString(""), endAfter(target - 1))
             if (whole != null) {
-                if (!nativeSelectCandidateByGlobalIndex(whole)) return true
+                if (!guardLearning(true) { nativeSelectCandidateByGlobalIndex(whole) }) return true
             } else for (k in 0 until target) {
                 val index = candidateIndex(words[k], endAfter(k)) ?: return true
-                if (!nativeSelectCandidateByGlobalIndex(index)) return true
+                if (!guardLearning(true) { nativeSelectCandidateByGlobalIndex(index) }) return true
             }
         }
         val inputEnd = nativeGetInput().orEmpty().length
@@ -2179,7 +2240,7 @@ class RimeEngine {
             reselectCaret = -1
             for (i in 0 until target) {
                 val span = candidateSpan(words[i]) ?: return@editPinyinAndReadState true
-                if (!nativeSelectCandidateByGlobalIndex(span.first)) return@editPinyinAndReadState true
+                if (!guardLearning(true) { nativeSelectCandidateByGlobalIndex(span.first) }) return@editPinyinAndReadState true
             }
             placeCaretAfterWord(words[target], nativeGetInput().orEmpty().length) { span -> span.third }
             true

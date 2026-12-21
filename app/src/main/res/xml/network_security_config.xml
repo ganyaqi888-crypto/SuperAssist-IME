@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <!-- 默认拒绝明文：语音、WebDAV、模型下载等一律走 https/wss，避免密钥、录音和账号被监听。
+         确有内网 http 服务时，按下例只为该域名开口子，并在界面上明确提示风险；不要恢复全局 true。
+         <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">nas.local</domain></domain-config>
+    -->
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>

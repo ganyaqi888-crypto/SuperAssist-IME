@@ -301,9 +301,18 @@ internal class CandidateTransformCoordinator(private val service: XimeInputMetho
     }
 
     /** 诊断日志：hotPath 每键调用。调用点只传原始值（零字符串操作），
-     *  isLoggable 未开启时立即返回（唯一开销是一次 int 读+比较，~1ns）。 */
+     *  isLoggable 未开启时立即返回（唯一开销是一次 int 读+比较，~1ns）。
+     *  输入码是用户正在打的内容（可能是密码、地址、聊天原文）：只记长度和 SHA-256 前缀，
+     *  排查时足以对应同一次输入，logcat/截屏不再出现原文。 */
     private fun logTransform(mode: String, pluginId: String?, input: String, state: String, count: Int) {
         if (!Log.isLoggable(XimeInputMethodService.TAG, Log.DEBUG)) return
-        Log.d(XimeInputMethodService.TAG, "candidate_transform[$mode] plugin=$pluginId input='$input' $state=$count")
+        val hash = runCatching {
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(input.toByteArray(Charsets.UTF_8))
+                .take(4)
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }.getOrElse { "unavailable" }
+        Log.d(XimeInputMethodService.TAG,
+            "candidate_transform[$mode] plugin=$pluginId input_len=${input.length} input_hash=$hash $state=$count")
     }
 }

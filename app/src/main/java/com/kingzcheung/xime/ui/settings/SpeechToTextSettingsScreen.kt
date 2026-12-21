@@ -93,7 +93,7 @@ private fun VoiceOtherAudioItem() {
                     }
                 }
                 // 用户 11-12 转来：抖音暂停后不会接着放。接着放要播放的应用自己做，输入法替不了。
-                Text("暂停播放：有的应用说完后不会接着放，这时选「压低音量」。",
+                Text("默认暂停视频或音乐。播放器不响应时会尝试临时静音媒体，结束录音时恢复。部分播放器需要手动继续播放。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp))
             }
@@ -158,7 +158,7 @@ fun SpeechToTextSettingsContent(
                 // 连续语音：别人提的需求，默认关（VoicePillResume）。只在语音打开时生效，关着语音就不显示。
                 // 原名「开车连续语音」：开车只是用户举的例子（11-12），改叫连续语音、换掉汽车图标；设置键名不变。
                 if (sttEnabled) {
-                    // 屏蔽外放音：用户 11-04 要的，选项照他的截图，默认不屏蔽（VoiceAudioFocus）。
+                    // 屏蔽外放音：用户 11-04 要的，选项照他的截图，默认暂停播放（VoiceAudioFocus）。
                     VoiceOtherAudioItem()
                     var pillResume by remember { mutableStateOf(SettingsPreferences.isSttPillResume(context)) }
                     SettingsToggleItem(icon = Icons.TwoTone.RecordVoiceOver, title = "连续语音",

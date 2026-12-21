@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
@@ -143,9 +144,22 @@ class ClipboardManager private constructor(private val context: Context) {
         @Volatile
         private var instance: ClipboardManager? = null
 
+        /** 单例跟着 Application 走：进程里只有一个，测试里每个用例换一套 SQLite 连接，旧库的指针会失效。 */
+        @Volatile
+        private var instanceApp: Context? = null
+
         fun getInstance(context: Context): ClipboardManager {
-            return instance ?: synchronized(this) {
-                instance ?: ClipboardManager(context.applicationContext).also { instance = it }
+            val app = context.applicationContext
+            instance?.let { current -> if (instanceApp === app) return current }
+            return synchronized(this) {
+                val current = instance
+                if (current != null && instanceApp === app) {
+                    current
+                } else {
+                    // 旧实例的后台协程还握着上一套连接，先停掉再换。
+                    (current?.scope?.coroutineContext?.get(kotlinx.coroutines.Job))?.cancel()
+                    ClipboardManager(app).also { instance = it; instanceApp = app }
+                }
             }
         }
     }
@@ -253,11 +267,18 @@ class ClipboardManager private constructor(private val context: Context) {
                     }
                     fun mimeOf(source: CopiedImageSource) = source.resolvedMime?.takeIf { it.startsWith("image/") } ?: imageMime ?: "image/png"
                     // 一次复制了几张图（相册多选）：每张都记进图片历史，只给第一张弹提示（#174）。
+                    ClipboardAttachmentCapture.capture(context,imageSources.map { Uri.parse(it.uri) },clipData.description.timestamp)
                     images.capture(Uri.parse(imageSource.uri), clipData.description.timestamp, mimeOf(imageSource),
                         more = imageSources.drop(1).map { Uri.parse(it.uri) to mimeOf(it) })
                     return
                 }
                 images.dismissPreview()
+                val attachments = (0 until clipData.itemCount).mapNotNull { clipData.getItemAt(it).uri?.takeIf { u -> u.scheme == "content" } }
+                if(attachments.isNotEmpty()) {
+                    lastReadClipTimestamp = clipData.description.timestamp
+                    if(!private && !secret) ClipboardAttachmentCapture.capture(context,attachments,clipData.description.timestamp)
+                    return
+                }
                 val text = clipText((0 until clipData.itemCount).map { index ->
                     val entry = clipData.getItemAt(index)
                     ClipPart(entry.text, entry.uri?.toString(), entry.intent?.toUri(0)) { entry.coerceToText(context) }
@@ -333,7 +354,10 @@ class ClipboardManager private constructor(private val context: Context) {
 
     private val database = ClipboardDatabase.getInstance(context)
     private val dao = database.clipboardDao()
-    private val scope = ClipboardDatabase.scope()
+    /** 后台观察数据库的任务在库连接失效（例如测试用例切换 SQLite 环境）时只应停止自身，不应把异常抛成未捕获异常。 */
+    private val scope = ClipboardDatabase.scope(
+        CoroutineExceptionHandler { _, error -> Log.w(TAG, "Clipboard observer stopped", error) },
+    )
     private val clipboardPinsReady = CompletableDeferred<Unit>()
     /** Grouped records are marked and the history limits are known; trimming history waits for it. */
     private val limitsReady = CompletableDeferred<Unit>()

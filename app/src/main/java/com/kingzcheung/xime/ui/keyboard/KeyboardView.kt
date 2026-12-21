@@ -1167,6 +1167,14 @@ fun KeyboardView(
                     })
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
+                    ToolbarButton.REMOTE_ASSIST -> ({
+                        viewModel.closeOverlay()
+                        quickContext.startActivity(android.content.Intent(quickContext,
+                            com.kingzcheung.xime.remote.AssistActivity::class.java).apply {
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        })
+                    })
                     // 字幕是独立全屏页面，键盘随之收起，麦克风交给字幕页。没装「字幕」插件就不出现（排列页也不列）。
                     ToolbarButton.CAPTION -> if (com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(quickContext))
                         ({ viewModel.closeOverlay(); com.kingzcheung.xime.ui.caption.CaptionActivity.open(quickContext) }) else return null
@@ -1616,7 +1624,7 @@ fun KeyboardView(
                 emptyList()
             }
             // 释义模式只换显示用注释；点选仍按索引回到原候选数据（九键靠其中的拼音定位）。
-            LaunchedEffect(cs.inputText, cs.candidates, cs.isComposing, state.inputSessionId, state.isAsciiMode, state.toolPanelPluginId) {
+            LaunchedEffect(cs.inputText, cs.candidates, cs.isComposing, cs.pendingEnglishText, state.inputSessionId, state.isAsciiMode, state.toolPanelPluginId, page, state.isVoiceMode) {
                 englishLearning?.refresh()
             }
             val glossRevision = CandidateGlossary.revision
@@ -3792,7 +3800,7 @@ private fun KeyboardDeployOverlay(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "正在加载词库",
+                text = if (deploymentMessage.startsWith("正在恢复")) "正在恢复键盘" else "正在加载词库",
                 color = keyTextColor,
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium
             )
@@ -3819,7 +3827,7 @@ private fun KeyboardDeployOverlay(
                 )
             } else {
                 Text(
-                    text = "首次使用或更新后需要一点时间，完成后自动恢复键盘；期间的按键不会补输入",
+                    text = "就绪后自动恢复键盘，等待期间的按键不会补输入",
                     color = keyTextColor.copy(alpha = 0.7f),
                     textAlign = TextAlign.Center,
                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium

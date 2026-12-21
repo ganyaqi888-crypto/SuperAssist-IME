@@ -2,6 +2,8 @@ package com.kingzcheung.xime.service
 
 import android.content.Context
 import android.util.Log
+import com.kingzcheung.xime.learning.SensitiveLearning
+import com.kingzcheung.xime.learning.SharedHabits
 import com.kingzcheung.xime.association.AssociationManager
 import com.kingzcheung.xime.association.AssociationService
 import com.kingzcheung.xime.association.TypedPhraseTable
@@ -63,10 +65,27 @@ class PredictionManager(
     @Volatile
     private var chainedContext: String? = null
 
-    private val latest = LatestPrediction(serviceScope, predict = { text ->
+    private val lines = ContinuationIndex { context.assets.open("continuations/lines.cidx", android.content.res.AssetManager.ACCESS_RANDOM) }
+
+    private suspend fun continuation(text: String): List<String>? {
+        if (ContinuationIndex.stem(text).length < 2) return null
+        val bridge = traditionalBridge()
+        return withContext(Dispatchers.IO) {
+            try {
+                val next = lines.next(bridge?.toSimplified?.invoke(text) ?: text)
+                next?.let { listOf(bridge?.toTraditional?.invoke(it) ?: it) }
+            } catch (_: java.io.IOException) {
+                null // Older editions without the optional index still use normal associations.
+            }
+        }
+    }
+
+    private val latest = LatestPrediction(serviceScope, predict = predict@{ text ->
         try {
-            if (!SettingsPreferences.isSmartPredictionEnabled(context)) emptyList()
-            else if (!AssociationManager.isInitialized() && !AssociationManager.initialize(context)) emptyList()
+            if (!SettingsPreferences.isSmartPredictionEnabled(context)) return@predict emptyList()
+            val exact = continuation(text).orEmpty()
+            if (!canPredictAfter(text) || (exact.isNotEmpty() && !AssociationManager.isInitialized())) return@predict exact
+            val normal = if (!AssociationManager.isInitialized() && !AssociationManager.initialize(context)) emptyList()
             else {
                 val afterWholeWord = text == wholeWordContext
                 val chained = text == chainedContext
@@ -78,6 +97,7 @@ class PredictionManager(
                         afterWholeWord).takeIf { !chained || continuesAssociationChain(it) }.orEmpty().map { it.text })
                 }
             }
+            if (exact.isEmpty()) normal else (exact + normal).distinct().take(MAX_ASSOCIATION_COUNT)
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) { Log.e(TAG, "Prediction failed", error); emptyList() }
     }, deliver = onPredictionResult)
@@ -209,7 +229,7 @@ class PredictionManager(
      */
     fun getPrediction(contextText: String, afterWholeWord: Boolean = false, chained: Boolean = false) {
         latest.invalidate()
-        if (!canPredictAfter(contextText)) {
+        if (SensitiveLearning.contextBlocked() || !canPredictOrContinue(contextText)) {
             onPredictionResult(emptyList())
             return
         }
@@ -238,7 +258,21 @@ class PredictionManager(
             learningHistory.clear()
             return
         }
-        learn(text, learningHistory.accept(_lastCommittedText, text))
+        if (SensitiveLearning.contextBlocked() || SensitiveLearning.blocked(text)) {
+            clearCommittedText()
+            return
+        }
+        val neighbours = learningHistory.accept(_lastCommittedText, text)
+        val previous = neighbours.previous
+        if (SensitiveLearning.blocked(previous + text) || SensitiveLearning.blocked(neighbours.preceding + text) ||
+            SensitiveLearning.blocked(neighbours.wordContext + text)) {
+            clearCommittedText()
+            return
+        }
+        // previous comes only from two adjacent accepted IME commits. Never share host context.
+        if (previous.isNotEmpty() && !SettingsPreferences.isLockWordOrder(context))
+            runCatching { SharedHabits.recordPair(previous, text) }
+        learn(text, neighbours)
     }
 
     /** 学习记录一律存简体，切回简体后繁体时打的也能联想出来。 */
@@ -254,7 +288,7 @@ class PredictionManager(
         val generation = AssociationManager.learningGeneration
         serviceScope.launch(learningLane) {
             if (!AssociationManager.isInitialized() && !AssociationManager.initialize(context)) return@launch
-            if (generation != AssociationManager.learningGeneration ||
+            if (generation != AssociationManager.learningGeneration || SensitiveLearning.contextBlocked() ||
                 com.kingzcheung.xime.settings.IncognitoState.active || !SettingsPreferences.isSmartPredictionEnabled(context)) return@launch
             if (bridge == null) AssociationManager.recordInput(text, preceding, previous, wordContext)
             else AssociationManager.recordInput(bridge.toSimplified(text), bridge.toSimplified(preceding),

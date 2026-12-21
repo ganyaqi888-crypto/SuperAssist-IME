@@ -12,6 +12,14 @@ import org.junit.Test
  * - 纯数字输入框（数字/电话/日期时间）→ isNumberEditor
  */
 class EditorInfoClassifierTest {
+    @Test fun authUsernameDisablesLearningButRemainsTextEditor() {
+        val info = editorInfo(InputType.TYPE_CLASS_TEXT).apply { privateImeOptions = "superassist_sensitive_auth" }
+        assertTrue(EditorInfoClassifier.isSecretEditor(info))
+        assertTrue(EditorInfoClassifier.isRestrictedEditor(info))
+        assertFalse(EditorInfoClassifier.isNumberEditor(info))
+        assertFalse(EditorInfoClassifier.isTerminalEditor(info))
+    }
+
 
     private fun editorInfo(inputType: Int): EditorInfo = EditorInfo().apply { this.inputType = inputType }
 

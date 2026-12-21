@@ -53,7 +53,7 @@ class LibraryAttachmentProvider : FileProvider() {
         LibraryDeliveryFiles.cachedMime(requireNotNull(context), uri)?.let { return it }
         val hash=uri.lastPathSegment.orEmpty()
         if(hash.matches(Regex("[a-f0-9]{64}"))) {
-            val records=LibraryStore.get(requireNotNull(context)).all()
+            val records=(LibraryStore.get(requireNotNull(context)).all() + LibraryStore.clipboard(requireNotNull(context)).all())
             records.lastOrNull { it.hash==hash && it.mime.isNotBlank() }?.let { return it.mime }
         }
         return super.getType(uri)

@@ -36,9 +36,10 @@ val prepareSuperAssistAssets by tasks.registering(Sync::class) {
 val preparePrebuiltAssets by tasks.registering(Sync::class) {
     from(File(prebuiltRoot, "assets")) {
         exclude("NOTICE.txt", "licenses/**", "dexopt/**", "ChaiPUA-0.2.7-snow.ttf",
-            "plugin-market/**", "release-notes/**", "builtin-plugins/**", "library-office/**")
+            "plugin-market/**", "release-notes/**", "builtin-plugins/**", "library-office/**", "i18n/en.tsv")
     }
-    from(file("src/main/assets")) { include("NOTICE.txt", "licenses/**") }
+    // Localized UI text changes with Kotlin sources. An older prebuilt dictionary must not shadow it.
+    from(file("src/main/assets")) { include("NOTICE.txt", "licenses/**", "i18n/en.tsv") }
     into(layout.buildDirectory.dir("generated/superassist-prebuilt-assets"))
 }
 tasks.named("preBuild").configure {
@@ -139,22 +140,20 @@ android {
         unitTests.isReturnDefaultValues = true
         // Robolectric 渲染测试（如候选栏两端按钮对比图）需要真实资源与 assets。
         unitTests.isIncludeAndroidResources = true
+        // 默认测试 JVM 堆过小，Robolectric 全量跑会 OOM（2026-12-11 本机 5544 例中 40 例 OOM）。
+        unitTests.all { it.maxHeapSize = "4096m" }
     }
 
     defaultConfig {
-        // 安装身份（对外）与源码 namespace（内部）分离：
-        // applicationId 使用 CyIME 自己的包名，namespace 保留 com.kingzcheung.xime，
-        // 以便继续跟踪上游、避免大规模移动源码目录。
-        // Preserve the existing personal installation identity for in-place upgrades.
-        // This differs from the upstream CyIME application ID.
+        // Stable ID required for in-place updates of SuperAssist IME 1.0 and legacy installs.
         applicationId = "com.cyletix.cyime.learning"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // 按发布批次定号：兼容修复升 PATCH，兼容功能升 MINOR 并归零 PATCH。
         // 不兼容变更升 MAJOR；日常编辑不逐次升号。完整规则见 docs/packaging.md。
         // versionCode 是独立递增的交付序号；同批普通版与内置版共用。
-        versionCode = 20261612
-        versionName = "1.0.1"
+        versionCode = 20261652
+        versionName = "1.2.0"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.
@@ -281,7 +280,7 @@ android {
     // 语音（SenseVoice）和九键词组模型不这样做：不压缩会让完整版下载各多约 76 MB（2026-11-02 决定保持压缩、解压一份）。
     // 声纹和手写模型保持解压：模型管理（是否装好、删除、设置向导跳过）和手写模板、训练页都按 models/ 下的文件路径读，
     // 为省 7–27 MB 改这些地方不值得。
-    androidResources.noCompress.addAll(listOf("ch_PP-OCRv5_det_mobile.onnx", "ch_PP-OCRv5_rec_mobile.onnx"))
+    androidResources.noCompress.addAll(listOf("cidx", "ch_PP-OCRv5_det_mobile.onnx", "ch_PP-OCRv5_rec_mobile.onnx"))
     // 拍照识别引擎 OpenCV（arm64 约 9 MB）同理：轻量版用到时和模型一起下载（模型目录 ocr-engine，ocr/OcrEngine.kt），
     // 带模型的安装包照旧内置。它要的 libc++_shared.so 留在包里。离线包（assembleOffline）也必须带 bundleModels。
     if (providers.gradleProperty("bundleModels").orNull != "true")

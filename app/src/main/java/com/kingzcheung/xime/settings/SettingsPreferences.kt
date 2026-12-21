@@ -508,14 +508,17 @@ object SettingsPreferences {
     const val KEY_INCOGNITO = "incognito_mode"
     private const val KEY_INCOGNITO_INSTALL = "incognito_initialized_install"
 
-    /** 每次换版本都从关闭开始；同版本重启保留手动选择。 */
+    /** 同一次安装中升级或重启都保留手动选择；重装不沿用旧设备的状态。 */
     internal fun initializeIncognitoForVersion(context: Context, versionCode: Int) {
         val prefs = getPrefs(context)
         // Android 可能在新装时恢复同版本的设置；还要区分这是哪一次安装。
         val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
         val installVersion = "$installedAt/$versionCode"
-        if (prefs.getString(KEY_INCOGNITO_INSTALL, null) == installVersion) return
-        prefs.edit().remove(KEY_INCOGNITO).putString(KEY_INCOGNITO_INSTALL, installVersion).apply()
+        val previous = prefs.getString(KEY_INCOGNITO_INSTALL, null)
+        if (previous == installVersion) return
+        val edit = prefs.edit()
+        if (previous != null && !previous.startsWith("$installedAt/")) edit.remove(KEY_INCOGNITO)
+        edit.putString(KEY_INCOGNITO_INSTALL, installVersion).apply()
     }
 
     /** 用户手动开启的无痕：不学新词、不调词频、不记剪贴板与联想；敏感输入框另行自动生效。 */
@@ -530,6 +533,21 @@ object SettingsPreferences {
      * 和无痕不同：剪贴板、联想照常记，升级也不重置。
      */
     const val KEY_LOCK_WORD_ORDER = "lock_word_order"
+
+    fun localPhraseEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean("local_phrase_preference_v1", true)
+
+    fun setLocalPhraseEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean("local_phrase_preference_v1", enabled).apply()
+        com.kingzcheung.xime.learning.ShortCodeMemory.localEnabled = enabled
+    }
+
+    fun shortCodeEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean("short_code_preference_v1", true)
+
+    fun setShortCodeEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean("short_code_preference_v1", enabled).apply()
+    }
 
     fun isLockWordOrder(context: Context): Boolean = getPrefs(context).getBoolean(KEY_LOCK_WORD_ORDER, false)
 
@@ -1383,7 +1401,7 @@ object SettingsPreferences {
     }
 
     /**
-     * 语音自动加标点：保留识别结果自带的标点（本地整句定稿的模型标点，以及内置在线接口返回的原文标点）。
+     * 语音自动加标点：本地中文定稿时补常见句式标点，并保留识别结果自带的标点（本地整句定稿的模型标点，以及内置在线接口返回的原文标点）。
      * 默认关，和 1.15.0 以前一样：标点变成空格，只有口述「逗号」「句号」「问号」「感叹号」出标点。
      * 1.15.0–1.15.21 把标点绑在整句定稿上、又默认开，用户没法只去掉标点（2026-10-31 用户：「不要改我的习惯」）。
      */
@@ -1430,6 +1448,10 @@ object SettingsPreferences {
      * 语音纠错：语音结果上屏前把用户列的错词换成正词(VoiceCorrections)。
      * 别人提的需求(2026-11-04)，默认关；只是一次文字扫描，没有可测的性能开销，不登记。词表随设置一起备份。
      */
+    fun contextualDictation(context: Context) = getPrefs(context).getBoolean("voice_local_context_v1", true)
+    fun setContextualDictation(context: Context, enabled: Boolean) =
+        getPrefs(context).edit().putBoolean("voice_local_context_v1", enabled).apply()
+
     fun isSttCorrections(context: Context) = getPrefs(context).getBoolean(KEY_STT_CORRECTIONS, false)
     fun setSttCorrections(context: Context, enabled: Boolean) =
         getPrefs(context).edit().putBoolean(KEY_STT_CORRECTIONS, enabled).apply()
@@ -1469,7 +1491,7 @@ object SettingsPreferences {
     }
 
     /**
-     * 屏蔽外放音（用户 2026-11-04 要的，参照他截图的「压低音量 / 暂停播放 / 不屏蔽」，默认压低音量）：
+     * 屏蔽外放音（用户 2026-11-04 要的，参照他截图的「压低音量 / 暂停播放 / 不屏蔽」，默认暂停播放）：
      * 语音开麦时把正在放的音乐、视频压低或暂停，关麦恢复。开关麦各一次系统调用，没有可测的性能开销，不登记；见 VoiceAudioFocus。
      */
     fun getSttOtherAudio(context: Context): com.kingzcheung.xime.speech.VoiceOtherAudio =

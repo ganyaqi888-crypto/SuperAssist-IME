@@ -83,7 +83,7 @@ class EnglishWordMemoryTest {
         listOf("hi Abc1", "hi Abc12", "hi Abc123", "hi Abc123 ").forEach { EnglishWordMemory.rememberTyped(dir, it) }
         assertEquals(listOf("Abc123"), words(dir))
         // A capital inside, or digits: kept at a space or mark. A plain word or a sentence-initial capital: not.
-        listOf("I like iPhone,", "see GPT4.", "The ", "hello ", "我 CyIME ", "ab1 ").forEach { EnglishWordMemory.rememberTyped(dir, it) }
+        listOf("I like iPhone,", "see GPT4.", "The ", "hello ", "我 超级助手输入法 ", "ab1 ").forEach { EnglishWordMemory.rememberTyped(dir, it) }
         assertEquals(listOf("Abc123", "iPhone", "GPT4", "CyIME"), words(dir))
         // Enter after Abc123 typed in Rime keeps the digits too.
         EnglishWordMemory.remember(dir, "Zed42")
@@ -109,17 +109,31 @@ class EnglishWordMemoryTest {
     fun demoteKeepsOneLowercaseLineAndPickingBringsItBack() {
         val dir = tempDir.root
         val file = File(dir, EnglishWordMemory.DEMOTED_FILE_NAME)
-        assertTrue(EnglishWordMemory.demote(dir, "Nude"))
-        assertTrue(EnglishWordMemory.demote(dir, "nude"))
+        assertTrue(EnglishWordMemory.demote(dir, "Note"))
+        assertTrue(EnglishWordMemory.demote(dir, "note"))
         assertTrue(EnglishWordMemory.demote(dir, "same"))
-        assertEquals(listOf("nude", "same"), file.readLines())
+        assertEquals(listOf("note", "same"), file.readLines())
         assertFalse(EnglishWordMemory.demote(dir, "你好"))
         assertFalse(EnglishWordMemory.demote(dir, "B站"))
         // Typed again with Enter: remembered, and back in its dictionary place.
-        EnglishWordMemory.remember(dir, "Nude")
+        EnglishWordMemory.remember(dir, "Note")
         assertEquals(listOf("same"), file.readLines())
+        assertEquals(listOf("Note"), words(dir))
         EnglishWordMemory.undemote(dir, "SAME")
         assertEquals(emptyList<String>(), file.readLines())
+    }
+
+    @Test
+    fun sensitiveEnterDoesNotRestoreDemotedWordOrLearnSpelling() {
+        val dir = tempDir.root
+        val file = File(dir, EnglishWordMemory.DEMOTED_FILE_NAME)
+        assertTrue(EnglishWordMemory.demote(dir, "Nude"))
+        assertTrue(EnglishWordMemory.demote(dir, "nude"))
+        assertTrue(EnglishWordMemory.demote(dir, "same"))
+        EnglishWordMemory.remember(dir, "Nude")
+        EnglishWordMemory.rememberWithDigits(dir, "NUDE", "42")
+        assertEquals(listOf("nude", "same"), file.readLines())
+        assertFalse(File(dir, EnglishWordMemory.FILE_NAME).exists())
     }
 
     @Test

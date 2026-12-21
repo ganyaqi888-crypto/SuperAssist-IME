@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.service
 
+import com.kingzcheung.xime.learning.SensitiveLearning
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
@@ -922,7 +923,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // LatestPrediction 已按请求代际排除新按键/换框后的旧结果。上屏与清组词 UI 分两次交给 Main，
         // 联想先回来时先保存；候选栏在组词结束前仍显示组词候选，不能把有效结果永久丢掉。
         candidateState.value = candidateState.value.copy(
-            associationCandidates = if (isChineseMode && canPredictAfter(predictionManager.lastCommittedText))
+            associationCandidates = if (isChineseMode && canPredictOrContinue(predictionManager.lastCommittedText))
                 candidates else emptyList()
         )
     }
@@ -937,6 +938,35 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         host = { currentInputConnection },
     )
 
+    private var voiceContinuation: (() -> Unit)? = null
+
+    private fun prepareVoiceContinuation(ic: android.view.inputmethod.InputConnection, text: String) {
+        voiceContinuation = null
+        if (voiceTarget.internal || !isChineseMode || isSecretEditor() || editorInputPolicy.directInput ||
+            SensitiveLearning.contextBlocked() || !SettingsPreferences.isSmartPredictionEnabled(this)) return
+        val session = uiState.value.inputSessionId
+        val final = text.takeLast(25)
+        if (ContinuationIndex.stem(final).length < 2) return
+        voiceContinuation = {
+            val revision = predictionManager.requestRevision
+            serviceScope.launch {
+                delay(65)
+                fun current() = session == uiState.value.inputSessionId && currentInputConnection === ic &&
+                    revision == predictionManager.requestRevision && !candidateState.value.isComposing &&
+                    isChineseMode && !uiState.value.isAsciiMode && !uiState.value.isVoiceMode &&
+                    !isSecretEditor() && !editorInputPolicy.directInput && !SensitiveLearning.contextBlocked()
+                if (!current()) return@launch
+                val before = withContext(Dispatchers.IO) {
+                    runCatching { ic.getTextBeforeCursor(25, 0)?.toString() }.getOrNull()
+                } ?: return@launch
+                if (!current() || !before.endsWith(final)) return@launch
+                predictionManager.clearCommittedText()
+                predictionManager.replaceCommittedText(before)
+                getPredictionFromPlugin(before, afterWholeWord = true)
+            }
+        }
+    }
+
     internal val voiceRecognitionHandler = VoiceRecognitionHandler(
         context = this,
         onStateChanged = { newState -> uiState.value = newState },
@@ -949,6 +979,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             action?.invoke()
 
             restoreAfterVoiceFinish()
+            val predict = voiceContinuation
+            voiceContinuation = null
+            if (action == null) predict?.invoke()
         },
         onAmplitudeChanged = { amplitude ->
             voiceAmplitudeState.floatValue = amplitude
@@ -960,7 +993,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         onComposingWritten = { if (!voiceTarget.internal) markInputBoxComposing() },
         remoteTyping = { if (voiceTarget.internal) null else remoteTypingSink() },
         traditionalConverter = { if (traditionalChineseOutput()) rimeEngine::toTraditional else null },
-        onSessionStart = { voiceTarget.begin() },
+        onHostFinal = ::prepareVoiceContinuation,
+        onSessionStart = { voiceContinuation = null; voiceTarget.begin() },
     )
 
     /** 隔空输入开着、存过电脑时：说完的话发到电脑（RemoteTyping），开始说话时提示一次发到哪。 */
@@ -975,7 +1009,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         when {
             result.typed -> Unit
             result.copied -> voiceRecognitionHandler.showVoiceNotice(
-                "${result.computer ?: "电脑"} 上当前不是 CyIME 输入框，已放到电脑剪贴板，按 Ctrl+V 粘贴")
+                "${result.computer ?: "电脑"} 上当前不是 超级助手输入法 输入框，已放到电脑剪贴板，按 Ctrl+V 粘贴")
             else -> {
                 // 没发出去的话不能丢：放到手机剪贴板。
                 runCatching {
@@ -1171,12 +1205,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 SettingsPreferences.KEY_INPUT_TEXT_LOCATION -> syncInlinePinyinLocation()
                 RimeConfigHelper.DEPLOYMENT_REVISION, com.kingzcheung.xime.settings.LanguagePreferences.KEY -> {
                     val languagesOnly = key == com.kingzcheung.xime.settings.LanguagePreferences.KEY
-                    // 进共享日志：键盘用着用着突然「正在加载词库」，看是哪项设置变化引起的重新准备。
-                    FileLogger.w(TAG, "initRimeEngine requested by $key")
-                    val pending = rimeInitializationJob
-                    if (pending?.isActive == true) {
-                        pending.invokeOnCompletion { serviceScope.launch { initRimeEngine(languagesOnly) } }
-                    } else initRimeEngine(languagesOnly)
+                    requestEngineRefresh(languagesOnly)
                 }
                 com.kingzcheung.xime.settings.LanguagePreferences.SCHEMAS_READY_KEY -> sessionController.updateSchemaName()
                 com.kingzcheung.xime.settings.InputModes.ORDER_KEY -> {
@@ -1203,6 +1232,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     withContext(Dispatchers.Main) { updateUI() }
                 }
                 SettingsPreferences.KEY_INCOGNITO -> {
+                    SensitiveLearning.reset()
                     privacy.setManual(SettingsPreferences.isIncognito(this))
                 }
                 SettingsPreferences.KEY_LOCK_WORD_ORDER -> {
@@ -1318,8 +1348,30 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
     }
 
+    private val remoteAssistEditor: (String) -> Long? = { targetPackage ->
+        if (isInputViewShown && currentInputEditorInfo?.packageName == targetPackage &&
+            !isSecretEditor() && !isTerminalEditor() && !uiState.value.inputTarget.isInternal &&
+            !candidateState.value.isComposing
+        ) uiState.value.inputSessionId else null
+    }
+
+    private val remoteAssistCommit: (String, Long, String) -> Boolean = { targetPackage, editor, text ->
+        if (remoteAssistEditor(targetPackage) == editor
+        ) {
+            val result = commitTextSilently(text, isPaste = true, isSensitive = true)
+            if (result.accepted) {
+                predictionManager.invalidatePendingPredictions()
+                predictionManager.clearCommittedText()
+            }
+            result.accepted
+        } else false
+    }
+
     override fun onCreate() {
         super.onCreate()
+        com.kingzcheung.xime.learning.ShortCodeMemory.start(this)
+        com.kingzcheung.xime.remote.AssistEditor.editor = remoteAssistEditor
+        com.kingzcheung.xime.remote.AssistEditor.commit = remoteAssistCommit
         ImeServiceLiveness.alive = true
         if (BuildConfig.DEV_TOOLS) EnterProbe.service = java.lang.ref.WeakReference(this)
         com.kingzcheung.xime.stats.TypingStats.init(this)
@@ -1342,7 +1394,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 com.kingzcheung.xime.security.InstallIntegrity.check(this@XimeInputMethodService)
             }
             if (integrity == com.kingzcheung.xime.security.InstallIntegrity.Result.FOREIGN) {
-                Toast.makeText(this@XimeInputMethodService, "CyIME 不是官方安装包，可能被人改过，请从官方下载页重装", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@XimeInputMethodService, "超级助手输入法 不是官方安装包，可能被人改过，请从官方下载页重装", Toast.LENGTH_LONG).show()
             }
         }
         // 允许 IME 窗口绘制到摄像头挖孔/刘海区域（横屏时背景覆盖全屏）
@@ -1440,7 +1492,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     
     private fun getPredictionFromPlugin(contextText: String, afterWholeWord: Boolean, chained: Boolean = false) {
-        if (!isChineseMode || !canPredictAfter(contextText)) return
+        if (!isChineseMode || !canPredictOrContinue(contextText)) return
         predictionManager.getPrediction(contextText, afterWholeWord, chained)
     }
 
@@ -1451,11 +1503,36 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     private var rimeInitializationJob: kotlinx.coroutines.Job? = null
 
+    private var refreshJob: kotlinx.coroutines.Job? = null
+    private var deploymentChanged = false
+
+    // Multiple preference callbacks can describe one deployment. Keep the strongest request.
+    private fun requestEngineRefresh(languagesOnly: Boolean) {
+        deploymentChanged = deploymentChanged || !languagesOnly
+        if (refreshJob?.isActive == true) return
+        refreshJob = serviceScope.launch {
+            delay(60)
+            while (true) {
+                val pending = rimeInitializationJob?.takeIf { it.isActive } ?: break
+                pending.join()
+            }
+            val languageListOnly = !deploymentChanged
+            deploymentChanged = false
+            val context = this@XimeInputMethodService
+            if (languageListOnly && inputReadiness.ticket() != null && RimeEngine.isInitialized() &&
+                SettingsPreferences.isDeploymentDone(context) &&
+                SettingsPreferences.getCurrentSchema(context) == uiState.value.currentSchemaId) {
+                sessionController.updateSchemaName()
+            } else initRimeEngine(languageListOnly)
+        }
+    }
+
     /** [languagesOnly]：设置里只改了启用的语言。方案已部署好时静默刷新语言列表，不弹「正在准备」遮罩；
      * 真要部署（新开的语言带方案）时由 prepareAutomatically 报出在准备哪种语言。 */
     private fun initRimeEngine(languagesOnly: Boolean = false) {
         if (rimeInitializationJob?.isActive == true) return
-        val quiet = languagesOnly && RimeEngine.isInitialized() && SettingsPreferences.isDeploymentDone(this)
+        val deployed = SettingsPreferences.isDeploymentDone(this)
+        val quiet = languagesOnly && RimeEngine.isInitialized() && deployed
         val startedAt = android.os.SystemClock.elapsedRealtime()
         val engineResident = RimeEngine.isInitialized()
         // 上一个服务已经把方案切好的会话（换输入法再切回、系统重建服务）：之后没部署、没换会话就不再重切。
@@ -1466,11 +1543,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // Parsing all layout YAMLs can take seconds on first launch. Keep the service
         // main thread responsive; the existing loading overlay gates input until the
         // configVersion publication and engine initialization have both completed.
-        if (!quiet) uiState.value = uiState.value.copy(isDeploying = true, deploymentMessage = "正在加载键盘配置...")
+        if (!quiet) uiState.value = uiState.value.copy(isDeploying = true, deploymentMessage = if (deployed) "正在恢复输入会话…" else "正在加载键盘配置…")
         
         rimeInitializationJob = serviceScope.launch(Dispatchers.IO) {
             try {
-                KeysConfigHelper.loadConfig(this@XimeInputMethodService)
+                if (KeysConfigHelper.configVersion.value == 0 || !deployed) {
+                    KeysConfigHelper.loadConfig(this@XimeInputMethodService)
+                } else KeysConfigHelper.refreshCornerVariant(this@XimeInputMethodService)
 
                 RimeEngine.setDeploymentCallback { isDeploying, message ->
                     // A native "finished" callback only means nativeInitialize returned.
@@ -1478,7 +1557,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     if (isDeploying) notifyDeploymentStatus(true, message)
                 }
 
-                if (!quiet) notifyDeploymentStatus(true, "正在准备词库，首次使用需要稍候...")
                 RimeConfigHelper.prepareAutomatically(this@XimeInputMethodService) { notifyDeploymentStatus(true, it) }
                 check(rimeEngine.ensureSession(180_000L)) { "输入会话未就绪" }
 
@@ -1775,6 +1853,35 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     // Used only by explicit host:result actions; legacy plugin item clicks stay unchanged.
     private data class ToolResultSnapshot(val text: String, val start: Int, val end: Int)
     private var toolResultSnapshot: ToolResultSnapshot? = null
+    private var draftUndo: DraftEdit? = null
+    private var draftHost: android.view.inputmethod.InputConnection? = null
+    private val assistantId get() = com.kingzcheung.xime.settings.BuiltinAiAssistant.ID
+    private fun draftAvailable() = !isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active &&
+        !com.kingzcheung.xime.settings.IncognitoState.passwordField && !TerminalEditor.active
+
+    private fun writeDraft(edit: DraftEdit): Boolean {
+        val ic = currentInputConnection ?: return false
+        return runCatching {
+            val e = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return false
+            if (!edit.valid(e.text?.toString(), e.startOffset == 0 && e.partialStartOffset < 0,
+                    draftAvailable() && toolPanelEditorStillCurrent() && ic === draftHost &&
+                        currentInputConnection === ic && uiState.value.toolPanelPluginId == assistantId)) return false
+            ic.beginBatchEdit()
+            try {
+                if (!ic.setSelection(edit.start, edit.end)) return false
+                if (!ic.commitText(edit.replacement, 1)) {
+                    ic.setSelection(e.selectionStart, e.selectionEnd)
+                    return false
+                }
+                predictionManager.clearCommittedText()
+                true
+            } finally { ic.endBatchEdit() }
+        }.getOrDefault(false)
+    }
+
+    private fun draftNotice(message: String) =
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+
 
     /** 面板生成轮询任务（流式生成期间持续刷新候选）。 */
     private var toolPanelPollJob: Job? = null
@@ -1800,6 +1907,31 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 打开面板前清理宿主输入框残留输入态（未上屏的拼音/英文），
         // 避免旧组合混入面板输入、或面板关闭后覆盖宿主输入框中段文字。
         val pending = candidateState.value
+        val direct = pluginId == assistantId && sourceText == null
+        if (direct && !draftAvailable()) { draftNotice("隐私输入中无法打开助手"); return }
+        if (direct && (pending.isComposing || pending.inputText.isNotEmpty() || pending.pendingEnglishText.isNotEmpty())) {
+            val ticket = inputReadiness.ticket() ?: return
+            val host = currentInputConnection ?: return
+            if (!pending.isComposing || pending.candidates.isEmpty() || pending.showsCalculator ||
+                pending.isShowingRecentClipboard || pending.pendingEnglishText.isNotEmpty()) {
+                draftNotice("请先确认正在输入的内容"); return
+            }
+            keyRouter.postRimeJob("assistant-confirm") {
+                val index = pending.highlightedCandidateIndex.takeIf { it in pending.candidates.indices } ?: 0
+                if (candidateState.value != pending) return@postRimeJob
+                keyRouter.selectCandidateAsync(index, snapshot = pending)
+                withContext(Dispatchers.Main) {
+                    if (!inputReadiness.accepts(ticket) || currentInputConnection !== host) return@withContext
+                    val left = candidateState.value
+                    if (left.isComposing || left.inputText.isNotEmpty() || keyRouter.hasPendingCandidateCommit)
+                        draftNotice("还有拼音未确认，请先选完再打开助手")
+                    else openToolPanel(pluginId, sourceText, startAction)
+                }
+            }
+            return
+        }
+        draftUndo = null
+        draftHost = if (direct) currentInputConnection else null
         if (pending.isComposing || pending.inputText.isNotEmpty() || pending.pendingEnglishText.isNotEmpty()) {
             rimeEngine.endComposition(isT9Schema(uiState.value.currentSchemaId))
             endComposingInputBox()
@@ -1817,7 +1949,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 hasPrevPage = false
             )
         }
-        toolPanelSelection = if (sourceText != null) null else readCurrentSelection()
+        toolPanelSelection = if (direct || sourceText != null) null else readCurrentSelection()
         toolPanelAdmission = inputReadiness.ticket()
         val display = ExtensionManager.getAllInstalledPlugins()
             .firstOrNull { it.id == pluginId }?.capabilities?.tool?.display
@@ -1827,7 +1959,23 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             .firstOrNull { it.id == pluginId }?.capabilities?.tool?.wholeField == true
         // 翻译栏从空栏开始，译文写在光标处，不拿选区、剪贴板
         if (live) toolPanelSelection = null
+        val directField = if (direct) runCatching {
+            draftHost?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        }.getOrNull() else null
         val contextText = when {
+            direct -> {
+                val field = directField?.text?.toString().orEmpty()
+                if (directField == null || directField.startOffset != 0 || directField.partialStartOffset >= 0 ||
+                    directField.selectionStart !in 0..field.length || directField.selectionEnd !in 0..field.length ||
+                    field.length > 240_000) {
+                    draftNotice("无法读取完整草稿，原文已保留"); return
+                }
+                val a = minOf(directField.selectionStart, directField.selectionEnd)
+                val b = maxOf(directField.selectionStart, directField.selectionEnd)
+                val range = if (a < b) a to b else 0 to field.length
+                if (range.second > range.first) toolPanelSelection = range
+                field.substring(range.first, range.second)
+            }
             live -> ""
             sourceText != null -> sourceText
             wholeField && toolPanelSelection == null ->
@@ -1835,7 +1983,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             else -> collectToolPanelContext()
         }
         toolResultSnapshot = runCatching {
-            val e = currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+            val e = directField ?: currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
             val range = toolPanelSelection
             val full = e?.text?.toString()
             if (e == null || e.startOffset != 0 || full == null || range == null ||
@@ -1930,6 +2078,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return
         }
         val pluginId = uiState.value.toolPanelPluginId
+        if (pluginId == assistantId && actionId == "host:draft:undo") {
+            val undo = draftUndo
+            if (undo != null && writeDraft(undo)) {
+                draftUndo = null
+                draftNotice("已恢复原文")
+            } else draftNotice("没有可撤销的改写，或草稿已变动")
+            return
+        }
+        if (pluginId == assistantId && uiState.value.toolPanelLoading) return
         if (actionId.startsWith("host:result:")) {
             handleExplicitToolResultAction(actionId)
             return
@@ -1961,6 +2118,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return
         }
         val epoch = uiState.value.toolPanelRequestEpoch
+        val directAction = pluginId == assistantId && (actionId == "run" || actionId.startsWith("chooseSkill:"))
+        val captured = if (directAction) toolResultSnapshot else null
+        if (directAction && (!draftAvailable() || !toolPanelEditorStillCurrent())) return
+        if (pluginId == assistantId && actionId == "next") {
+            toolResultSnapshot = null
+            toolPanelSelection = null
+            draftUndo = null
+        }
         uiState.value = uiState.value.copy(toolPanelLoading = true)
         serviceScope.launch(Dispatchers.IO) {
             val plugin = ExtensionManager.getPluginById(pluginId) as? ToolPlugin ?: return@launch
@@ -1976,6 +2141,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         toolPanelItems = state?.items ?: uiState.value.toolPanelItems,
                         toolPanelLoading = state?.loading ?: false,
                     )
+                    if (captured != null && state != null && !state.loading &&
+                        state.ui?.any { it.key == "host:draft:undo" } == true &&
+                        state.inputText == captured.text.substring(captured.start, captured.end)) {
+                        val reply = state.items.singleOrNull { it.id == "answer" }?.text
+                        if (!reply.isNullOrBlank()) {
+                            val edit = DraftEdit(captured.text, captured.start, captured.end, reply)
+                            if (writeDraft(edit)) {
+                                draftUndo = edit.inverse()
+                                draftNotice("已填入，可撤销")
+                            } else draftNotice("草稿已变动或无法定位，结果仅供预览")
+                        }
+                    }
                     // 翻译栏换了目标语言：栏里的字按新设置重新生成
                     if (uiState.value.toolPanelDisplay == ToolResult.LIVE.name) liveToolBar.retranslate()
                 }
@@ -2012,7 +2189,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         val e = runCatching { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull()
         val now = e?.text?.toString()
-        if (e == null || e.startOffset != 0 || now == null) {
+        if (e == null || e.startOffset != 0 || e.partialStartOffset >= 0 || now == null ||
+            state.toolPanelPluginId == assistantId && (!draftAvailable() || (draftHost != null && ic !== draftHost))) {
             message("此输入框不能安全定位，请复制结果后粘贴")
             return
         }
@@ -2241,6 +2419,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         toolPanelSelection = null
         toolPanelAdmission = null
         toolResultSnapshot = null
+        draftUndo = null
+        draftHost = null
         stopToolPanelPoll()
         // 面板相关 Overlay 页面（ToolPanel 纯展示页）开着时联动关闭
         val page = keyboardViewModel.page.value
@@ -2278,6 +2458,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             return
         }
         val pluginId = uiState.value.toolPanelPluginId
+        if (pluginId == assistantId && toolPanelSelection != null) {
+            val saved = toolResultSnapshot ?: return
+            if (writeDraft(DraftEdit(saved.text, saved.start, saved.end, text))) closeToolPanel()
+            else draftNotice("未重复写入，请检查当前草稿")
+            return
+        }
         val itemId = uiState.value.toolPanelItems.firstOrNull { it.text == text }?.id ?: text
         serviceScope.launch(Dispatchers.IO) {
             (ExtensionManager.getPluginById(pluginId) as? ToolPlugin)?.onPanelItemClick(itemId)
@@ -2643,7 +2829,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val learningStripMode = SettingsPreferences.candidateCommentContent(this@XimeInputMethodService)
                 val learningStrip = SettingsPreferences.getPrefsPublic(this@XimeInputMethodService).getBoolean("english_learning_enabled", false) &&
                     learningStripMode != com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN &&
-                    page is com.kingzcheung.xime.keyboard.KeyboardPage.Main && !state.isAsciiMode &&
+                    page is com.kingzcheung.xime.keyboard.KeyboardPage.Main &&
                     !isSecretEditor() && !com.kingzcheung.xime.settings.IncognitoState.active &&
                     !handwritingExpanded && !state.isCompact && !state.voiceCollapsed && !state.showKeyboardResize
                 val preeditStripExtra = if(learningStrip) {
@@ -4443,6 +4629,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 新连接开始时旧组合区一律失效；同一输入框重启时撤掉被定格的拼音编码。
         val identity = attribute?.let { Triple(it.packageName, it.fieldId, it.inputType) }
         val sameField = restarting && identity != null && identity == lastEditorIdentity
+        if (!sameField) SensitiveLearning.reset()
         // 听写中宿主重启了同一个输入框（B 站评论框写满一行时重设文字、改输入类型，光标被放回开头）：
         // 不算换输入框，听写接着写（见 VoiceRecognitionHandler.continueAfterHostRestart）。
         val voiceThroughRestart = restarting && (uiState.value.isVoiceMode || voiceRecordingStarted) &&
@@ -4659,8 +4846,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
     }
     
+    override fun dump(fd: java.io.FileDescriptor, writer: java.io.PrintWriter, args: Array<out String>) {
+        if (args.contentEquals(arrayOf("habit-status"))) {
+            writer.println(com.kingzcheung.xime.learning.HabitCloud.diagnostics())
+            return
+        }
+        super.dump(fd,writer,args)
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        com.kingzcheung.xime.settings.SettingsSync.keyboard(viewOpen = true)
         super.onStartInputView(info, restarting)
+        com.kingzcheung.xime.learning.HabitCloud.refresh(this)
         if (SettingsPreferences.getPrefsPublic(this).getBoolean(AuxCodeController.AUTO_KEY, false))
             inputCommands.submit { keyRouter.auxCode.prepareDirect(refresh = true) }
         if (SettingsPreferences.isDeleteRecovery(this) && !isEditorRestricted()) DeletionHomophones.warmUp(this)
@@ -5253,6 +5450,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         EnterKeyAction.label(editorInfo.imeOptions, appSend = SettingsPreferences.isEnterSendsEnabled(this))
 
     override fun onFinishInput() {
+        SensitiveLearning.reset()
         toolbarHeightAdjustment.cancel()
         englishLearning.reset()
         clipboardBarObserver.stop()
@@ -5310,6 +5508,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        com.kingzcheung.xime.settings.SettingsSync.keyboard(viewOpen = false)
         englishLearning.reset()
         keyRouter.cancelPendingSendFallback()
         com.kingzcheung.xime.ui.keyboard.KeyPressOrder.discardDeferredTaps()
@@ -5357,6 +5556,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onWindowHidden() {
+        com.kingzcheung.xime.settings.SettingsSync.keyboard(viewOpen = false, shown = false)
         super.onWindowHidden()
         toolbarHeightAdjustment.cancel()
         if (::keyboardContainer.isInitialized) keyboardContainer.clearMouseHover()
@@ -5414,6 +5614,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onWindowShown() {
+        com.kingzcheung.xime.settings.SettingsSync.keyboard(shown = true)
         super.onWindowShown()
         // 键盘重新弹出：上次收起时没收到的 Shift 抬起不再算按住（否则候选一直中英对调，空格上屏英文）。
         com.kingzcheung.xime.gloss.CandidateGlossary.physicalShiftHeld.value = false
@@ -5998,6 +6199,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     override fun onDestroy() {
+        com.kingzcheung.xime.settings.SettingsSync.keyboard(viewOpen = false, shown = false)
+        SensitiveLearning.reset()
+        if (com.kingzcheung.xime.remote.AssistEditor.commit === remoteAssistCommit) {
+            com.kingzcheung.xime.remote.AssistEditor.editor = null
+            com.kingzcheung.xime.remote.AssistEditor.commit = null
+        }
         englishLearning.close()
         ImeServiceLiveness.alive = false
         if (EnterProbe.service?.get() === this) EnterProbe.service = null
@@ -6600,6 +6807,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         )
     }
 
+    internal fun clearSensitiveLearningContext() {
+        predictionManager.invalidatePendingPredictions()
+        predictionManager.clearCommittedText()
+        candidateState.value = candidateState.value.copy(associationCandidates = emptyList())
+        rimeEngine.clearLearningTrace()
+    }
+
     internal fun submitText(text: String, caret: CommitCaret = CommitCaret.NONE): TextCommitResult {
         InputCommandOwner.requireOwner().requireCurrent(inputReadiness, uiState.value.inputSessionId)
         return commitTextAndPredict(text, false, caret = caret)
@@ -6627,9 +6841,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // not reappear after a paste, including rejected/internal-editor pastes.
         if (isPaste) dismissPredictionsForPaste()
         val result = commitTextSilently(text, isPaste, caret = caret)
-        if (result != TextCommitResult.ACCEPTED_HOST || isPaste || !allowPrediction) return result
+        if (result != TextCommitResult.ACCEPTED_HOST || isPaste || !allowPrediction ||
+            SensitiveLearning.contextBlocked()) return result
         if (isSecretEditor() || editorInputPolicy.directInput) return result
-        if (!canPredictAfter(text)) {
+        if (!canPredictAfter(text) && !canPredictOrContinue(predictionManager.lastCommittedText)) {
             predictionManager.invalidatePendingPredictions()
             candidateState.value = candidateState.value.copy(associationCandidates = emptyList(), pendingEnglishText = "")
             return result
@@ -6724,12 +6939,26 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (!committed) return TextCommitResult.REJECTED
         if (inlineComposition.text != null) inlineComposition.ended()
-        if (isSensitive || isSecretEditor()) return TextCommitResult.ACCEPTED_HOST
-        pluginEvents.onTextCommitted(delivered, isPaste)
-        typingStatsSource().let { source ->
-            com.kingzcheung.xime.stats.TypingStats.onCommit(delivered, isPaste, source, softKeyboard = !hasHardwareKeyboard,
-                combo = typingStatsCombo(source, !hasHardwareKeyboard))
-            if (!isPaste) noteTypoCommit(text, source)
+        // Decide before plugins, typo reports, English memory and prediction learn. A rejected
+        // delivery never entered this branch. Never retain a password field or a paste as a tail.
+        val privateInput = isSensitive || isSecretEditor()
+        val incognito = com.kingzcheung.xime.settings.IncognitoState.active
+        val sensitive = when {
+            privateInput -> { SensitiveLearning.reset(); true }
+            isPaste || incognito -> { SensitiveLearning.reset(); SensitiveLearning.blocked(delivered) }
+            else -> SensitiveLearning.accepted(delivered)
+        }
+        if (sensitive) {
+            clearSensitiveLearningContext()
+            return TextCommitResult.ACCEPTED_HOST
+        }
+        if (!incognito) {
+            pluginEvents.onTextCommitted(delivered, isPaste)
+            typingStatsSource().let { source ->
+                com.kingzcheung.xime.stats.TypingStats.onCommit(delivered, isPaste, source, softKeyboard = !hasHardwareKeyboard,
+                    combo = typingStatsCombo(source, !hasHardwareKeyboard))
+                if (!isPaste) noteTypoCommit(text, source)
+            }
         }
         // 英文记忆（11-25 他：英文直出、九键、14 键里打的 Abc123 也要记住）：一个不是字母的字上屏后看它前面的词，
         // 带数字或中间有大写的记进 cyime_en_memory.txt，雾凇 26 键、英文单词方案里打开头就补全。

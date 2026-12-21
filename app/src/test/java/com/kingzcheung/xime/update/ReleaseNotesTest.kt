@@ -92,7 +92,7 @@ class ReleaseNotesTest {
     }
 
     @Test fun summaryIsTheFirstBodyLineWithoutMarks() {
-        assertEquals("新增 上传", ReleaseNoteMarkdown.summary("# CyIME 1.15.68\n\n## 贡献样本\n\n- 新增 **上传**"))
+        assertEquals("新增 上传", ReleaseNoteMarkdown.summary("# 超级助手输入法 1.15.68\n\n## 贡献样本\n\n- 新增 **上传**"))
         assertEquals("一二三…", ReleaseNoteMarkdown.summary("一二三四五", maxChars = 3))
     }
 

@@ -2,6 +2,7 @@ package com.kingzcheung.xime.speech
 
 import android.app.Application
 import android.content.Context
+import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.plugin.PluginConfigStoreImpl
 import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.settings.SettingsPreferences
@@ -99,6 +100,25 @@ object OnlineSpeechApi {
 
     /** 密钥、模型、App ID 里不会有空白：粘贴带进来的换行、空格、零宽字符去掉。 */
     internal fun cleanToken(raw: String): String = raw.filterNot { it.isWhitespace() || it in "\u200B\u200C\u200D\uFEFF" }
+
+    /**
+     * 语音接口只走 https（火山引擎流式是 wss）：请求头带 API key、请求体带录音。
+     * 仅 Debug 构建放行本机回环地址，供 JVM 单测/本地 mock 使用；发布版一律拒绝明文，不静默降级。
+     */
+    internal fun isSecureHttp(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        if (lower.startsWith("https://")) return true
+        if (!BuildConfig.DEBUG) return false
+        return lower.startsWith("http://127.0.0.1:") || lower.startsWith("http://localhost:") ||
+            lower.startsWith("http://[::1]:")
+    }
+
+    private fun insecureMessage(url: String, volcengine: Boolean): String {
+        val scheme = url.trim().substringBefore("://", "").lowercase()
+        val current = if (scheme.isEmpty()) "未写协议" else "$scheme://"
+        val expected = if (volcengine) "https://（火山引擎流式用 wss://）" else "https://"
+        return "在线语音地址不安全（$current）：必须使用 $expected，已拒绝明文发送录音和密钥。请修改接口地址后重试。"
+    }
 
     /** 改了配置就清掉旧的测试结果，状态不会停在“可用”误导人。 */
     fun save(context: Context, config: Config) {
@@ -231,10 +251,18 @@ object OnlineSpeechApi {
         require(config.apiKey.isNotBlank()) { "未填写密钥" }
         // 请求头只能是英文字符；密钥里混进中文或符号时 OkHttp 会把整个密钥写进报错，这里先拦下。
         require(config.apiKey.all { it in '!'..'~' }) { "密钥里有多余的文字，请重新粘贴密钥" }
+        val volcengine = VolcengineSpeechApi.isVolcengine(config.baseUrl)
+        require(
+            when {
+                config.bodyTemplate.isNotBlank() -> isSecureHttp(config.baseUrl)
+                volcengine -> VolcengineSpeechApi.isSecure(config.baseUrl)
+                else -> isSecureHttp(config.baseUrl)
+            }
+        ) { insecureMessage(config.baseUrl, volcengine) }
         if (config.bodyTemplate.isNotBlank()) {
             return@runCatching post(config.baseUrl, config, wav(pcm), language)
         }
-        if (VolcengineSpeechApi.isVolcengine(config.baseUrl)) {
+        if (volcengine) {
             return@runCatching VolcengineSpeechApi.transcribe(client, config.baseUrl, config.appId, config.apiKey,
                 config.model, pcm, ::httpError)
         }
@@ -266,11 +294,13 @@ object OnlineSpeechApi {
     internal fun liveSession(context: Context, onPartial: (String) -> Unit): VolcengineSpeechApi.LiveSession? {
         val config = config(context)
         if (config.bodyTemplate.isNotBlank() || config.apiKey.isBlank() || !config.apiKey.all { it in '!'..'~' } || !VolcengineSpeechApi.isLive(config.baseUrl)) return null
+        if (!VolcengineSpeechApi.isSecure(config.baseUrl)) return null
         return VolcengineSpeechApi.LiveSession(client, config.baseUrl, config.appId, config.apiKey, config.model, ::httpError, onPartial)
     }
 
     /** 发一次识别请求，返回文字。HTTP 失败抛 [HttpFailure]。 */
     private fun post(url: String, config: Config, wav: ByteArray, language: InputLanguage): String {
+        require(isSecureHttp(url)) { insecureMessage(url, false) }
         val chat = url.endsWith("/chat/completions")
         val body = when {
             config.bodyTemplate.isNotBlank() -> {

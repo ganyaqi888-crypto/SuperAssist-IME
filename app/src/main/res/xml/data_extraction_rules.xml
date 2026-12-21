@@ -3,9 +3,28 @@
    Caption-mode voiceprints and transcripts (other people's speech) never leave the device:
    excluded from both cloud backup and device-to-device transfer. Clipboard history and pins
    (accounts, passwords, addresses) and the Windows pairing keys are excluded the same way.
+   The online-speech API key and base URL (SharedPreferences "online_speech_api") are
+   credentials and are excluded from both.
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <!-- Personal lexicons, learned input, dictation corrections and tuning samples stay local. -->
+        <exclude domain="file" path="voice" />
+        <exclude domain="file" path="rime" />
+        <exclude domain="file" path="learning-profiles" />
+        <exclude domain="file" path="user_ngram_cache.json" />
+        <exclude domain="file" path="user_ngram_cache.json.new" />
+        <exclude domain="file" path="user_ngram_cache.json.bak" />
+        <exclude domain="file" path="user_learning_before_import.json" />
+        <exclude domain="file" path="t9_glide_choices.txt" />
+        <exclude domain="file" path="t9_glide_choices.txt.tmp" />
+        <exclude domain="file" path="handwriting_templates" />
+        <exclude domain="file" path="handwriting_training" />
+        <exclude domain="file" path="speech_tuning" />
+        <exclude domain="external" path="speech_tuning" />
+        <exclude domain="sharedpref" path="kime_settings.xml" />
+        <exclude domain="sharedpref" path="sync_membership_v1.xml" />
+        <exclude domain="sharedpref" path="plugin_cfg_org.cyime.community.ai_assistant.xml" />
         <exclude domain="file" path="speaker" />
         <exclude domain="file" path="caption" />
         <exclude domain="file" path="caption_tuning" />
@@ -23,8 +42,28 @@
         <exclude domain="sharedpref" path="clipboard_images.xml" />
         <exclude domain="sharedpref" path="windows_device_pairing.xml" />
         <exclude domain="sharedpref" path="webdav_sync.xml" />
+        <exclude domain="sharedpref" path="cloud_provider_local.xml" />
+        <exclude domain="sharedpref" path="baidu_cloud_local.xml" />
+        <exclude domain="sharedpref" path="online_speech_api.xml" />
     </cloud-backup>
     <device-transfer>
+        <!-- Personal lexicons, learned input, dictation corrections and tuning samples stay local. -->
+        <exclude domain="file" path="voice" />
+        <exclude domain="file" path="rime" />
+        <exclude domain="file" path="learning-profiles" />
+        <exclude domain="file" path="user_ngram_cache.json" />
+        <exclude domain="file" path="user_ngram_cache.json.new" />
+        <exclude domain="file" path="user_ngram_cache.json.bak" />
+        <exclude domain="file" path="user_learning_before_import.json" />
+        <exclude domain="file" path="t9_glide_choices.txt" />
+        <exclude domain="file" path="t9_glide_choices.txt.tmp" />
+        <exclude domain="file" path="handwriting_templates" />
+        <exclude domain="file" path="handwriting_training" />
+        <exclude domain="file" path="speech_tuning" />
+        <exclude domain="external" path="speech_tuning" />
+        <exclude domain="sharedpref" path="kime_settings.xml" />
+        <exclude domain="sharedpref" path="sync_membership_v1.xml" />
+        <exclude domain="sharedpref" path="plugin_cfg_org.cyime.community.ai_assistant.xml" />
         <exclude domain="file" path="speaker" />
         <exclude domain="file" path="caption" />
         <exclude domain="file" path="caption_tuning" />
@@ -42,5 +81,8 @@
         <exclude domain="sharedpref" path="clipboard_images.xml" />
         <exclude domain="sharedpref" path="windows_device_pairing.xml" />
         <exclude domain="sharedpref" path="webdav_sync.xml" />
+        <exclude domain="sharedpref" path="cloud_provider_local.xml" />
+        <exclude domain="sharedpref" path="baidu_cloud_local.xml" />
+        <exclude domain="sharedpref" path="online_speech_api.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -2,11 +2,11 @@ package com.kingzcheung.xime.service
 
 import android.content.ClipDescription
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import android.view.inputmethod.InputContentInfo
 import android.widget.Toast
 import com.kingzcheung.xime.library.*
+import com.kingzcheung.xime.platform.AndroidPlatform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,10 +44,10 @@ internal class LibraryAttachmentDelivery(private val service:XimeInputMethodServ
                 val id=prepared.uri.pathSegments.getOrNull(1).orEmpty().take(8)
                 fun trace(event:String) { Log.i("LibraryDelivery","id=$id $event") }
                 val declared=editor.contentMimeTypes.orEmpty().joinToString(",") { it.take(150).replace(Regex("[^A-Za-z0-9/*+._-]"), "_") }
-                trace("begin sdk=${Build.VERSION.SDK_INT} target=$target mime=${prepared.mime} bytes=${prepared.file.length()} types=$declared")
+                trace("begin sdk=${AndroidPlatform.sdk} target=$target mime=${prepared.mime} bytes=${prepared.file.length()} types=$declared")
                 var contentUri = prepared.uri
                 var mediaFilesUri: android.net.Uri? = null
-                if (LibraryMediaStorePolicy.applies(Build.MANUFACTURER, Build.BRAND, Build.VERSION.SDK_INT, target, prepared.mime)) {
+                if (LibraryMediaStorePolicy.applies(AndroidPlatform.manufacturer, AndroidPlatform.brand, AndroidPlatform.sdk, target, prepared.mime)) {
                     val staged = try {
                         withContext(Dispatchers.IO) { LibraryMediaStoreDelivery.prepare(service, prepared) }
                     } catch (failure: Exception) {
