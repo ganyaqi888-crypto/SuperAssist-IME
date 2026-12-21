@@ -1,0 +1,8 @@
+/payload/
+/distribution/
+/*.res
+/*.exe
+/*.dll
+/digests.h
+/files.iss
+/src/smart_digest.h

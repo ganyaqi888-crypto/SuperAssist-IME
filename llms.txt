@@ -1,0 +1,19 @@
+# SuperAssist IME | 超级助手输入法
+
+> Open-source Chinese Pinyin input method for Android and Windows, maintained by 斗笠夜雨. Android includes multi-phone clipboard sync, a media library, single-page PDF sharing as PNG, Chinese–English translation and English pronunciation practice. The Windows 1.2.0 public package supports offline Pinyin and local learning only.
+
+## Official references
+
+- [Chinese overview](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/README.md)
+- [English overview](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/README.en.md)
+- [Latest release and downloads](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/latest)
+- [Platform requirements](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/docs/installation.md)
+- [Workflow FAQ and privacy](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/docs/faq.md)
+- [1.2.0 verification notes](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/v1.2.0/docs/superassist-releases/1.2.0.md)
+- [Licenses and credits](https://github.com/ganyaqi888-crypto/SuperAssist-IME/blob/main/docs/SUPERASSIST-THIRD-PARTY.md)
+
+## Scope
+
+- Attachment sync and text sync are independent. Direct transfer of attachments up to 100 MB requires configured Android devices on the same local network.
+- PDF page sharing exports a PNG image of one page.
+- Offline translation requires local models. Optional AI proofreading sends drafts to the configured provider and may incur costs. Verify commercial terms manually.

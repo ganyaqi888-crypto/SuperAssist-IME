@@ -1,0 +1,3 @@
+# SuperAssist IME for Windows
+GPL-3.0, see LICENSE. This distribution uses [librime 1.18.0](https://github.com/rime/librime/releases/tag/1.18.0) with plugins. Their separate licenses are included in the licenses folder. See SuperAssist-Windows-sources.zip in the release for corresponding third-party sources. Build instructions identify the exact runtime inputs.
+The base dictionary is derived from Android Open Source Project PinyinIME via rime-pinyin-simp, Apache License 2.0. Optional extension excluded. The supplemental spelling index is built from this dictionary only. No third-party ranking model or personal profile is bundled.

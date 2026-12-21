@@ -1,0 +1,41 @@
+schema:
+  schema_id: superassist_pinyin_5
+  name: 超级助手全拼
+  version: "1.0"
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [中文, 西文]
+engine:
+  processors: [ascii_composer, recognizer, key_binder, speller, selector, navigator, express_editor]
+  segmentors: [ascii_segmentor, matcher, abc_segmentor, fallback_segmentor]
+  translators: [script_translator@short, script_translator]
+  filters: [uniquifier]
+speller:
+  alphabet: abcdefghijklmnopqrstuvwxyz
+  delimiter: " '"
+  algebra:
+    - "abbrev/^([bpmfdtnlgkhjqxzcsryw]).+$/$1/"
+    - "abbrev/^([zcs]h).+$/$1/"
+recognizer:
+  patterns:
+    short: "^[bpmfdtnlgkhjqxzcsryw]$"
+short:
+  dictionary: pinyin_simp
+  tag: short
+  user_dict: superassist_short
+  initial_quality: 1.05
+  enable_user_dict: true
+  enable_completion: true
+  enable_sentence: true
+translator:
+  dictionary: pinyin_simp
+  enable_user_dict: true
+  enable_completion: true
+  enable_sentence: true
+menu:
+  page_size: 5
+key_binder:
+  bindings:
+    - { when: paging, accept: Page_Up, send: Page_Up }
+    - { when: has_menu, accept: Page_Down, send: Page_Down }

@@ -1,12 +1,14 @@
-# 修改记录
+# 超级助手输入法版本记录
 
-## 尚未发布
+## [1.2.0](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/v1.2.0)
 
-- 以“超级助手输入法 / SuperAssist IME”建立独立公开仓库，维护者署名斗笠夜雨。
-- 补充 CyIME/Xime 来源、既有贡献链接、GPLv3 许可和独立发行流程。
-- 已导入新冻结完整开发源码，保留七个固定子模块与许可来源；APK 仍待公开提交重建及设备验收，不复用历史个人包。
-- 准备 1.0.0 中文使用、安装、签名轮换及开发接手文档；所有本版验证结论待冻结记录确认。
-- 明确单 APK 内置助手、应用内模型下载和运行库/模型分别保留许可。
-- 独立公开仓库排除授权未确认的 ChaiPUA 字体，待最终 APK 核验系统字体回退。
+- Android 支持跨手机传送剪贴板附件、同步资料库与 PDF 单页图片分享。
+- 中英双向翻译预览、可选整句校译和英语跟读，增加商务表达检查。
+- 增强九键、全键盘、语音上屏后的联想与个人习惯学习。
+- 首次提供独立的 Windows x64 离线拼音公开安装包及原生源码。
 
-当前尚无公开安装包；正式应用版本的变更和测试记录将在对应冻结提交后补充。
+[测试与发布范围](docs/superassist-releases/1.2.0.md)
+
+## [1.0.0](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/v1.0.0)
+
+[首个 Android 公开版本和历史验收](docs/superassist-releases/1.0.0.md)

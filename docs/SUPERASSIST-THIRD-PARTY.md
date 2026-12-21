@@ -1,4 +1,4 @@
-> 当前状态：对应开发源码与来源清单先行公开；APK Release 尚未发布。本文提及的源码 companion Release 附件是正式发包时的交付要求，目前尚无该附件下载链接。
+> 1.2.0 复用与 1.0.0 相同的固定原生依赖版本。[下载 Android 原生及 Office 对应源码](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.0.0/SuperAssist-runtime-sources.zip)。
 
 # SuperAssist IME：第三方组件与源码材料
 
@@ -86,3 +86,7 @@ python scripts/superassist-runtime-sources.py bundle --output build/SuperAssist-
 开发阶段安装包使用本机 Android Debug 证书。正式发行应采用独立的长期正式签名；已有手机的原签名必须通过受支持的签名轮换链衔接并实际验证覆盖升级。更改名称本身不要求更改应用 ID。维持 `com.cyletix.cyime.learning` 可以保留这一派生版的本地数据；它不能覆盖原版 `com.cyletix.cyime`。
 
 公开源码和公开 APK 不含签名私钥、旧 Debug keystore、云密码或用户资料。可重建的私有开发备份需要额外保留 `.git`、未提交改动、原官方 APK、预提取资产/原生库、Sherpa AAR/classes、依赖归档、准确构建命令及独立保管的签名材料。
+
+## 离线联想素材
+
+[索引生成脚本](../tools/build_continuations.py) 读取 chinese-poetry 2.0.1 和 opencc-js 1.0.5 的 npm 源包，结合项目自编条目生成索引。许可原文随 [联想资源](../app/src/learning/assets/continuations/) 一并提供。复现时请将两个压缩包命名为 chinese-poetry-2.0.1.tgz 和 opencc-js-1.0.5.tgz，并运行 python tools/build_continuations.py 加上两个文件所在目录。

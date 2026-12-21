@@ -1,0 +1,15 @@
+config_version: "1.0"
+schema_list:
+  - schema: superassist_pinyin_5
+menu:
+  page_size: 5
+switcher:
+  hotkeys: []
+ascii_composer:
+  good_old_caps_lock: true
+  switch_key:
+    Shift_L: noop
+    Shift_R: noop
+    Control_L: noop
+    Control_R: noop
+    Caps_Lock: clear

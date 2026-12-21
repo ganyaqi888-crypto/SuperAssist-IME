@@ -12,3 +12,8 @@ app/src/learning/assets/library-office/odr-core.wasm -text
 
 app/src/main/assets/xime.yaml text eol=lf
 app/src/main/assets/rime_chinese/*.schema.yaml text eol=lf
+
+windows/data/*.yaml text eol=lf
+windows/*.py text eol=lf
+windows/*.iss text eol=lf
+windows/*.ico -text
