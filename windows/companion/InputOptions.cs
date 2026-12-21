@@ -17,19 +17,10 @@ internal sealed class InputOptions : UserControl
     readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SuperAssist-Windows");
     readonly List<Action> collect=new();
     readonly TextBlock notice=Note("更改后请保存输入偏好。");
-    static Brush Tone(string hex,Brush contrast)=>SystemParameters.HighContrast
-        ?contrast:new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-    static readonly Brush Secondary=Tone("#565B66",SystemColors.WindowTextBrush);
-    static readonly Brush Surface=Tone("#F6F7F9",SystemColors.WindowBrush);
-    static readonly Brush Divider=Tone("#E3E5EA",SystemColors.WindowFrameBrush);
-    static TextBlock Note(string text)=>new()
-    {
-        Text=text,FontSize=13,Foreground=Secondary,TextWrapping=TextWrapping.Wrap,
-        VerticalAlignment=VerticalAlignment.Center
-    };
+    static TextBlock Note(string text)=>Fluent.Label(text,"Secondary",13);
     static TextBlock Heading(string title)
     {
-        var heading=new TextBlock{Text=title,FontSize=15,FontWeight=FontWeights.SemiBold,
+        var heading=new TextBlock{Text=title,FontSize=16,FontWeight=FontWeights.SemiBold,
             VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,20,3)};
         AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level2);
         return heading;
@@ -39,11 +30,11 @@ internal sealed class InputOptions : UserControl
         var panel=new StackPanel{Children={heading}};
         for(int i=0;i<rows.Length;i++)
         {
-            if(i>0)panel.Children.Add(new Border{Height=1,Background=Divider});
+            if(i>0)panel.Children.Add(new Border{Height=1}.Tone(Border.BackgroundProperty,"Rule"));
             panel.Children.Add(rows[i]);
         }
-        return new Border{Child=panel,CornerRadius=new CornerRadius(12),Background=Surface,
-            Padding=new Thickness(14,9,14,5),Margin=new Thickness(5,0,5,9)};
+        return new Border{Child=panel,CornerRadius=new CornerRadius(8),
+            Padding=new Thickness(12,12,12,8),Margin=new Thickness(4,0,4,8)}.Tone(Border.BackgroundProperty,"Surface");
     }
     static DockPanel Row(string caption,Control control)
     {
@@ -57,7 +48,7 @@ internal sealed class InputOptions : UserControl
     }
     static Expander Details(string title,UIElement content)=>new()
     {
-        Header=title,Content=content,Margin=new Thickness(5,0,5,6),
+        Header=title,Content=content,Margin=new Thickness(4,0,4,8),
         HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,9,12,12)
     };
     static Dictionary<string,string> Load(string file)
@@ -184,7 +175,7 @@ internal sealed class InputOptions : UserControl
             Choice("candidate_comment_content","注释内容",["读音","英文释义"],["pinyin","gloss"]),
             Check(settings,"candidate_follow","候选框跟随光标"));
         var columns=new UniformGrid{Columns=2,Children={input,candidates}};
-        columns.SizeChanged+=(_,e)=>columns.Columns=e.NewSize.Width<560?1:2;
+        columns.SizeChanged+=(_,e)=>columns.Columns=e.NewSize.Width<584?1:2;
 
         var learning=new WrapPanel{Children={Heading("联想与学习")}};
         foreach(var feature in new[]{Check(flags,"prediction","上屏联想",toggle:false),

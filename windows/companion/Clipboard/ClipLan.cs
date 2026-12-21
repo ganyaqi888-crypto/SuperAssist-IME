@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -25,6 +26,11 @@ internal sealed record ClipSettings(Guid ServerId, bool Enabled, string Address,
     public static ClipSettings Off => new(Guid.NewGuid(),false,"",null,true,true,[]);
     public bool Active => Enabled || DavBinding != null;
 }
+internal sealed record ClipRecord(ClipText Clip, bool Imported=false, bool Pinned=false)
+{
+    public override string ToString()=>Pinned ? "已置顶的文字" : "文字记录";
+}
+
 internal sealed class ClipStore(string directory)
 {
     private string FileName(string name) => Path.Combine(directory, name);
@@ -48,16 +54,47 @@ internal sealed class ClipStore(string directory)
     }
     private sealed record HistoryEntry(string Text,DateTimeOffset CopiedAt,bool Pinned);
     private sealed record History(HistoryEntry[] Entries);
-    internal ClipText[] HistoryItems()
+    internal ClipText[] HistoryItems()=>ReadHistory().Select(x=>x.Clip).ToArray();
+    private byte[] HistoryData()
     {
         var path=FileName("history.dat");
-        if(!File.Exists(path))return [];
         if(new FileInfo(path).Length>64<<20)throw new InvalidDataException();
-        var data=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
+        return ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
+    }
+    internal ClipRecord[] ReadHistory()
+    {
+        if(!File.Exists(FileName("history.dat")))return [];
+        var data=HistoryData();
         try{
             var h=JsonSerializer.Deserialize<History>(data,LibraryStore.Json)??throw new InvalidDataException();
             return h.Entries.OrderByDescending(x=>x.Pinned).ThenByDescending(x=>x.CopiedAt)
-                .Select(x=>ClipText.Create(x.Text,x.CopiedAt.ToUnixTimeMilliseconds())).OfType<ClipText>().ToArray();
+                .Select(x=>ClipText.Create(x.Text,x.CopiedAt.ToUnixTimeMilliseconds()) is {} clip
+                    ?new ClipRecord(clip,true,x.Pinned):null).OfType<ClipRecord>().ToArray();
+        }finally{CryptographicOperations.ZeroMemory(data);}
+    }
+    // Only explicit removal of a visible imported record can touch this file.
+    // Preserve all other entries and any unknown metadata written by the old client.
+    internal void RemoveImported(ClipRecord record)
+    {
+        if(!record.Imported)throw new InvalidOperationException();
+        var data=HistoryData();
+        try{
+            var root=JsonNode.Parse(data,new JsonNodeOptions{PropertyNameCaseInsensitive=true})?.AsObject()
+                ??throw new InvalidDataException();
+            var rows=root["entries"]?.AsArray()??throw new InvalidDataException();
+            for(int i=0;i<rows.Count;i++){
+                var row=rows[i].Deserialize<HistoryEntry>(LibraryStore.Json);
+                if(row==null || row.Text!=record.Clip.Text || row.Pinned!=record.Pinned ||
+                   row.CopiedAt.ToUnixTimeMilliseconds()!=record.Clip.Stamp)continue;
+                rows.RemoveAt(i);
+                var bytes=JsonSerializer.SerializeToUtf8Bytes(root,LibraryStore.Json);
+                try{
+                    if(bytes.Length>(64<<20)-4096)throw new InvalidDataException();
+                    Write("history.dat",bytes);
+                }finally{CryptographicOperations.ZeroMemory(bytes);}
+                return;
+            }
+            throw new InvalidDataException();
         }finally{CryptographicOperations.ZeroMemory(data);}
     }
     public ClipSettings Load() => File.Exists(FileName("settings.dat"))
@@ -245,6 +282,7 @@ internal sealed partial class ClipLan(ClipStore store, IPAddress address, int po
             var key=ClipWire.Digest(auth[7..]);
             var dev=Settings.Devices.FirstOrDefault(g=>ClipWire.Same(key,g.TokenHash));
             if(dev==null){ctx.Response.StatusCode=401;return;}
+            lastContact[dev.Device]=Environment.TickCount64;
             bool Allowed(bool sending)
             {
                 lock(gate)return !stopped && !ctx.RequestAborted.IsCancellationRequested && settings.Enabled

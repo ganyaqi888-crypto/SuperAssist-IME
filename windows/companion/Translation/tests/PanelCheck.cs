@@ -26,15 +26,24 @@ internal static class PanelCheck
         }
     }
 
+    private static bool Visible(FrameworkElement item)
+    {
+        for(DependencyObject? element=item;element!=null;element=VisualTreeHelper.GetParent(element))
+            if(element is UIElement ui && ui.Visibility!=Visibility.Visible)return false;
+        return true;
+    }
+
+    private static bool EditingProfile(TranslationPanel panel)=>Children<PasswordBox>(panel).Any(Visible);
+
     private static void CheckTranslationLayout(TranslationPanel panel)
     {
-        foreach(var size in new[]{new Size(370,330),new Size(550,520),new Size(370,330)})
+        foreach(var size in new[]{new Size(370,330),new Size(550,520),new Size(780,420),new Size(370,330)})
         {
             panel.Measure(size);
             panel.Arrange(new Rect(size));
             panel.UpdateLayout();
             if (panel.Content is ScrollViewer) throw new InvalidDataException("No page scroll around editors.");
-            if (Children<Expander>(panel).Single().IsExpanded)
+            if (EditingProfile(panel))
             {
                 var back = Children<Button>(panel).Single(b => Equals(b.Content,"返回翻译"));
                 if (back.ActualWidth < 40 || back.TranslatePoint(new Point(0,back.ActualHeight),panel).Y > size.Height+1)
@@ -43,11 +52,14 @@ internal static class PanelCheck
             }
             var input = Children<TextBox>(panel).Single(t => t.AcceptsReturn && !t.IsReadOnly);
             var output = Children<TextBox>(panel).Single(t => t.IsReadOnly);
-            if (input.TranslatePoint(new Point(0, input.ActualHeight), panel).Y >= output.TranslatePoint(new Point(), panel).Y ||
+            bool wide=size.Width>=680;
+            var start=output.TranslatePoint(new Point(),panel);
+            var end=input.TranslatePoint(new Point(input.ActualWidth,input.ActualHeight),panel);
+            if ((wide ? end.X>=start.X : end.Y>=start.Y) ||
                 output.TranslatePoint(new Point(0,output.ActualHeight),panel).Y > size.Height+1 ||
                 Math.Min(input.ActualHeight, output.ActualHeight) < 50 ||
-                Math.Min(input.ActualWidth, output.ActualWidth) < size.Width-4)
-                throw new InvalidDataException("Translation editors must fit above and below the actions.");
+                Math.Min(input.ActualWidth, output.ActualWidth) < (wide?size.Width/2-8:size.Width-4))
+                throw new InvalidDataException("Translation editors must fit in the available area.");
         }
     }
 
@@ -62,12 +74,18 @@ internal static class PanelCheck
             panel.ProfileChanged += changes.Add;
             panel.ConfigureAi();
             CheckTranslationLayout(panel);
-            if (Children<ComboBox>(panel).First().SelectedIndex != 1 || !Children<Expander>(panel).Single().IsExpanded ||
+            if (!EditingProfile(panel) ||
                 panel.SavedProfile != null || changes.Count != 0)
-                throw new InvalidDataException("Opening AI settings should only select the mode and expand.");
+                throw new InvalidDataException("Opening AI settings must not change the saved profile.");
 
             void Click(string caption) => Children<Button>(panel).Single(b => Equals(b.Content, caption))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Click("返回翻译");
+            CheckTranslationLayout(panel);
+            if(EditingProfile(panel) || Children<ComboBox>(panel).First().SelectedIndex!=1)
+                throw new InvalidDataException("Returning from settings must preserve AI mode.");
+            panel.ConfigureAi();
+            CheckTranslationLayout(panel);
             var profile = new AssistantProfile("https://example.invalid/chat/completions", "demo", "synthetic");
             var fields = Children<TextBox>(panel).ToArray();
             fields.Single(t => AutomationProperties.GetName(t) == "AI 服务地址").Text = profile.Endpoint;
@@ -88,6 +106,11 @@ internal static class PanelCheck
             using (var reopened = new TranslationPanel(models, vault))
                 if (reopened.SavedProfile != profile) throw new InvalidDataException("Saved AI profile did not reload.");
             Click("移除设置");
+            Click("取消");
+            if(changes.Count!=1 || !File.Exists(vault) || panel.SavedProfile!=profile)
+                throw new InvalidDataException("Cancelling removal must retain the saved profile.");
+            Click("移除设置");
+            Click("确认移除");
             if (changes.Count != 2 || changes[1] != null || panel.SavedProfile != null || File.Exists(vault) || File.Exists(vault + ".new"))
                 throw new InvalidDataException("Forgotten AI profile still available.");
             var invalid = JsonSerializer.SerializeToUtf8Bytes(profile with { Token = "" });
@@ -103,6 +126,28 @@ internal static class PanelCheck
         }
     }
 
+    internal static void CheckSynthetic(string models)
+    {
+        using var sample=new TranslationPanel(models,Path.Combine(Path.GetTempPath(),Path.GetRandomFileName())) {FontSize=14};
+        foreach(var state in new[]{"empty","data","loading","error","settings","ai","empty"})
+        {
+            sample.PreviewState(state);
+            CheckTranslationLayout(sample);
+            if(EditingProfile(sample)!=(state=="settings") || sample.SavedProfile!=null)
+                throw new InvalidDataException("Unexpected settings state.");
+            if(state=="settings")continue;
+            var buttons=Children<Button>(sample).Where(Visible).ToArray();
+            if(buttons.Any(b=>Equals(b.Tag,"icon") && (b.ToolTip==null || string.IsNullOrWhiteSpace(AutomationProperties.GetName(b)))))
+                throw new InvalidDataException("Each icon needs a name and tooltip.");
+            var output=Children<TextBox>(sample).Single(t=>t.IsReadOnly);
+            if(buttons.Any(b=>Equals(b.Content,"停止翻译"))!=(state=="loading") ||
+                buttons.Single(b=>Equals(b.Content,"复制结果")).IsEnabled!=(state is "ai" or "data") ||
+                (output.Text.Length>0)!=(state is "ai" or "data"))
+                throw new InvalidDataException("Invalid preview actions for "+state);
+        }
+        CheckProfiles(models);
+    }
+
     public static void Run(string models)
     {
         Exception? issue = null;
@@ -115,8 +160,7 @@ internal static class PanelCheck
                 {
                     using var translator = new TranslationPanel(models, Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));
                     using var voice = new VoicePanel();
-                    using var scanner = new ScanPanel();
-                    foreach (var panel in new UserControl[]{ translator, voice, scanner })
+                    foreach (var panel in new UserControl[]{ translator, voice })
                     {
                         panel.FontFamily = new FontFamily("Microsoft YaHei UI");
                         panel.FontSize = 14;
@@ -125,15 +169,11 @@ internal static class PanelCheck
                             panel.Measure(size);
                             panel.Arrange(new Rect(size));
                             panel.UpdateLayout();
-                            var buttons = Children<Button>(panel).Where(b=>b.Content is string).ToList();
+                            var buttons = Children<Button>(panel).Where(Visible).ToList();
                             if (buttons.Count < 5 || buttons.Any(b=> b.RenderSize.Width > size.Width))
                                 throw new InvalidDataException("Invalid controls in " + panel.GetType().Name);
                         }
                     }
-                    var desktop = new System.Drawing.Rectangle(-1920, -1200, 4480, 2640);
-                    if (ScreenSelection.Clip(desktop, new(100,80), new(-3000,-2000)) != new System.Drawing.Rectangle(-1920,-1200,2020,1280) ||
-                        ScreenSelection.Clip(desktop, new(2561,1500), new(3550,1800)) != System.Drawing.Rectangle.Empty)
-                        throw new InvalidDataException("Virtual desktop selection exceeded bounds.");
                     CheckTranslationLayout(translator);
                     var editors = Children<TextBox>(translator).ToList();
                     var output = editors.First(t=>t.IsReadOnly);
@@ -148,7 +188,7 @@ internal static class PanelCheck
                     if (selectors[1].Items.Count < 40 || output.Text.Length != 0 || copy.IsEnabled)
                         throw new InvalidDataException("Switching mode should clear stale results.");
                     CheckTranslationLayout(translator);
-                    if (Children<Expander>(translator).Single().IsExpanded)
+                    if (EditingProfile(translator))
                         throw new InvalidDataException("AI settings should be collapsed by default.");
                     selectors[2].SelectedItem = Language.All.Single(l=>l.Code=="fr");
                     translator.PreviewDraft("请使用法语");
@@ -157,7 +197,7 @@ internal static class PanelCheck
                         throw new InvalidDataException("Unsupported language fell back silently.");
                     translator.PreviewDraft("");
                     if (output.Text.Length!=0 || copy.IsEnabled) throw new InvalidDataException("Stale cleared output.");
-                    CheckProfiles(models);
+                    CheckSynthetic(models);
                     Console.WriteLine("Headless WPF layout, 101 previews, clear and isolated AI profile checks passed.");
                 }
                 catch(Exception ex) { issue = ex; }

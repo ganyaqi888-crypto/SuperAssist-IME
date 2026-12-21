@@ -7,6 +7,8 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Page Include="../../Fluent.xaml" Link="Fluent.xaml" />
+    <Page Include="../../Studio.xaml" Link="Studio.xaml" />
     <Compile Include="../*.cs" />
     <EmbeddedResource Include="../../../../app/src/learning/assets/habits/phrase-v1.tsv" LogicalName="SuperAssist.PhrasesV1" />
   </ItemGroup>

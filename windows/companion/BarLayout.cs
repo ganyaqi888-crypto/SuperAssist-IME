@@ -18,7 +18,7 @@ internal sealed record BarLayout
         new("width","全角与半角","◐"),new("punct","中英文标点","。，"),new("emoji","常用表情","\uE899"),
         new("mic","语音输入 · 右键取消","\uE720"),new("translate","翻译","译"),new("clipboard","剪贴板","\uE77F"),new("ink","鼠标手写","写"),
         new("cliptranslate","翻译剪贴板文字","\uE8C8"),new("archive","附件剪贴板","\uE723"),
-        new("ocr","图片识字","\uE722"),new("voice","长文听写与纠错","\uE7C8"),
+        new("voice","长文听写与纠错","\uE7C8"),
         new("english","开关英文补全","Ab"),new("gloss","切换释义与拼音","注"),
         new("calc","计算器","\uE8EF"),new("memo","记事本","\uE70B"),new("folder","常用文件夹","\uE8DA")];
     public string[] Order {get;init;}=Tools.Take(10).Select(t=>t.Id).ToArray();
@@ -79,11 +79,11 @@ internal sealed record BarLayout
 
 internal sealed class BarEditor : UserControl
 {
-    readonly ListBox list=new(){Height=238,BorderThickness=new Thickness(1),BorderBrush=SystemColors.ControlLightBrush};
+    readonly ListBox list=new(){Height=238,BorderThickness=new Thickness(1),};
     readonly CheckBox show=new(){Content="显示悬浮栏"},auto=new(){Content="只在使用本输入法时显示"},dark=new(){Content="深色背景"};
     readonly ComboBox size=new(){ItemsSource=new[]{"紧凑","标准","宽松"},MinWidth=94,Padding=new Thickness(6)};
     readonly TextBlock folder=new(){TextTrimming=TextTrimming.CharacterEllipsis,MaxWidth=370,VerticalAlignment=VerticalAlignment.Center};
-    readonly TextBlock msg=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkSlateBlue};
+    readonly TextBlock msg=Fluent.Label("","Secondary",13);
     readonly FloatingBar bar;
     static Button ActionButton(string label,Action action)
     {

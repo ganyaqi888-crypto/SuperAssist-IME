@@ -7,7 +7,13 @@ STDMETHODIMP CandidateUi::QueryInterface(REFIID iid,void** out){if(!out)return E
   const bool candidate=IsEqualIID(iid,kCandidateListIid);
 #endif
   if(iid==IID_IUnknown||iid==IID_ITfUIElement||candidate){*out=static_cast<ITfCandidateListUIElement*>(this);AddRef();return S_OK;}return E_NOINTERFACE;}
-STDMETHODIMP CandidateUi::GetDescription(BSTR* out){if(!out)return E_POINTER;const auto label=std::wstring(L"SuperAssist candidates, source page ")+std::to_wstring(page_+1);*out=SysAllocStringLen(label.data(),static_cast<UINT>(label.size()));return *out?S_OK:E_OUTOFMEMORY;}
+STDMETHODIMP CandidateUi::GetDescription(BSTR* out){
+  if(!out)return E_POINTER;
+  const auto label=std::wstring(L"\u8d85\u7ea7\u52a9\u624b\u8f93\u5165\u6cd5\u5019\u9009\u8bcd\uff0c\u7b2c ")+
+                   std::to_wstring(page_+1)+L" \u9875";
+  *out=SysAllocStringLen(label.data(),static_cast<UINT>(label.size()));
+  return *out?S_OK:E_OUTOFMEMORY;
+}
 STDMETHODIMP CandidateUi::GetGUID(GUID* out){if(!out)return E_POINTER;*out=GUID{};return S_OK;}
 STDMETHODIMP CandidateUi::GetUpdatedFlags(DWORD* out){if(!out)return E_POINTER;*out=0x3e;return S_OK;}
 STDMETHODIMP CandidateUi::GetDocumentMgr(ITfDocumentMgr** out){if(!out)return E_POINTER;*out=document_;if(document_)document_->AddRef();return document_?S_OK:E_FAIL;}

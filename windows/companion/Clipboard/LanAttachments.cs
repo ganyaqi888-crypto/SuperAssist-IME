@@ -131,6 +131,8 @@ internal sealed class ArchiveLan(ArchivePair pair, IPAddress address, Func<strin
     private readonly ConcurrentDictionary<string,Endpoint> phones=new();
     private readonly string[] peers=pair.Peers.ToArray();
     internal event Action<ArchiveReceipt[]>? Delivered;
+    internal int OnlineCount=>phones.Values.Count(Online);
+    internal int PeerCount=>peers.Length;
     private static bool Online(Endpoint endpoint)=>Environment.TickCount64-endpoint.Seen<6000;
     private bool Matches(string peer,IPAddress source)=>phones.TryGetValue(peer,out var endpoint)
         && Online(endpoint) && endpoint.Target.Address.Equals(source);

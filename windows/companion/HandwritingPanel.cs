@@ -52,21 +52,27 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
         Margin = new Thickness(6, 0, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Center
     };
 
-    private static TextBlock Hint(string text) => new()
+    private static TextBlock Hint(string text) => new TextBlock
     {
-        Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
-        Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Brushes.DimGray,
-        TextWrapping = TextWrapping.Wrap
-    };
+        Text=text,FontSize=12,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false,
+        TextWrapping=TextWrapping.Wrap
+    }.Tone(TextBlock.ForegroundProperty,"Secondary");
 
+    private void UpdateInk()
+    {
+        var c=Appearance.Brush("Ink").Color;
+        pad.DefaultDrawingAttributes.Color=c;
+        foreach(var stroke in pad.Strokes)stroke.DrawingAttributes.Color=c;
+    }
     public HandwritingPanel()
     {
         bool contrast = SystemParameters.HighContrast;
         pad.DefaultDrawingAttributes = new DrawingAttributes
         {
-            Color = contrast ? SystemColors.WindowTextColor : Color.FromRgb(29, 29, 31),
+            Color = Appearance.Brush("Ink").Color,
             Width = 4, Height = 4, FitToCurve = true, IgnorePressure = true
         };
+        Appearance.Changed+=UpdateInk;
         AutomationProperties.SetName(pad, "手写区，按住鼠标左键书写");
         AutomationProperties.SetName(draft, "组合文字");
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
@@ -82,22 +88,20 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
         {
             paper.Children.Add(new System.Windows.Shapes.Path
             {
-                Data = Geometry.Parse("M0,50 L100,50 M50,0 L50,100"), Stretch = Stretch.Fill,
-                Stroke = new SolidColorBrush(Color.FromRgb(222, 225, 230)),
+                Data = Geometry.Parse("M0,0.5 L1,0.5 M0.5,0 L0.5,1"), Stretch = Stretch.Fill,
                 StrokeDashArray = new DoubleCollection { 4, 5 }, Margin = new Thickness(10), IsHitTestVisible = false
-            });
-            prompt.Background = Brushes.White;
+            }.Tone(System.Windows.Shapes.Shape.StrokeProperty,"Rule"));
+            prompt.SetResourceReference(TextBlock.BackgroundProperty,"Surface");
             prompt.Padding = new Thickness(12, 4, 12, 4);
         }
         paper.Children.Add(prompt);
         paper.Children.Add(pad);
         var sheet = new Border
         {
-            Background = contrast ? SystemColors.WindowBrush : Brushes.White,
-            BorderBrush = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(215, 218, 224)),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(3),
-            MinHeight = 132, Child = paper
-        };
+
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(3),
+            MinHeight = 82, Child = paper
+        }.Tone(Border.BackgroundProperty,"Surface").Tone(Border.BorderBrushProperty,"Edge");
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Children = { undo, clear, recognize } };
         DockPanel.SetDock(tools, Dock.Right);
@@ -274,6 +278,33 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
         finally { running = false; }
     }
 
+    internal void CheckFit()
+    {
+        if(commit.TranslatePoint(new Point(0,commit.ActualHeight),this).Y>ActualHeight+1)
+            throw new InvalidOperationException("Handwriting actions clipped");
+    }
+    internal void PreviewCandidates()
+    {
+        if(!Appearance.Testing)throw new InvalidOperationException();
+        draft.Text="早上";draft.CaretIndex=draft.Text.Length;
+        candidates=["好","如","何","妙","妈","她","安"];
+        page=0;ShowPage();
+    }
+
+    internal void CheckKeyboard(nint handle)
+    {
+        if(!Appearance.Testing)throw new InvalidOperationException();
+        void Press(Key key){
+            var e=new KeyEventArgs(Keyboard.PrimaryDevice,System.Windows.Interop.HwndSource.FromHwnd(handle)!,0,key)
+                {RoutedEvent=Keyboard.PreviewKeyDownEvent};
+            RaiseEvent(e);
+            if(!e.Handled)throw new InvalidOperationException("Handwriting key "+key);
+        }
+        if(Keyboard.Modifiers!=ModifierKeys.None)return;
+        Press(Key.PageDown);Press(Key.PageUp);Press(Key.D1);
+        if(draft.Text!="早上好")throw new InvalidOperationException("Handwriting keyboard selection");
+    }
+
     private void NextPage()
     {
         if (candidates.Length <= PageSize) return;
@@ -297,22 +328,22 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
             option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             option.VerticalContentAlignment = VerticalAlignment.Stretch;
             var number = Hint((slot + 1).ToString(CultureInfo.InvariantCulture));
-            number.FontSize = 10;
-            number.Margin = new Thickness(3, 0, 0, 0);
+            number.FontSize = 12;
+            number.Margin = new Thickness(1, -1, 0, 0);
             number.VerticalAlignment = VerticalAlignment.Top;
             var label = new TextBlock
             {
                 Text = text, FontSize = text.Length > 1 && !char.IsSurrogatePair(text, 0) ? 16 : 21,
                 TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 3, 1, 0)
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 8, 1, 0)
             };
             option.Content = new Grid { Children = { number, label } };
             if (slot == 0 && !SystemParameters.HighContrast)
-                option.Foreground = new SolidColorBrush(Color.FromRgb(0, 113, 227));
+                option.SetResourceReference(Control.ForegroundProperty,"Accent");
             option.Click += (_, _) => SelectCandidate(slot);
             choices.Children.Add(option);
         }
-        if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+        if (!Appearance.Testing && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
             choices.BeginAnimation(OpacityProperty, new DoubleAnimation(0.5, 1, TimeSpan.FromMilliseconds(120)));
     }
 
@@ -429,6 +460,7 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
     public void Dispose()
     {
         if (disposed) return;
+        Appearance.Changed-=UpdateInk;
         disposed = true;
         revision++;
         timer.Stop();

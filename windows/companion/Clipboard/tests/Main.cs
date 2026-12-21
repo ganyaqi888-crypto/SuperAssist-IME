@@ -23,6 +23,15 @@ static void Check(bool value, string name)
 try
 {
     var guard = new ClipOrder();
+    var off=ClipSettings.Off;
+    var enabled=off with{Enabled=true,AutoArchive=true};
+    Check(ClipboardPanel.CaptureScope(off,false,false,false)==(false,false,false),"no implicit capture");
+    Check(ClipboardPanel.CaptureScope(enabled,false,true,false)==(true,false,false),"session-only cannot share or read files");
+    Check(ClipboardPanel.CaptureScope(enabled with{Send=false},true,false,false)==(false,false,false),"receive-only");
+    Check(ClipboardPanel.CaptureScope(enabled with{Send=false},true,true,false)==(true,false,false),"local opt-in and receive-only");
+    Check(ClipboardPanel.CaptureScope(enabled,true,true,true)==(false,false,false),"ignore login");
+    Check(ClipboardPanel.CaptureScope(enabled,true,false,false)==(true,true,true),"preserve existing grant");
+    Check(ClipboardPanel.CaptureScope(enabled with{AutoArchive=false},true,false,false)==(true,true,false),"attachments separate");
     var first = guard.Local("测试订单：12 USD")!;
     Check(guard.Local(first.Text)==null,"duplicate local");
     Check(guard.Accept(ClipText.Create("old", first.Stamp-1)!, _=>throw new Exception("stale")),"old");
@@ -44,11 +53,27 @@ try
     try
     {
         var store=new ClipStore(folder.FullName);
-        var data=JsonSerializer.SerializeToUtf8Bytes(new{Entries=Enumerable.Range(1,823)
-            .Select(i=>new{Text=$"历史 {i}",CopiedAt=DateTimeOffset.UtcNow.AddSeconds(-i),Pinned=i==700})});
+        var data=JsonSerializer.SerializeToUtf8Bytes(new{Version=3,Entries=Enumerable.Range(1,823)
+            .Select(i=>new{Text=$"历史 {i}",CopiedAt=DateTimeOffset.UtcNow.AddSeconds(-i),Pinned=i==700,Extra=i})});
         File.WriteAllBytes(Path.Combine(folder.FullName,"history.dat"),ProtectedData.Protect(data,null,DataProtectionScope.CurrentUser));
         var prior=store.HistoryItems();
         Check(prior.Length==823 && prior[0].Text=="历史 700","encrypted history and pinned priority");
+        var records=store.ReadHistory();
+        var recent=new ClipRecord(ClipText.Create("Today",ClipText.Now)!);
+        var rows=ClipboardPanel.FilterRows([recent,new(records[0].Clip)],records,"");
+        Check(rows.Length==824 && rows[0].Pinned && rows[0].Imported && rows[1]==recent,"all records, pin, deduplicate");
+        Check(ClipboardPanel.FilterRows([recent],records,"today").Single()==recent,"case-insensitive filter");
+        Check(ClipboardPanel.FilterRows([],records,"历史 823").Single().Clip==prior[^1],"search beyond first hundred");
+        try{store.RemoveImported(recent);throw new Exception("session deletion crossed scopes");}
+        catch(InvalidOperationException){}
+        store.RemoveImported(records[^1]);
+        var after=store.ReadHistory();
+        Check(after.Length==822 && after[0].Pinned && !after.Contains(records[^1]),"selective encrypted removal");
+        var updated=ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(folder.FullName,"history.dat")),null,DataProtectionScope.CurrentUser);
+        using(var preserved=JsonDocument.Parse(updated)){
+            var root=preserved.RootElement;
+            Check(root.GetProperty("Version").GetInt32()==3 && root.GetProperty("Entries")[0].GetProperty("Extra").GetInt32()==1,"preserve unknown metadata");
+        }
         Console.WriteLine("Encrypted history reload passed");
         var settings=ClipSettings.Off with {Enabled=true};
         store.Save(settings);
@@ -129,11 +154,12 @@ try
                 Check(nm.StatusCode==HttpStatusCode.NotModified,"etag");
             }
         }));
-        Check(rx==1000,"accepted writes");
+        Check(rx==1000 && lan.RecentlyConnected==1,"accepted writes and authenticated presence");
         Console.WriteLine($"3000 authenticated HTTPS requests passed in {(DateTime.UtcNow-start).TotalSeconds:0.00}s");
         lan.Update(lan.Settings with {Receive=false});
         Check((await client.PutAsJsonAsync("/api/clipboard",snapshot.Wire)).StatusCode==HttpStatusCode.Forbidden,"paused");
         lan.Update(lan.Settings with {Devices=[]});
+        Check(lan.RecentlyConnected==0,"revoked device excluded from status");
         Check((await client.GetAsync("/api/status")).StatusCode==HttpStatusCode.Unauthorized,"revocation");
         lan.BeginPairing();
         var request=new {v=2,pairing_id=Guid.NewGuid(),secret=ClipWire.NewSecret(),client_id=Guid.NewGuid(),client_name="test"};

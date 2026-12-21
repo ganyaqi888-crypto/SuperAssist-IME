@@ -31,6 +31,8 @@ internal static class PdfTests
         foreach(var p in offsets)text.Append($"{p:0000000000} 00000 n \n");
         text.Append($"trailer\n<< /Size {objects.Length+1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n");
         await File.WriteAllTextAsync(input,text.ToString(),Encoding.ASCII);
+        var preview=await SuperAssist.ContentPreview.Read(input,SuperAssist.LibraryItem.New("file","sample") with{Filename="sample.pdf"},CancellationToken.None,binary);
+        if(preview.Image==null||preview.Image.PixelWidth>448||preview.Image.PixelHeight>=preview.Image.PixelWidth)throw new Exception("PDF tile preview failed");
         for(int i=1;i<=3;i++)
         {
             string output=Path.Combine(temp,i+".png");

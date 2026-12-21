@@ -17,21 +17,30 @@ internal static class StudioTest
         {
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             var preview=Environment.GetEnvironmentVariable("SUPERASSIST_PREVIEW")=="1";
+            Appearance.Init(true);
+            if(preview&&Environment.GetEnvironmentVariable("SUPERASSIST_DARK")=="1")Appearance.Set(2,false);
             string temp=Path.Combine(Path.GetTempPath(),Path.GetRandomFileName());
             if(preview)Directory.CreateDirectory(temp);
             using var translator=new TranslationPanel(Path.Combine(AppContext.BaseDirectory,"models"),Path.Combine(temp,"test.dat"));
             using var voice=new VoicePanel();
             using var ink=new HandwritingPanel();
+            ink.CommitRequested+=_=>{};
             ink.SetTarget(true,true);
             using var library=new LibraryPanel(true);
             using var clip=new ClipboardPanel(true);
-            using var scan=new ScanPanel();
             using var bar=new FloatingBar(_=>{},true);
+            if(preview){
+                var toolbar=(FrameworkElement)bar.Content;
+                toolbar.Measure(new Size(1600,300));toolbar.Arrange(new Rect(new Point(),toolbar.DesiredSize));toolbar.UpdateLayout();
+                var image=new RenderTargetBitmap((int)Math.Ceiling(toolbar.ActualWidth),(int)Math.Ceiling(toolbar.ActualHeight),96,96,PixelFormats.Pbgra32);
+                image.Render(toolbar);
+                var codec=new PngBitmapEncoder();codec.Frames.Add(BitmapFrame.Create(image));
+                using var file=File.Open(Path.Combine(temp,"toolbar.png"),FileMode.CreateNew,FileAccess.Write);codec.Save(file);
+            }
             var prefs=new InputOptions(temp);
-            var tabs=new TabControl{BorderThickness=new Thickness(0),Padding=new Thickness(6,12,6,6),Margin=new Thickness(11)};
-            tabs.Items.Add(new TabItem{Header="输入与学习",Content=prefs});
-            tabs.Items.Add(new TabItem{Header="悬浮工具栏",Content=new BarEditor(bar)});
-            tabs.Items.Add(new TabItem{Header="帮助与隐私"});
+            var editor=new BarEditor(bar);
+            var navigation=new SettingsView(prefs,editor,DeskWindow.Help(),()=>editor.Fill(bar.Layout),_=>{},()=>{});
+            navigation.CheckSearch();
             void CheckPanel(string id,string name,string glyph,string caption,UIElement element,int width,int height)
             {
                 var window=new Window();
@@ -39,31 +48,64 @@ internal static class StudioTest
                 TextElement.SetFontFamily(root,window.FontFamily);
                 TextElement.SetFontSize(root,window.FontSize);
                 TextElement.SetForeground(root,window.Foreground);
-                foreach(int size in new[]{405,480,width,920,width})
-                {
-                    var bounds=new Size(size-16,size==width?height-40:430);
+                void Render(string key,double scale,int w,int h,bool save){
+                    VisualTreeHelper.SetRootDpi(root,new DpiScale(scale,scale));
+                    var bounds=new Size(w-16,h-40);
                     root.Measure(bounds);root.Arrange(new Rect(bounds));root.UpdateLayout();
                     if(root.ActualWidth>bounds.Width+1||element.RenderSize.Width<=0||element.RenderSize.Height<=0)
                         throw new InvalidOperationException("Panel layout "+id);
-                }
-                if(preview)
-                {
-                    var image=new RenderTargetBitmap(width-16,height-40,96,96,PixelFormats.Pbgra32);
+                    var fitted=WindowPlacement.Fit(new("test",1.5,-1,w,h),new(-1280,20,1280,740),scale,320,240);
+                    if(fitted.Right>0||fitted.Left< -1280||fitted.Top<20||fitted.Bottom>760)throw new InvalidOperationException("Window fit");
+                    if(id=="ink"&&h>=384)ink.CheckFit();
+                    if(!save)return;
+                    var image=new RenderTargetBitmap((int)Math.Ceiling(bounds.Width*scale),(int)Math.Ceiling(bounds.Height*scale),96*scale,96*scale,PixelFormats.Pbgra32);
                     image.Render(root);
                     var codec=new PngBitmapEncoder();
                     codec.Frames.Add(BitmapFrame.Create(image));
-                    using var file=File.Open(Path.Combine(temp,id+".png"),FileMode.CreateNew,FileAccess.Write);
+                    using var file=File.Open(Path.Combine(temp,key+".png"),FileMode.CreateNew,FileAccess.Write);
                     codec.Save(file);
                 }
-                window.Close();
+                foreach(double scale in new[]{1.0,1.25,1.5,1.75,2.0}){
+                    Render(id+"-min",scale,(int)window.MinWidth,(int)window.MinHeight,preview&&scale==1);
+                    Render(id+"-wide",scale,940,670,preview&&scale==1);
+                    Render(id+"-"+(int)(scale*100),scale,width,height,preview&&scale!=1);
+                }
+                Render(id,1,width,height,preview);
+                if(preview&&id=="voice"){
+                    voice.PreviewState("data");
+                    voice.SetProfile(new AssistantProfile("https://example.invalid/chat/completions","demo","synthetic"));
+                    Render("voice-configured",1,(int)window.MinWidth,(int)window.MinHeight,true);
+                }
+                if(preview&&id=="ink"){
+                    ink.PreviewCandidates();
+                    Render("ink-data",1,width,height,true);
+                }
+                if(preview&&element==navigation){
+                    for(int j=1;j<5;j++){navigation.Select(j);Render(id+j,1,width,height,true);}
+                }
+                var scenario=element.GetType().GetMethod("PreviewState",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+                if(preview&&scenario!=null){
+                    foreach(var state in id=="translate"?new[]{"data","loading","error","settings","ai"}:new[]{"data","loading","error","settings"}){
+                        scenario.Invoke(element,[state]);Render(id+"-"+state,1,width,height,true);
+                        if(state=="data")Render(id+"-wide-data",1,920,620,true);
+                    }
+                }
+                // Allocate the actual WPF tool HWND off screen without activation, user data or hooks.
+                if(preview){
+                    window.ShowActivated=false;window.ShowInTaskbar=false;
+                    window.Content=root;
+                    var handle=new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+                    if(handle==0)throw new InvalidOperationException(id+" HWND");
+                    if(id=="ink")ink.CheckKeyboard(handle);
+                    window.UpdateLayout();window.Close();
+                }
             }
             CheckPanel("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translator,410,430);
-            CheckPanel("clip","剪贴板","\uE77F","本次会话的文字记录  ·  双击复制",clip,364,360);
+            CheckPanel("clip","剪贴板","\uE77F","文字历史 · 双击或回车复制",clip,364,360);
             CheckPanel("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
-            CheckPanel("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,570,495);
-            CheckPanel("ocr","图片识字","\uE722","提取图片文字，支持转到翻译",scan,620,560);
-            CheckPanel("ink","鼠标手写","\uEDC6","本机识别  ·  选择候选后可继续书写",Studio.InkHost(ink,new TextBlock{Text="点「上屏」写入原输入框。切换后请重开手写。",TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(14,2,8,4)}),370,422);
-            CheckPanel("settings","输入法设置","\uE713","超级助手输入法  ·  SuperAssist IME",tabs,718,630);
+            CheckPanel("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,410,380);
+            CheckPanel("ink","鼠标手写","\uEDC6","简体中文  ·  本机识别",Studio.InkHost(ink,new TextBlock{Text="点「上屏」写入原输入框。切换后请重开手写。",TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(8,0,8,4)}.Tone(TextBlock.ForegroundProperty,"Secondary")),370,422);
+            CheckPanel("settings","输入法设置","\uE713","超级助手输入法  ·  SuperAssist IME",navigation,894,684);
             if(preview)Console.WriteLine(temp);
             return 0;
         }

@@ -39,6 +39,8 @@ $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE='true'
 $env:DOTNET_NOLOGO='1'
 $env:DOTNET_CLI_HOME=$env:NUGET_PACKAGES=$work
 $out=Join-Path $Output 'settings'
+# Do not mix a reused runtime with retired model files or nested notices.
+if(Test-Path -LiteralPath "$out\models\ocr\det.onnx"){throw 'Use a fresh output for the new desktop model inventory'}
 if (!$ReuseRuntime -and (Test-Path -LiteralPath $out)){throw 'Settings directory must be new'}
 & $dotnet publish "$src\SuperAssist.Settings.csproj" -c Release --configfile "$src\NuGet.Config" -o $out --self-contained false "-p:Inputs=$Inputs" "-p:BaseIntermediateOutputPath=$work/obj/" "-p:OutputPath=$work/bin/" -p:NuGetAudit=false -p:UseSharedCompilation=false -v:q
 if($LASTEXITCODE){throw 'Desktop companion failed'}

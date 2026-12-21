@@ -20,7 +20,7 @@ try{
  }
  Push-Location -LiteralPath $temp.FullName
  try{
-  & cl.exe /nologo /std:c++20 /utf-8 /O1 /MT /EHsc /permissive- /guard:cf /DNOMINMAX /DUNICODE /D_UNICODE "$PSScriptRoot\PdfPage.cpp" "/Fe:$dest\SuperAssistPageRenderer.exe" /link /DYNAMICBASE /NXCOMPAT /guard:cf windowsapp.lib
+  & cl.exe /nologo /std:c++20 /utf-8 /O1 /MT /EHsc /permissive- /guard:cf /DNOMINMAX /DUNICODE /D_UNICODE "$PSScriptRoot\PdfPage.cpp" "/Fe:$dest\SuperAssistPageRenderer.exe" /link /DYNAMICBASE /NXCOMPAT /guard:cf /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll delayimp.lib windowsapp.lib
   if($LASTEXITCODE){throw 'PDF page renderer failed to compile'}
  } finally { Pop-Location }
 }finally{

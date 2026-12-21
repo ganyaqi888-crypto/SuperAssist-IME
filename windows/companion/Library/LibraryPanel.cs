@@ -32,18 +32,19 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     private readonly DockPanel document=new(){Visibility=Visibility.Collapsed};
     private readonly TextBox search=new(){ToolTip="搜索标题、正文或文件名  (Ctrl+F)"};
     private readonly ComboBox channel=new(){ItemsSource=new[]{"常用资料库","附件剪贴板"},SelectedIndex=0};
-    private readonly ComboBox filter=new(){ItemsSource=new[]{"全部类型","话术","图片","视频","文件"},SelectedIndex=0};
+    private readonly ComboBox filter=new(){ItemsSource=new[]{"全部类型","文字","图片","视频","文件","PDF","Word","Excel","幻灯片","文本","表格","网页","代码","音频","ZIP"},SelectedIndex=0};
     private readonly ComboBox group=new();
-    private readonly ListBox items=new(){BorderThickness=new Thickness(0),Background=Brushes.Transparent,HorizontalContentAlignment=HorizontalAlignment.Stretch};
+    private readonly GalleryList items=new(){BorderThickness=new Thickness(0),Background=Brushes.Transparent,HorizontalContentAlignment=HorizontalAlignment.Stretch};
     private readonly TextBox preview=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalContentAlignment=VerticalAlignment.Top,Visibility=Visibility.Collapsed,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     private readonly TextBox title=new(){MaxLength=200};
     private readonly TextBox text=new(){AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalContentAlignment=VerticalAlignment.Top,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxLength=32000};
+    private readonly ComboBox suggestions=new(){ItemsSource=new[]{"分类建议"}.Concat(TextCategories),SelectedIndex=0,MinWidth=120};
     private readonly ComboBox editGroup=new(){MaxWidth=220,MinWidth=120};
-    private readonly ComboBox groupKind=new(){ItemsSource=new[]{"话术","图片","视频","文件"},SelectedIndex=0,MinWidth=100};
+    private readonly ComboBox groupKind=new(){ItemsSource=new[]{"文字","图片","视频","文件"},SelectedIndex=0,MinWidth=100};
     private readonly TextBlock section=Label("");
     private readonly TextBlock titleLabel=Label("标题");
     private readonly TextBlock categoryLabel=Label("分类");
-    private readonly TextBlock bodyLabel=Label("话术正文");
+    private readonly TextBlock bodyLabel=Label("正文");
     private readonly TextBlock syncScope=Label("");
     private readonly TextBlock connection=Label("");
     private readonly TextBlock info=Label("");
@@ -57,20 +58,21 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     private readonly MenuItem newGroup,sendLan,favorite;
     private readonly WrapPanel pdfActions;
     private bool creatingGroup;
-    private readonly TextBox url=new(){MinWidth=200};
+    private readonly TextBox url=new();
     private readonly TextBox user=new(){MinWidth=95};
     private readonly TextBox folder=new(){MinWidth=92,ToolTip="留空沿用手机默认同步目录"};
     private readonly PasswordBox password=new(){MinWidth=90};
+    private readonly Button connectNow;
     private readonly CheckBox remember=new(){Content="本机记住（Windows 用户加密）"};
-    private readonly CheckBox auto=new(){Content="本次会话每分钟同步"};
+    private readonly CheckBox auto=new(){Content="每分钟同步"};
     private readonly string?[] scheduled=new string?[2];
     private LibraryItem[] heads=[];
     private bool busy,updating,disposed;
     private int mode=>channel.SelectedIndex==1?1:0;
     private LibraryStore store=>stores[mode];
-    private string Category=>group.SelectedItem is LibraryItem g?g.Id:"";
+    private string Category=>group.SelectedItem is LibraryItem g?g.Id:group.SelectedIndex==1?"-":"";
     private LibraryItem Selected=>items.SelectedItem as LibraryItem??throw new InvalidDataException("请先选择一项。");
-    private static string TypeFor(int index)=>index switch {2=>"image",3=>"video",4=>"file",_=>"text"};
+    private static string TypeFor(int index)=>index switch {2=>"image",3=>"video",>=4=>"file",_=>"text"};
 
     public LibraryPanel() : this(false) { }
 
@@ -83,17 +85,18 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         cancel=Button("停止传输",()=>transfer?.Cancel());
         cancel.Visibility=Visibility.Collapsed;
         syncNow=Button("立即同步",()=>Sync(mode,true));
-        newText=Button("新话术",()=>OpenEditor(false));
+        connectNow=Button("立即同步",()=>Sync(mode,true));
+        newText=Button("新建文字",()=>OpenEditor(false));
         newGroup=MenuAction("新建分类",()=>OpenEditor(false,true));
         reset=Button("清除筛选",ResetFilters);
         importFiles=Button("导入文件",PickFiles,true);
-        copy=Button("复制",Copy,true);
+        copy=Button("复制",Copy);
         previewButton=Button("预览",Preview);
         sendLan=MenuAction("局域网发送",SendLan);
         favorite=MenuAction("收藏到资料库",Favorite);
-        pdfActions=Row(Label("页码"),page,Button("复制单页图片",Pdf));
-        save=Button("保存话术",SaveEditor,true);
-        saveAs=Button("另存为新话术",AddText);
+        pdfActions=Row(Label("页码"),page,Button("复制此页",Pdf));
+        save=Button("保存文字",SaveEditor,true);
+        saveAs=Button("另存为新文字",AddText);
         BuildHome();
         BuildEditor();
         BuildSync();
@@ -103,10 +106,14 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         status.Style=new Style(typeof(TextBlock)){Triggers={
             new Trigger{Property=TextBlock.TextProperty,Value="",Setters={new Setter(VisibilityProperty,Visibility.Collapsed)}}}};
         AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
-        status.Foreground=Muted;status.FontSize=12;
+        Tone(status,"Secondary");status.FontSize=12;
         var bottom=new DockPanel();
         DockPanel.SetDock(cancel,Dock.Right);
-        bottom.Children.Add(cancel);bottom.Children.Add(status);
+        DockPanel.SetDock(retry,Dock.Right);
+        retry.Click+=(_,_)=>{if(!busy&&!disposed&&!demo){status.Text="";Reload();}};
+        AutomationProperties.SetName(progress,"资料处理进度");
+        DockPanel.SetDock(progress,Dock.Top);
+        bottom.Children.Add(progress);bottom.Children.Add(cancel);bottom.Children.Add(retry);bottom.Children.Add(status);
         DockPanel.SetDock(bottom,Dock.Bottom);
         Content=new DockPanel{Children={bottom,work}};
         if(demo){IsHitTestVisible=false;Groups();UpdateConnection();return;}
@@ -157,7 +164,6 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         poll.Start();
     }
 
-    private static Brush Muted=>SystemParameters.HighContrast?SystemColors.WindowTextBrush:new SolidColorBrush(Color.FromRgb(89,96,107));
     private static TextBlock Label(string value)=>new(){Text=value,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};
     private static WrapPanel Row(params FrameworkElement[] controls)
     {
@@ -184,7 +190,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     }
     private Button Button(string label,Action action,bool primary=false)
     {
-        var button=new Button{Content=label,Padding=new Thickness(8,4,8,4),MinHeight=30,Tag=primary?"primary":null};
+        var button=new Button{Content=label,Padding=new Thickness(8,4,8,4),MinHeight=32,Tag=primary?"primary":null};
         if(!demo)button.Click+=(_,_)=>TryAction(action);
         return button;
     }
@@ -199,14 +205,26 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         var menu=new ContextMenu{Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
         menu.Items.Add(MenuAction("从剪贴板导入",Paste));
         menu.Items.Add(newGroup);
+        var time=new MenuItem{Header="按时间筛选"};
+        foreach(var (label,value) in new[]{("全部时间",0),("今天",1),("最近 7 天",7),("最近 30 天",30)})
+        {
+            var option=MenuAction(label,()=>{days=value;ShowRows();});
+            time.Items.Add(option);
+            menu.Opened+=(_,_)=>option.IsChecked=days==value;
+        }
+        menu.Items.Add(time);
+        menu.Items.Add(MenuAction("放大预览",()=>Zoom(1)));
+        menu.Items.Add(MenuAction("缩小预览",()=>Zoom(-1)));
+        menu.Items.Add(MenuAction("恢复默认大小",()=>SetView(view with{Zoom=0})));
         var separator=new Separator();
         foreach(var item in new FrameworkElement[]{separator,MenuAction("另存文件",Export),favorite,sendLan,MenuAction("删除",Delete)})
         {
             if(item!=favorite&&item!=sendLan)item.SetBinding(VisibilityProperty,new Binding(nameof(Visibility)){Source=actions});
+            if(item is MenuItem {Header:"删除"} deletion)deletion.Tag="danger";
             menu.Items.Add(item);
         }
-        var more=new Button{Content="更多",MinHeight=30,Padding=new Thickness(8,4,8,4),ContextMenu=menu};
-        more.ToolTip="从剪贴板导入、新建分类及所选资料操作";
+        var more=new Button{Content=Glyph("\uE712"),Tag="icon",MinWidth=32,ContextMenu=menu};
+        Tip(more,"更多操作 · 导入剪贴板、分类、时间、缩放及所选资料");
         menu.PlacementTarget=more;
         more.Click+=(_,_)=>menu.IsOpen=true;
         return more;
@@ -223,116 +241,128 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         AutomationProperties.SetName(channel,"资料范围");
         AutomationProperties.SetName(filter,"资料类型");
         AutomationProperties.SetName(group,"资料分类");
+        var categoryTemplate=new FrameworkElementFactory(typeof(TextBlock));
+        categoryTemplate.SetBinding(TextBlock.TextProperty,new Binding("."){Converter=new CategoryLabel()});
+        categoryTemplate.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);
+        group.ItemTemplate=editGroup.ItemTemplate=new DataTemplate{VisualTree=categoryTemplate};
         AutomationProperties.SetName(items,"资料列表");
         AutomationProperties.SetName(page,"PDF 页码");
         AutomationProperties.SetLiveSetting(connection,AutomationLiveSetting.Polite);
-        search.Padding=new Thickness(32,6,9,6);
-        var icon=new TextBlock{Text="\uE721",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,Foreground=Muted,
-            VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(11,0,0,0),IsHitTestVisible=false};
-        var hint=new TextBlock{Text="搜索资料",Foreground=Muted,Margin=new Thickness(34,0,6,0),
-            TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false};
+        ConfigureGallery();
+        search.Padding=new Thickness(32,4,8,4);
+        var icon=Glyph("\uE721",14);
+        icon.HorizontalAlignment=HorizontalAlignment.Left;
+        icon.Margin=new Thickness(10,0,0,0);icon.IsHitTestVisible=false;
+        Tone(icon,"Secondary");
+        var hint=Note("搜索资料");
+        hint.Margin=new Thickness(32,0,4,0);hint.IsHitTestVisible=false;
+        hint.TextWrapping=TextWrapping.NoWrap;hint.TextTrimming=TextTrimming.CharacterEllipsis;
         search.TextChanged+=(_,_)=>hint.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         var top=Bar(new Grid{Children={search,icon,hint}},newText,importFiles,MoreActions());
-        top.Margin=new Thickness(0,0,0,7);
+        top.Margin=new Thickness(0,0,0,8);
         DockTo(home,top,Dock.Top);
-        var filters=new Grid{Margin=new Thickness(0,0,0,8)};
+        var filters=new Grid{Margin=new Thickness(0,0,0,4)};
         foreach(var picker in new[]{channel,filter,group})
         {
-            picker.Padding=new Thickness(7,4,6,4);
-            picker.Margin=new Thickness(0,0,picker==group?0:7,0);
+            picker.Padding=new Thickness(8,4,4,4);
+            picker.Margin=new Thickness(0,0,picker==group?0:8,0);
+            picker.FontSize=13;
             Grid.SetColumn(picker,filters.ColumnDefinitions.Count);
-            filters.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(picker==filter?0.88:1,GridUnitType.Star)});
+            filters.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(picker==filter?0.9:1.05,GridUnitType.Star)});
             filters.Children.Add(picker);
+            picker.SelectionChanged+=(_,_)=>picker.ToolTip=picker.SelectedItem?.ToString();
         }
         DockTo(home,filters,Dock.Top);
-        connection.FontSize=12;connection.Foreground=Muted;
-        var footer=Bar(connection,syncNow,Button("同步设置",()=>ShowPage(syncSettings)));
-        footer.Margin=new Thickness(0,8,0,0);
+        connection.FontSize=12;Tone(connection,"Secondary");
+        connection.TextWrapping=TextWrapping.NoWrap;connection.TextTrimming=TextTrimming.CharacterEllipsis;
+        var settingsButton=Button("同步设置",()=>ShowPage(syncSettings));
+        settingsButton.Tag="text";
+        var footer=Bar(connection,syncNow,settingsButton,viewSwitch);
+        footer.Margin=new Thickness(0,4,0,0);
         DockTo(home,footer,Dock.Bottom);
-        actions.Margin=new Thickness(0,6,0,0);
+        actions.Margin=new Thickness(0,4,0,0);
         foreach(var action in new[]{copy,previewButton,Button("编辑",()=>OpenEditor(true))})
         {
-            action.Margin=new Thickness(0,0,7,0);
+            action.Margin=new Thickness(0,0,4,0);
             action.VerticalAlignment=VerticalAlignment.Center;
             actions.Children.Add(action);
         }
         actions.Children.Add(pdfActions);
         DockTo(home,actions,Dock.Bottom);
-
-        var list=new DockPanel();
-        info.FontSize=13;info.FontWeight=FontWeights.SemiBold;
-        info.TextWrapping=TextWrapping.NoWrap;
-        info.TextTrimming=TextTrimming.CharacterEllipsis;
-        reset.FontSize=12;reset.MinHeight=26;reset.Padding=new Thickness(7,2,7,2);
-        var header=Bar(info,reset);
-        header.Margin=new Thickness(10,4,5,0);header.MinHeight=26;
-        DockTo(list,header,Dock.Top);
-        ScrollViewer.SetHorizontalScrollBarVisibility(items,ScrollBarVisibility.Disabled);
-        items.ItemTemplate=new DataTemplate{VisualTree=new FrameworkElementFactory(typeof(RecordRow))};
-        var accent=SystemParameters.HighContrast?SystemColors.WindowTextBrush:new SolidColorBrush(Color.FromRgb(0,113,227));
-        var tint=SystemParameters.HighContrast?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(224,237,253));
-        var paper=SystemColors.WindowBrush;
-        var art=new Grid{Width=76,Height=62,IsHitTestVisible=false};
-        void Stroke(string path,Brush ink,Brush? fill=null)=>art.Children.Add(new System.Windows.Shapes.Path{
-            Data=Geometry.Parse(path),Stroke=ink,Fill=fill,StrokeThickness=1.75,StrokeLineJoin=PenLineJoin.Round,
-            StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
-        Stroke("M9,17 Q9,12 14,12 H28 L35,18 H58 Q63,18 63,23 V47 Q63,52 58,52 H14 Q9,52 9,47 Z",accent,tint);
-        Stroke("M19,30 V13 Q19,10 22,10 H51 Q54,10 54,13 V30 Z",accent,paper);
-        Stroke("M26,17 H46 M26,22 H40",accent);
-        Stroke("M10,49 L16,30 Q17,27 21,27 H65 Q70,27 69,32 L63,50 Q62,54 58,54 H14 Q9,54 10,49 Z",accent,tint);
-        var emblem=new Viewbox{Height=38,Child=art};
+        info.FontSize=12;Tone(info,"Secondary");
+        info.TextWrapping=TextWrapping.NoWrap;info.TextTrimming=TextTrimming.CharacterEllipsis;
+        period.FontSize=12;Tone(period,"Info");
+        reset.Tag="text";reset.FontSize=12;reset.MinHeight=24;reset.Padding=new Thickness(4,0,4,0);
+        DockPanel.SetDock(period,Dock.Right);
+        var header=Bar(new DockPanel{Children={period,info}},reset);
+        header.MinHeight=24;
+        header.Margin=new Thickness(4,0,4,0);
+        DockTo(home,header,Dock.Top);
+        var emblem=Glyph("\uE8B7",32);
+        Tone(emblem,"Secondary");emblem.HorizontalAlignment=HorizontalAlignment.Center;
         empty.Children.Add(emblem);
-        emptyTitle.FontSize=15;emptyTitle.FontWeight=FontWeights.SemiBold;
-        emptyTitle.Margin=new Thickness(0,4,0,3);
+        emptyTitle.FontSize=16;emptyTitle.FontWeight=FontWeights.SemiBold;
+        emptyTitle.Margin=new Thickness(0,8,0,4);
         emptyTitle.TextAlignment=emptyHint.TextAlignment=TextAlignment.Center;
-        emptyHint.FontSize=12;emptyHint.Foreground=Muted;
+        emptyHint.FontSize=12;Tone(emptyHint,"Secondary");
         empty.Children.Add(emptyTitle);empty.Children.Add(emptyHint);
         var body=new Grid{Children={items,empty}};
-        body.SizeChanged+=(_,e)=>emblem.Visibility=e.NewSize.Height<100?Visibility.Collapsed:Visibility.Visible;
-        list.Children.Add(body);
-        home.Children.Add(new Border{CornerRadius=new CornerRadius(12),Child=list,Padding=new Thickness(2),
-            Background=SystemParameters.HighContrast?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(246,247,249)),
-            BorderThickness=new Thickness(1),BorderBrush=SystemParameters.HighContrast?SystemColors.WindowTextBrush:new SolidColorBrush(Color.FromRgb(232,234,238))});
+        body.SizeChanged+=(_,e)=>emblem.Visibility=e.NewSize.Height<108?Visibility.Collapsed:Visibility.Visible;
+        home.Children.Add(body);
     }
-    // Build only visible rows. The list retains the actual revisions for copy, preview and edit.
-    private sealed class RecordRow : DockPanel
+    private sealed class CategoryLabel : IValueConverter
     {
-        public RecordRow()
+        public object Convert(object value,Type target,object parameter,System.Globalization.CultureInfo culture)
         {
-            var kind=new TextBlock{Width=48,FontSize=12,VerticalAlignment=VerticalAlignment.Center};
-            var name=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis,FontWeight=FontWeights.SemiBold};
-            var detail=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12,Margin=new Thickness(0,2,0,0)};
-            if(!SystemParameters.HighContrast)kind.Foreground=detail.Foreground=Muted;
-            Children.Add(kind);Children.Add(new StackPanel{Children={name,detail}});
-            DataContextChanged+=(_,e)=>{
-                if(e.NewValue is not LibraryItem x)return;
-                kind.Text=IsPdf(x)?"PDF":x.KindName;
-                name.Text=SingleLine(x.Title);
-                detail.Text=x.Kind=="text"?SingleLine(x.Text):$"{x.Bytes:N0} 字节  ·  {SingleLine(x.Filename)}";
-            };
+            if(value is not LibraryItem item)return value?.ToString()??"全部分类";
+            string kind=item.Scope switch{"image"=>"图片","video"=>"视频","file"=>"文件",_=>"文字"};
+            return item.Title.Replace('\r',' ').Replace('\n',' ')+" · "+kind;
         }
-        private static string SingleLine(string value)=>value[..Math.Min(200,value.Length)].Replace('\r',' ').Replace('\n',' ');
+        public object ConvertBack(object value,Type target,object parameter,System.Globalization.CultureInfo culture)=>System.Windows.Data.Binding.DoNothing;
     }
     private void BuildEditor()
     {
         editorFrame.Child=editor;
         editorFrame.SetBinding(VisibilityProperty,new Binding(nameof(Visibility)){Source=editor});
-        editorFrame.BorderBrush=SystemParameters.HighContrast?SystemColors.WindowTextBrush:new SolidColorBrush(Color.FromRgb(213,216,222));
+        if(!SystemParameters.HighContrast)
+        {
+            editorFrame.SetResourceReference(Border.BackgroundProperty,"Surface");
+            editorFrame.SetResourceReference(Border.BorderBrushProperty,"Edge");
+        }
         work.Children.Add(editorFrame);
         AutomationProperties.SetName(title,"标题或分类名称");
-        AutomationProperties.SetName(text,"话术正文");
+        AutomationProperties.SetName(text,"文字正文");
         AutomationProperties.SetName(editGroup,"保存到分类");
         AutomationProperties.SetName(groupKind,"新分类的资料类型");
         section.FontWeight=FontWeights.SemiBold;section.FontSize=16;
         DockTo(editor,Bar(section,Button("取消",New),saveAs,save),Dock.Top);
         titleLabel.Margin=new Thickness(0,8,0,3);
         DockTo(editor,titleLabel,Dock.Top);DockTo(editor,title,Dock.Top);
-        var options=Row(categoryLabel,editGroup,groupKind);
+        AutomationProperties.SetName(suggestions,"填入建议的文字分类名称");
+        void OfferNames()=>suggestions.Visibility=creatingGroup&&groupKind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;
+        groupKind.SelectionChanged+=(_,_)=>OfferNames();
+        suggestions.SelectionChanged+=(_,_)=>{
+            if(suggestions.SelectedIndex>0){title.Text=suggestions.SelectedItem?.ToString()??"";title.SelectAll();}
+        };
+        var options=Row(categoryLabel,editGroup,groupKind,suggestions);
         options.Margin=new Thickness(0,6,0,0);
         DockTo(editor,options,Dock.Top);
         bodyLabel.Margin=new Thickness(0,3,0,3);
         DockTo(editor,bodyLabel,Dock.Top);
         editor.Children.Add(text);
+    }
+    private static FrameworkElement FieldRow(string name,Control field)
+    {
+        var label=Label(name);
+        label.Width=88;label.FontSize=13;
+        return new DockPanel{Margin=new Thickness(0,4,0,4),Children={label,field}};
+    }
+    private Button Danger(string name,string question,Action action)
+    {
+        var button=Button(name,()=>{
+            if(MessageBox.Show(question,name,MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes)action();
+        });
+        button.Tag="danger";return button;
     }
     private void BuildSync()
     {
@@ -350,27 +380,30 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         password.VerticalContentAlignment=code.VerticalContentAlignment=VerticalAlignment.Center;
         password.Padding=code.Padding=new Thickness(7,4,7,4);
         auto.Tag="switch";
-        content.Children.Add(Row(provider,Button("立即同步",()=>Sync(mode,true),true),auto));
-        content.Children.Add(Label("同步当前资料库的所有记录。纯文字剪贴板在「配对与同步」单独设置。"));
-        var options=new StackPanel();
-        options.Children.Add(Row(Label("HTTPS 地址"),url,Label("目录"),folder));
-        options.Children.Add(Row(Label("账号"),user,Label("应用密码"),password));
-        options.Children.Add(Row(remember,Button("保存连接",SaveAccount),Button("断开并忘记",()=>DavAccount.Save(null,false))));
-        options.Children.Add(Label("目录留空沿用手机默认设置。文字同步共用此连接，保存时不会上传。修改连接需重新输入应用密码。"));
-        var webdav=new Expander{Header="WebDAV 连接设置",Content=options,IsExpanded=true};
+        auto.ToolTip="对当前资料库启用定时同步。迁移的百度账号沿用本机偏好，其他账号仅本次会话有效。";
+        content.Children.Add(Row(provider,auto,connectNow));
+        content.Children.Add(Note("同步当前库的全部记录与附件。文字同步和局域网配对请前往「剪贴板」。"));
+        var options=new StackPanel{Margin=new Thickness(8,0,8,0)};
+        options.Children.Add(FieldRow("HTTPS 地址",url));
+        options.Children.Add(FieldRow("目录",folder));
+        options.Children.Add(FieldRow("账号",user));
+        options.Children.Add(FieldRow("应用密码",password));
+        remember.Margin=new Thickness(0,8,0,8);
+        options.Children.Add(remember);
+        options.Children.Add(Note("目录留空沿用手机默认设置。文字同步共用此连接，保存时不会上传。修改连接需重新输入应用密码。"));
+        options.Children.Add(Row(Button("保存连接",SaveAccount,true),Danger("断开并忘记","移除本机 WebDAV 连接并暂停相关同步？",()=>DavAccount.Save(null,false))));
+        var webdav=new Expander{Header="WebDAV 连接",Content=options,IsExpanded=true};
         content.Children.Add(webdav);
-        if(!demo)
-        {
-            var authorization=BaiduOptions();
-            content.Children.Add(authorization);
-            content.Children.Add(HabitOptions());
-            provider.SelectionChanged+=(_,_)=>{
-                webdav.IsExpanded=!useBaidu;
-                if(authorization is Expander panel)panel.IsExpanded=useBaidu;
-                UpdateConnection();
-            };
-        }
-        syncSettings.Children.Add(new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        var authorization=BaiduOptions();
+        content.Children.Add(authorization);
+        content.Children.Add(HabitOptions());
+        provider.SelectionChanged+=(_,_)=>{
+            webdav.IsExpanded=!useBaidu;
+            if(authorization is Expander panel)panel.IsExpanded=useBaidu;
+            UpdateConnection();
+        };
+        syncSettings.Children.Add(new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
     }
     private void BuildPreview()
     {
@@ -379,11 +412,12 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         bar.Margin=new Thickness(0,0,0,8);
         DockTo(document,bar,Dock.Top);
         document.Children.Add(preview);
-        var viewer=new ScrollViewer{Content=media,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var viewer=new ScrollViewer{Content=media,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         viewer.SetBinding(VisibilityProperty,new Binding(nameof(Visibility)){Source=media});
         work.Children.Add(viewer);
         media.IsVisibleChanged+=(_,_)=>{
-            if(media.IsVisible)home.Visibility=Visibility.Collapsed;
+            if(media.IsVisible){home.Visibility=Visibility.Collapsed;viewer.ScrollToTop();}
             else home.Visibility=Visibility.Visible;
         };
     }
@@ -398,7 +432,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         home.Opacity=compact&&!SystemParameters.HighContrast?0.45:1;
         editorFrame.VerticalAlignment=compact?VerticalAlignment.Center:VerticalAlignment.Stretch;
         editorFrame.MaxWidth=compact?440:double.PositiveInfinity;
-        editorFrame.CornerRadius=new CornerRadius(compact?12:0);
+        if(compact)editorFrame.SetResourceReference(Border.CornerRadiusProperty,"CardRadius");else editorFrame.ClearValue(Border.CornerRadiusProperty);
         editorFrame.BorderThickness=new Thickness(compact?1:0);
         editorFrame.Padding=new Thickness(compact?16:0);
         if(active==syncSettings)UpdateConnection();
@@ -411,7 +445,10 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         var state=ready?(useBaidu?"百度网盘已授权":"WebDAV 已配置"):"仅本地使用";
         if(scheduled[mode]!=null)state+=" · 每分钟同步";
         connection.Text=state;
+        connection.ToolTip=state+" · Ctrl + 滚轮调整预览大小";
         syncScope.Text=channel.SelectedItem+"  ·  "+state;
+        connectNow.IsEnabled=ready;
+        auto.IsEnabled=ready||auto.IsChecked==true;
         syncNow.Visibility=ready?Visibility.Visible:Visibility.Collapsed;
     }
     private void OnKey(object sender,KeyEventArgs e)
@@ -428,6 +465,10 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         else if(editor.IsVisible && e.Key==Key.S && Keyboard.Modifiers==ModifierKeys.Control)TryAction(SaveEditor);
         else if(!home.IsVisible||!home.IsEnabled)return;
         else if(e.Key==Key.F && Keyboard.Modifiers==ModifierKeys.Control){search.Focus();search.SelectAll();}
+        else if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key is Key.Add or Key.OemPlus or Key.Subtract or Key.OemMinus or Key.D0)
+        {
+            if(e.Key==Key.D0)SetView(view with{Zoom=0});else Zoom(e.Key is Key.Add or Key.OemPlus?1:-1);
+        }
         else if(e.Key==Key.N && Keyboard.Modifiers==ModifierKeys.Control && mode==0)OpenEditor(false);
         else if(search.IsKeyboardFocused && e.Key==Key.Down && items.Items.Count>0)
         {
@@ -440,20 +481,25 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         else return;
         e.Handled=true;
     }
-    private void Error(Exception e)=>status.Text=e switch{
+    private void Error(Exception e)
+    {
+        Tone(status,"Danger");
+        status.Text=e switch{
         InvalidDataException => e.Message,
         HttpRequestException h when h.StatusCode!=null => "网盘返回 HTTP "+(int)h.StatusCode+"，请检查账号、路径和访问权限。",
         HttpRequestException => "无法连接网盘，请检查网络和 HTTPS 地址。",
         OperationCanceledException => "传输已停止或超时。可重新同步。",
         _ => "操作未完成，请检查文件、格式、可用空间和权限。"
-    };
-    private async Task Run(Func<CancellationToken,Task> job,bool refresh=false,Action? complete=null,bool quiet=false)
+        };
+    }
+    private async Task Run(Func<CancellationToken,Task> job,bool refresh=false,Action? complete=null,bool quiet=false,string activity="正在处理资料…")
     {
         if(busy||disposed)return;
         busy=true;
         work.IsEnabled=false;
         cancel.Visibility=quiet?Visibility.Collapsed:Visibility.Visible;
-        if(!quiet)status.Text="处理中…";
+        if(!quiet||heads.Length==0)Loading(true);
+        if(!quiet)status.Text=activity;
         using var token=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
         transfer=token;
         try
@@ -462,11 +508,12 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
             try{await Task.Run(()=>job(token.Token),token.Token);}
             finally{writes.Release();}
             token.Token.ThrowIfCancellationRequested();
-            if(!quiet)status.Text="已完成";
+            if(!quiet){Tone(status,"Success");status.Text="已完成";}
             complete?.Invoke();
         }
-        catch(Exception ex){Error(ex);}
+        catch(Exception ex){Error(ex);if(quiet)retry.Visibility=Visibility.Visible;}
         finally{
+            Loading(false);
             transfer=null;
             cancel.Visibility=Visibility.Collapsed;
             work.IsEnabled=true;
@@ -499,12 +546,13 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     {
         if(Binding()==null){status.Text="请先配置所选网盘。";return;}
         if(ask&&!ConfirmTransfer())return;
-        _=Run(ct=>SyncAndDownload(stores[target],ct),true,()=>status.Text="已同步。");
+        _=Run(ct=>SyncAndDownload(stores[target],ct),true,()=>status.Text="已同步。",activity:"正在同步资料…");
     }
     private void Reload()
     {
         var active=store;
         LibraryItem[] data=[];
+        retry.Visibility=Visibility.Collapsed;
         _=Run(_=>{data=active.Read().Heads();return Task.CompletedTask;},false,()=>{heads=data;Groups();},true);
     }
     private void Groups()
@@ -513,33 +561,38 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         updating=true;
         var groups=heads.Where(x=>x.Kind=="category"&&(filter.SelectedIndex==0||x.Scope==TypeFor(filter.SelectedIndex)))
             .DistinctBy(x=>x.Id).ToArray();
-        group.ItemsSource=new object[]{"全部分类"}.Concat(groups).ToArray();
-        group.SelectedIndex=1+Array.FindIndex(groups,x=>x.Id==old);
+        group.ItemsSource=new object[]{"全部分类","未分类"}.Concat(groups).ToArray();
+        int match=Array.FindIndex(groups,x=>x.Id==old);
+        group.SelectedIndex=match>=0?match+2:old=="-"?1:0;
         updating=false;ShowRows();
     }
     private void ResetFilters()
     {
-        search.Clear();filter.SelectedIndex=0;
+        days=0;search.Clear();filter.SelectedIndex=0;
         if(group.Items.Count>0)group.SelectedIndex=0;
+        ShowRows();
     }
     private void ShowRows()
     {
         var selected=items.SelectedItem as LibraryItem;
         string query=search.Text.Trim(),cat=Category,kind=TypeFor(filter.SelectedIndex);
-        var rows=heads.Where(x=>x.Kind!="category"&&(filter.SelectedIndex==0||kind==x.Kind)&&
-           (cat==""||cat==x.Category)&&(query==""||x.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||
+        long since=days==0?0:new DateTimeOffset(DateTime.Today.AddDays(1-days)).ToUnixTimeMilliseconds();
+        period.Text=days switch{0=>"",1=>"今天",_=>$"最近 {days} 天"};
+        var rows=heads.Where(x=>x.Kind!="category"&&x.Time>=since&&(filter.SelectedIndex==0||kind==x.Kind)&&
+           (filter.SelectedIndex<=4||ContentPreview.Format(x)==filter.SelectedItem?.ToString())&&
+           (cat==""||cat=="-"&&x.Category==""||cat==x.Category)&&(query==""||x.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||
             x.Text.Contains(query,StringComparison.OrdinalIgnoreCase)||x.Filename.Contains(query,StringComparison.OrdinalIgnoreCase))).ToArray();
         updating=true;
         items.ItemsSource=rows;
         items.SelectedItem=rows.FirstOrDefault(x=>x.Revision==selected?.Revision);
         updating=false;
-        bool filtered=query!=""||cat!=""||filter.SelectedIndex!=0;
+        bool filtered=days>0||query!=""||cat!=""||filter.SelectedIndex!=0;
         newGroup.Visibility=newText.Visibility=mode==0?Visibility.Visible:Visibility.Collapsed;
         reset.Visibility=filtered?Visibility.Visible:Visibility.Collapsed;
         empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
         items.Visibility=rows.Length==0?Visibility.Collapsed:Visibility.Visible;
-        emptyTitle.Text=filtered?"没有匹配的资料":mode==0?"还没有常用资料":"还没有附件";
-        emptyHint.Text=filtered?"换个关键词，或清除筛选再试。":mode==0?"导入文件，或新建一条常用话术。":"从剪贴板导入图片、文件，或同步手机上的附件。";
+        emptyTitle.Text=filtered?"没有匹配的资料":mode==0?"资料库暂无内容":"还没有附件";
+        emptyHint.Text=filtered?"换个关键词，或清除筛选再试。":mode==0?"导入文件、图片或常用话术，随时查找和使用。":"从剪贴板导入图片、文件，或同步手机上的附件。";
         if(items.SelectedItem==null)
         {
             HidePreview();
@@ -557,7 +610,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     private void UpdateSelection()
     {
         var item=items.SelectedItem as LibraryItem;
-        importFiles.Tag=item==null?"primary":null;
+        importFiles.Tag="primary";
         actions.Visibility=item!=null?Visibility.Visible:Visibility.Collapsed;
         if(item==null)
         {
@@ -566,14 +619,13 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
             info.ToolTip=null;
             return;
         }
-        var state=item.Kind=="text"?$"话术  ·  {item.Text.Length} 字":$"{item.Filename}  ·  {item.Bytes:N0} 字节";
+        var state=item.Kind=="text"?$"文字  ·  {item.Text.Length} 字":$"{ContentPreview.Format(item)}  ·  {item.Bytes:N0} 字节";
         if(heads.Count(x=>x.Id==item.Id)>1)state="存在并行版本  ·  "+state;
-        info.Text=state;info.ToolTip=state;
+        info.Text=state;info.ToolTip=item.Title+" · "+state;
         pdfActions.Visibility=IsPdf(item)?Visibility.Visible:Visibility.Collapsed;
         sendLan.Visibility=item.Hash!=""?Visibility.Visible:Visibility.Collapsed;
         favorite.Visibility=mode==1 && item.Hash!=""?Visibility.Visible:Visibility.Collapsed;
-        previewButton.Visibility=item.Kind!="file" || Path.GetExtension(item.Filename).ToLowerInvariant() is
-            ".txt" or ".csv" or ".docx" or ".xlsx" or ".pptx" ? Visibility.Visible:Visibility.Collapsed;
+        previewButton.Visibility=ContentPreview.Format(item)!="文件"?Visibility.Visible:Visibility.Collapsed;
     }
     private LibraryItem? editing;
     private void OpenEditor(bool existing,bool category=false)
@@ -583,18 +635,20 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         var kind=editing?.Kind??"text";
         title.Text=editing?.Title??"";
         text.Text=editing?.Text??"";
-        groupKind.SelectedIndex=Math.Max(0,filter.SelectedIndex-1);
+        groupKind.SelectedIndex=Math.Clamp(filter.SelectedIndex-1,0,3);
+        suggestions.SelectedIndex=0;
+        suggestions.Visibility=category&&groupKind.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;
         groupKind.Visibility=category?Visibility.Visible:Visibility.Collapsed;
         editGroup.Visibility=category?Visibility.Collapsed:Visibility.Visible;
         var groups=heads.Where(x=>x.Kind=="category"&&x.Scope==kind).DistinctBy(x=>x.Id).ToArray();
         editGroup.ItemsSource=new object[]{"未分类"}.Concat(groups).ToArray();
         editGroup.SelectedIndex=1+Array.FindIndex(groups,x=>x.Id==(editing?.Category??Category));
-        section.Text=category?"新建分类":existing?"编辑"+editing!.KindName:"新话术";
+        section.Text=category?"新建分类":existing?"编辑"+(kind=="text"?"文字":editing!.KindName):"新建文字";
         titleLabel.Text=category?"分类名称（最多 60 字）":"标题";
         categoryLabel.Text=category?"资料类型":"分类";
         text.Visibility=bodyLabel.Visibility=!category && kind=="text"?Visibility.Visible:Visibility.Collapsed;
         saveAs.Visibility=existing && kind=="text" && mode==0?Visibility.Visible:Visibility.Collapsed;
-        save.Content=category?"创建分类":existing?"更新所选":"保存话术";
+        save.Content=category?"创建分类":existing?"更新所选":"保存文字";
         ShowPage(editor);
         title.Focus();title.SelectAll();
     }
@@ -621,15 +675,15 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     {
         if(store.Archive||groupKind.SelectedIndex<0)throw new InvalidDataException("请在常用资料库里先选择话术、图片、视频或文件类型。");
         string kind=TypeFor(groupKind.SelectedIndex+1),name=title.Text.Trim();
-        if(name.Length is 0 or >60||name.Any(char.IsControl)||name is "未分组" or "全部分组" or "所有分类" or "未分类" ||
+        if(name.Length is 0 or >60||name.Any(char.IsControl)||name is "全部分类" or "未分组" or "全部分组" or "所有分类" or "未分类" ||
            heads.Any(x=>x.Kind=="category"&&x.Scope==kind&&string.Equals(name,x.Title,StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("请输入不同的分类名，最多 60 字。");
         Append(LibraryItem.New("category",name,"",kind=="text"?"":"gallery:"+kind));
     }
     private void AddText()
     {
-        if(store.Archive||string.IsNullOrWhiteSpace(text.Text))throw new InvalidDataException("请在常用资料库输入话术正文。");
-        if(string.IsNullOrWhiteSpace(title.Text))throw new InvalidDataException("请输入话术标题。");
+        if(store.Archive||string.IsNullOrWhiteSpace(text.Text))throw new InvalidDataException("请在常用资料库输入正文。");
+        if(string.IsNullOrWhiteSpace(title.Text))throw new InvalidDataException("请输入文字标题。");
         Append(LibraryItem.New("text",title.Text,EditedCategory,text.Text));
     }
     private void Edit()
@@ -664,7 +718,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
                 await using var stream=File.OpenRead(file);
                 await active.ImportAsync(stream,Path.GetFileName(file),category?.Id??"",ct);
             }
-        },true);
+        },true,activity:$"正在导入 {names.Length} 个文件…");
     }
     private void Paste()
     {
@@ -688,7 +742,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
             var value=System.Windows.Clipboard.GetText();
             if(value.Length>32000)throw new InvalidDataException("话术超过 32000 字。");
             OpenEditor(false);text.Text=value;title.Text=value.Split('\n')[0].Trim()[..Math.Min(40,value.Split('\n')[0].Trim().Length)];
-            status.Text="确认标题和正文后点击保存话术。";
+            status.Text="确认标题和正文后点击保存文字。";
         }
         else status.Text="请先复制图片或文件。";
     }
@@ -737,17 +791,27 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         var active=store;var item=Selected;
         HidePreview();
         if(item.Kind is "image" or "video"){PreviewMedia(active,item);return;}
-        string body="";
+        if(IsPdf(item)){Pdf(false);return;}
+        ContentPreview content=new();
         _=Run(async ct=>{
-            body=item.Kind=="text"?item.Text:OfficePreview.Read(await Local(active,item,ct),item.Filename,ct);
+            content=item.Kind=="text"?new(item.Text):await ContentPreview.Read(await Local(active,item,ct),item,ct);
         },false,()=>{
             if(!IsVisible)return;
-            preview.Text=body;preview.Visibility=Visibility.Visible;
+            if(content.Peaks is {} peaks)
+            {
+                media.Children.Add(new Envelope(peaks){Height=120});
+                media.Children.Add(Row(Button("关闭预览",HidePreview)));
+                media.Visibility=Visibility.Visible;status.Text="音频开头的波形，最多 12 秒。";
+                return;
+            }
+            preview.Text=content.Text;preview.Visibility=Visibility.Visible;
+            if(item.Hash!="")RememberPreview(item,content);
             ShowPage(document);
-            status.Text=item.Kind=="text"?"":"仅显示文档文字摘要，最多 32000 字。表格不计算公式，格式以原件为准。";
+            status.Text=item.Kind=="text"?"":ContentPreview.Format(item)=="ZIP"?"仅列出目录，不解压文件。":"仅显示文字摘要，最多 32000 字。表格不计算公式。";
         });
     }
-    private void Pdf()
+    private void Pdf()=>Pdf(true);
+    private void Pdf(bool copyPage)
     {
         var active=store;var item=Selected;
         if(!item.Filename.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase)||!int.TryParse(page.Text,out int number)||number<=0)
@@ -772,7 +836,17 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
                 image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=file;image.EndInit();image.Freeze();
             }
             finally{File.Delete(temp);}
-        },false,()=>{var data=new DataObject();data.SetImage(image!);CopyFromLibrary(data);status.Text=$"已复制第 {number} 页图片，共 {count} 页。";});
+        },false,()=>{
+            if(!copyPage)
+            {
+                if(!IsVisible||items.SelectedItem is not LibraryItem activeItem||activeItem.Revision!=item.Revision)return;
+                media.Children.Add(Row(Button("关闭预览",HidePreview),Label($"第 {number} 页，共 {count} 页")));
+                media.Children.Add(new Image{Source=image,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly});
+                media.Visibility=Visibility.Visible;status.Text="";
+                return;
+            }
+            var data=new DataObject();data.SetImage(image!);CopyFromLibrary(data);status.Text=$"已复制第 {number} 页图片，共 {count} 页。";
+        },activity:$"正在读取第 {number} 页…");
     }
     private int queued=-1;
     public void ShowAttachments()=>ShowChannel(1);
@@ -787,7 +861,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
             if(editor.Visibility!=Visibility.Visible && home.Visibility!=Visibility.Visible){HidePreview();ShowPage(home);}
             return;
         }
-        if(editor.Visibility==Visibility.Visible && (title.Text!=(editing?.Title??"") || text.Text!=(editing?.Text??"") || EditedCategory!=(editing?.Category??Category)) &&
+        if(editor.Visibility==Visibility.Visible && (title.Text!=(editing?.Title??"") || text.Text!=(editing?.Text??"") || EditedCategory!=(editing?.Category??AssignedKind("text"))) &&
             MessageBox.Show("放弃未保存的编辑并切换资料库？","切换资料库",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         HidePreview();
         channel.SelectedIndex=target;
@@ -795,6 +869,8 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     public void Dispose()
     {
         if(disposed)return;
+        if(saveView.IsEnabled)PersistView();
+        cache.Clear();
         disposed=true;
         if(demo){shutdown.Dispose();return;}
         HidePreview();poll.Stop();DavAccount.Changed-=AccountChanged;

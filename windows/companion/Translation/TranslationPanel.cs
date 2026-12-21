@@ -9,9 +9,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 using Lang = SuperAssist.Language;
 
 namespace SuperAssist;
@@ -23,239 +20,265 @@ public sealed class TranslationPanel : UserControl, IDisposable
     internal AssistantProfile? SavedProfile { get; private set; }
     internal event Action<AssistantProfile?>? ProfileChanged;
 
-    private readonly TextBox source = Editor(false);
-    private readonly TextBox answer = Editor(true);
-    private readonly ComboBox mode = Choices("离线","AI");
-    private readonly ComboBox from = LanguagePicker("原文语言");
-    private readonly ComboBox to = LanguagePicker("译文语言");
-    private readonly TextBlock corrected = Label("");
-    private readonly Button translate = ActionButton("离线翻译");
-    private readonly Expander configuration = new() { Margin = new Thickness(0, 6, 0, 0) };
-    private readonly Run service = new() { FontWeight = FontWeights.Normal };
-    private readonly TextBlock resultTitle = Heading("译文");
-    private bool selecting;
+    private readonly TextBox source = Editor(false), answer = Editor(true);
+    private readonly ComboBox mode = Choices("离线","AI"), from = Choices(), to = Choices();
     private readonly ComboBox skill = Choices("整句校译","原文纠错","商务润色","自由问答");
-    private readonly TextBox endpoint = new() { MinHeight = 32 };
-    private readonly TextBox model = new() { MinHeight = 32 };
-    private readonly PasswordBox key = new() { MinHeight = 32, Padding = new Thickness(8, 4, 8, 4), VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly TextBlock status = Label("输入后自动预览中英翻译");
-    private readonly TextBlock settingsStatus = Label("保存后可在听写窗口开启 AI 纠错。");
+    private readonly TextBlock corrected = Label("");
+    private readonly TextBlock status = Label("在本机自动翻译中文和英语");
+    private readonly TextBlock service = Label("");
+    private readonly TextBlock settingsStatus = Label("密钥仅在此电脑上加密保存。");
+    private readonly TextBlock inputTitle = Heading("原文"), resultTitle = Heading("译文");
+    private readonly TextBlock sourceHint = Label("输入或粘贴中文、英文"), answerHint = Label("译文将显示在这里");
+    private readonly Button translate = ActionButton("离线翻译","primary");
     private readonly Button copy = ActionButton("复制结果");
-    private readonly Button read = ActionButton("听读");
-    private readonly Button stop = ActionButton("停止");
-    private readonly Button stopVoice = ActionButton("停止朗读");
-    private readonly CheckBox slow = new() { Content = "慢速", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8,0,2,0) };
+    private readonly Button read = Icon("\uE767","朗读结果"), readSource = Icon("\uE767","朗读原文");
+    private readonly Button stop = ActionButton("停止翻译"), stopVoice = Icon("\uE71A","停止朗读");
+    private readonly Button clear = Icon("\uE894","清空原文");
+    private readonly CheckBox slow = new() { Content="慢速", ToolTip="慢速朗读原文和结果", Margin=new Thickness(4,0,8,0),
+        VerticalAlignment=VerticalAlignment.Center };
+    private readonly TextBox endpoint = new() { MinHeight=32 }, model = new() { MinHeight=32 };
+    private readonly PasswordBox key = new() { MinHeight=32, VerticalContentAlignment=VerticalAlignment.Center };
+    private readonly TextBlock modelName = Label("");
+    private readonly Button settings = ActionButton("配置 AI 服务","text");
+    private readonly Button forget = ActionButton("移除设置","danger");
+    private readonly Button save = ActionButton("加密保存","primary");
+    private readonly DockPanel workspace = new(), configuration = new() { Visibility=Visibility.Collapsed };
+    private readonly Grid languages = new(), tools = new();
+    private readonly ProgressBar progress = new() { Height=3, Visibility=Visibility.Collapsed };
+    private readonly System.Windows.Threading.DispatcherTimer speechTimer = new() { Interval=TimeSpan.FromMilliseconds(300) };
     private CancellationTokenSource? pending;
-    private bool disposed;
+    private bool disposed, selecting, preview, confirming;
     private object? voice;
     private int revision;
 
-    private static ComboBox LanguagePicker(string tooltip) => new()
-    {
-        MaxDropDownHeight = 325, IsTextSearchEnabled = true, MinHeight = 32,
-        Padding = new Thickness(7,5,7,5), ToolTip = tooltip
-    };
-
     private static TextBox Editor(bool readOnly) => new()
     {
-        AcceptsReturn = true, IsReadOnly = readOnly, TextWrapping = TextWrapping.Wrap,
-        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top,
-        FontSize = 15, Padding = new Thickness(9, 6, 9, 6),
-        IsUndoEnabled = !readOnly
+        AcceptsReturn=true, IsReadOnly=readOnly, TextWrapping=TextWrapping.Wrap,
+        VerticalScrollBarVisibility=ScrollBarVisibility.Auto, VerticalContentAlignment=VerticalAlignment.Top,
+        FontSize=15, Padding=new Thickness(12,8,12,8), IsUndoEnabled=!readOnly
     };
-    private static TextBlock Label(string text) => new()
+
+    private static TextBlock Label(string text)
     {
-        Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13,
-        VerticalAlignment = VerticalAlignment.Center
-    };
-    private static ComboBox Choices(params string[] choices) => new()
-    {
-        ItemsSource = choices, SelectedIndex = 0, Padding = new Thickness(7,5,7,5),
-        VerticalAlignment = VerticalAlignment.Center, MinHeight = 32
-    };
-    private static Button ActionButton(string label, RoutedEventHandler? handler = null)
-    {
-        var b = new Button { Content = label, Padding = new Thickness(7,3,7,3), MinHeight = 28, Margin = new Thickness(6,0,0,0) };
-        if (handler != null) b.Click += handler;
-        return b;
+        var label=new TextBlock { Text=text, TextWrapping=TextWrapping.Wrap, FontSize=12, VerticalAlignment=VerticalAlignment.Center };
+        label.SetResourceReference(TextBlock.ForegroundProperty,"Secondary");
+        return label;
     }
 
-    private static DockPanel EditorBar(FrameworkElement heading, params UIElement[] actions)
+    private static TextBlock Heading(string text)=>new() { Text=text, FontWeight=FontWeights.SemiBold,
+        FontSize=14, VerticalAlignment=VerticalAlignment.Center };
+
+    private static ComboBox Choices(params string[] choices)
     {
-        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var action in actions) buttons.Children.Add(action);
-        return new DockPanel { Children = { heading, buttons } };
+        var picker=new ComboBox { MaxDropDownHeight=320, IsTextSearchEnabled=true, MinHeight=32,
+            FontSize=13, Padding=new Thickness(8,4,8,4), VerticalContentAlignment=VerticalAlignment.Center };
+        if(choices.Length!=0){picker.ItemsSource=choices;picker.SelectedIndex=0;}
+        return picker;
     }
 
-    private static DockPanel Toolbar(TextBlock label, params Button[] actions)
+    private static Button ActionButton(string text,string? tag=null)=>new() { Content=text, Tag=tag, MinHeight=28,
+        Padding=new Thickness(8,4,8,4), FontSize=13, VerticalAlignment=VerticalAlignment.Center };
+
+    private static TextBlock Symbol(string glyph)
     {
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var action in actions) buttons.Children.Add(action);
-        DockPanel.SetDock(buttons, Dock.Right);
-        return new DockPanel { Children = { buttons, label } };
+        var label=new TextBlock { Text=glyph, FontSize=16, VerticalAlignment=VerticalAlignment.Center };
+        label.SetResourceReference(TextBlock.FontFamilyProperty,"SymbolFont");
+        return label;
     }
 
-    private static TextBlock Heading(string text) => new()
+    private static Button Icon(string glyph,string name)
     {
-        Text = text, FontWeight = FontWeights.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center
-    };
+        var button=ActionButton(name,"icon");
+        button.Content=Symbol(glyph);
+        button.MinWidth=32;
+        button.Padding=new Thickness(4);
+        button.ToolTip=name;
+        AutomationProperties.SetName(button,name);
+        return button;
+    }
 
-    private DockPanel LanguageBar()
+    private static DockPanel Toolbar(FrameworkElement label,params UIElement[] actions)
     {
-        var swap = ActionButton("互换", (_,_) => Swap());
-        swap.Margin = new Thickness(5, 0, 5, 0);
-        swap.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(IsEnabled)) { Source = from });
-        var pair = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto },
-                new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) } },
-            Children = { from, swap, to }
-        };
-        Grid.SetColumn(swap, 1);
-        Grid.SetColumn(to, 2);
-        mode.ToolTip = "离线中英互译 / AI 多语言";
-        mode.Width = 70;
-        mode.Margin = new Thickness(0, 0, 6, 0);
-        from.FontSize = to.FontSize = 13;
-        return new DockPanel { Children = { mode, pair } };
+        var row=new StackPanel { Orientation=Orientation.Horizontal, VerticalAlignment=VerticalAlignment.Center };
+        foreach(var action in actions)row.Children.Add(action);
+        DockPanel.SetDock(row,Dock.Right);
+        return new DockPanel { Children={row,label} };
+    }
+
+    private static void Place(DockPanel parent,FrameworkElement child,Dock edge)
+    {
+        DockPanel.SetDock(child,edge);
+        parent.Children.Add(child);
+    }
+
+    private static ScrollViewer Lines(TextBlock label,double max)=>new() { Content=label, MaxHeight=max, Focusable=false,
+        HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
+
+    private void BuildTools()
+    {
+        var swap=Icon("\uE8AB","互换原文和译文语言");
+        swap.Click+=(_,_)=>Swap();
+        swap.Margin=new Thickness(4,0,4,0);
+        languages.ColumnDefinitions.Add(new ColumnDefinition());
+        languages.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+        languages.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1.18,GridUnitType.Star) });
+        languages.Children.Add(from);
+        languages.Children.Add(swap);
+        languages.Children.Add(to);
+        Grid.SetColumn(swap,1);Grid.SetColumn(to,2);
+        mode.ToolTip="离线中英互译或 AI 辅助";
+        mode.MinWidth=72;
+        mode.Margin=new Thickness(0,0,8,0);
+        skill.Margin=new Thickness(0,0,4,0);
+        modelName.TextTrimming=TextTrimming.CharacterEllipsis;
+        modelName.TextWrapping=TextWrapping.NoWrap;
+        modelName.Margin=new Thickness(8,0,0,0);
+        settings.Content=new DockPanel{Children={Symbol("\uE713"),modelName}};
+        settings.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        settings.Click+=(_,_)=>ConfigureAi();
+        tools.ColumnDefinitions.Add(new ColumnDefinition { Width=GridLength.Auto });
+        tools.ColumnDefinitions.Add(new ColumnDefinition());
+        tools.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(1.25,GridUnitType.Star) });
+        tools.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        tools.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        tools.Children.Add(mode);tools.Children.Add(languages);tools.Children.Add(skill);tools.Children.Add(settings);
+        Grid.SetColumn(skill,1);
+        Grid.SetColumn(settings,2);
+        Place(workspace,tools,Dock.Top);
+        service.Margin=new Thickness(0,4,0,0);
+        var notice=Lines(service,36);
+        Place(workspace,notice,Dock.Top);
     }
 
     private void BuildConfiguration()
     {
-        var header = Label("");
-        header.FontSize = 12;
-        header.Inlines.Add(new Run("配置 AI 服务") { FontWeight = FontWeights.SemiBold });
-        header.Inlines.Add(service);
-        configuration.Header = header;
-        AutomationProperties.SetName(configuration, "配置 AI 服务");
-        var preset = ActionButton("DeepSeek 预设", (_,_) => SetDeepSeek());
-        preset.ToolTip = "使用 DeepSeek 官方接口";
-        DockPanel.SetDock(preset, Dock.Right);
-        var address = new DockPanel { Children = { preset, endpoint } };
-        var credentials = new Grid
+        configuration.MaxWidth=640;
+        var back=ActionButton("返回翻译","text");
+        back.Click+=(_,_)=>CloseSettings();
+        var heading=Heading("配置 AI 服务");
+        heading.FontSize=16;
+        Place(configuration,Toolbar(heading,back),Dock.Top);
+        save.Click+=(_,_)=>{if(!preview)SaveProfile();};
+        forget.Click+=(_,_)=>
         {
-            Margin = new Thickness(0, 6, 0, 8),
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(),
-                new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition()
-            }
+            if(preview)return;
+            if(confirming){ResetConfirmation(); ForgetProfile(); return;}
+            confirming=true;
+            forget.Content="确认移除";
+            save.Content="取消";
+            SettingsMessage("将删除本机保存的服务、模型和密钥。","Warning");
         };
-        FrameworkElement password = key;
-        if (!SystemParameters.HighContrast)
+        save.Margin=new Thickness(8,0,0,0);
+        var actions=Toolbar(new Border(),forget,save);
+        actions.Margin=new Thickness(0,8,0,0);
+        Place(configuration,actions,Dock.Bottom);
+        Place(configuration,Lines(settingsStatus,52),Dock.Bottom);
+        var preset=ActionButton("DeepSeek 预设","text");
+        preset.ToolTip="填入官方地址和默认模型。更改地址会清空密钥。";
+        preset.Click+=(_,_)=>SetDeepSeek();
+        var fields=new StackPanel{HorizontalAlignment=HorizontalAlignment.Stretch};
+        var tip=Label("使用兼容 Chat Completions 的完整 HTTPS 地址。");
+        tip.Margin=new Thickness(0,4,0,8);
+        fields.Children.Add(Toolbar(Heading("服务地址"),preset));
+        fields.Children.Add(endpoint);
+        fields.Children.Add(tip);
+        foreach(var (caption,field) in new (string,Control)[]{("模型",model),("API 密钥",key)})
         {
-            key.MinHeight = 30;
-            key.BorderThickness = new Thickness(0);
-            key.Background = Brushes.Transparent;
-            var rule = new SolidColorBrush(Color.FromRgb(213, 216, 222));
-            var outline = new Border
-            {
-                Child = key, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = rule
-            };
-            key.IsKeyboardFocusedChanged += (_,_) => outline.BorderBrush = key.IsKeyboardFocused ? SystemColors.HighlightBrush : rule;
-            password = outline;
+            var label=Heading(caption);
+            label.Width=76;
+            fields.Children.Add(new DockPanel{Margin=new Thickness(0,0,0,8),Children={label,field}});
         }
-        var fields = new UIElement[] { Label("模型"), model, Label("密钥"), password };
-        for (int i = 0; i < fields.Length; ++i)
-        {
-            Grid.SetColumn(fields[i], i);
-            credentials.Children.Add(fields[i]);
-        }
-        model.Margin = new Thickness(8, 0, 12, 0);
-        password.Margin = new Thickness(8, 0, 0, 0);
-        address.Margin = new Thickness(0, 4, 0, 0);
-        var options = new StackPanel
-        {
-            Margin = new Thickness(0, 2, 0, 0),
-            Children =
-            {
-                Label("填写兼容 Chat Completions 的完整 HTTPS 地址，含 /chat/completions。"),
-                address, credentials,
-                settingsStatus,
-                Toolbar(Label(""), ActionButton("移除设置", (_,_) => ForgetProfile()),
-                    ActionButton("加密保存", (_,_) => SaveProfile()),
-                    ActionButton("返回翻译", (_,_) => configuration.IsExpanded = false))
-            }
-        };
-        configuration.Content = options;
-        configuration.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        configuration.Expanded += (_,_) =>
-        {
-            if (SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
-                options.BeginAnimation(OpacityProperty, new DoubleAnimation(0.8, 1, TimeSpan.FromMilliseconds(130)) { FillBehavior = FillBehavior.Stop });
-        };
+        fields.Children.Add(Label("手动发送后，所选服务会处理原文，最多请求 3 次，可能收费。听写校对需另行开启。"));
+        configuration.Children.Add(new ScrollViewer { Content=fields, VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled, Focusable=false, Margin=new Thickness(0,8,0,8) });
     }
 
-    private DockPanel BuildLayout()
+    private static DockPanel Pane(DockPanel bar,TextBox box,TextBlock hint)
     {
-        AutomationProperties.SetName(mode, "翻译模式");
-        AutomationProperties.SetName(from, "原文语言");
-        AutomationProperties.SetName(to, "译文语言");
-        AutomationProperties.SetName(skill, "AI 任务");
-        AutomationProperties.SetName(endpoint, "AI 服务地址");
-        AutomationProperties.SetName(model, "模型");
-        AutomationProperties.SetName(key, "密钥");
-        AutomationProperties.SetName(source, "原文");
-        AutomationProperties.SetName(answer, "译文或处理结果");
-        AutomationProperties.SetName(read, "听读结果");
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        AutomationProperties.SetLiveSetting(settingsStatus, AutomationLiveSetting.Polite);
-        translate.Tag = "primary";
-        translate.MinWidth = 82;
+        var panel=new DockPanel();
+        bar.Margin=new Thickness(0,0,0,4);
+        Place(panel,bar,Dock.Top);
+        hint.IsHitTestVisible=false;
+        hint.FontSize=14;
+        hint.Margin=new Thickness(12,8,12,0);
+        hint.VerticalAlignment=VerticalAlignment.Top;
+        panel.Children.Add(new Grid { Children={box,hint}, ClipToBounds=true });
+        return panel;
+    }
+
+    private Grid BuildLayout()
+    {
+        foreach(var (control,name) in new (Control,string)[] { (mode,"翻译模式"),(from,"原文语言"),(to,"译文语言"),
+            (skill,"AI 任务"),(endpoint,"AI 服务地址"),(model,"模型"),(key,"密钥"),(source,"原文"),(answer,"译文或处理结果"),
+            (settings,"配置 AI 服务") })AutomationProperties.SetName(control,name);
+        AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(settingsStatus,AutomationLiveSetting.Polite);
+        AutomationProperties.SetName(progress,"翻译或 AI 任务进行中");
         BuildConfiguration();
-        var languages = LanguageBar();
-        DockPanel.SetDock(languages, Dock.Top);
-        var settings = new ScrollViewer { Content = configuration, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-        DockPanel.SetDock(settings, Dock.Top);
-        var layout = new Grid();
-        // Let the configuration occupy the card while editing the service. Keep the draft and results intact.
-        configuration.Expanded += (_,_) => layout.Visibility = Visibility.Collapsed;
-        configuration.Collapsed += (_,_) => { layout.Visibility = Visibility.Visible; source.Focus(); };
-        PreviewKeyDown += (_,e) =>
-        {
-            if (e.Key != System.Windows.Input.Key.Escape || !configuration.IsExpanded || mode.IsDropDownOpen ||
-                from.IsDropDownOpen || to.IsDropDownOpen) return;
-            configuration.IsExpanded = false;
-            e.Handled = true;
+        BuildTools();
+        translate.MinWidth=84;
+        translate.MinHeight=32;
+        stop.Visibility=stopVoice.Visibility=corrected.Visibility=Visibility.Collapsed;
+        stop.Click+=(_,_)=>Cancel();
+        stopVoice.Click+=(_,_)=>Silence();
+        var paste=Icon("\uE77F","粘贴到原文");
+        paste.Click+=(_,_)=>{
+            if(preview)return;
+            try {source.Focus();source.Paste();}
+            catch {Show("无法粘贴，请重新复制文字后重试。",true);}
         };
-        void Add(FrameworkElement element, bool stretch = false)
+        readSource.Click+=(_,_)=>Speak(source.Text);
+        clear.Click+=(_,_)=>{source.Clear();source.Focus();};
+        var input=Pane(Toolbar(inputTitle,paste,readSource,clear),source,sourceHint);
+        var output=Pane(Toolbar(resultTitle,read,stopVoice,slow,copy),answer,answerHint);
+        var panes=new Grid { Margin=new Thickness(0,4,0,0) };
+        panes.RowDefinitions.Add(new RowDefinition());
+        panes.RowDefinitions.Add(new RowDefinition());
+        panes.ColumnDefinitions.Add(new ColumnDefinition());
+        panes.ColumnDefinitions.Add(new ColumnDefinition());
+        panes.Children.Add(input);panes.Children.Add(output);
+        void ArrangeEditors(bool wide)
         {
-            Grid.SetRow(element, layout.RowDefinitions.Count);
-            layout.RowDefinitions.Add(new RowDefinition { Height = stretch ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-            layout.Children.Add(element);
+            panes.ColumnDefinitions[1].Width=wide ? new GridLength(1,GridUnitType.Star) : new GridLength(0);
+            panes.RowDefinitions[1].Height=wide ? new GridLength(0) : new GridLength(1,GridUnitType.Star);
+            Grid.SetColumn(output,wide?1:0);Grid.SetRow(output,wide?0:1);
+            input.Margin=wide ? new Thickness(0,0,6,0) : new Thickness(0);
+            output.Margin=wide ? new Thickness(6,0,0,0) : new Thickness(0,4,0,0);
         }
-        skill.MinWidth = 100;
-        skill.Margin = new Thickness(10, 0, 0, 0);
-        var inputTitle = new StackPanel { Orientation = Orientation.Horizontal, Children = { Heading("原文"), skill } };
-        var input = EditorBar(inputTitle, ActionButton("听读原文", (_,_) => Speak(source.Text)),
-            ActionButton("清空", (_,_) => source.Clear()));
-        input.Margin = new Thickness(0, 6, 0, 4);
-        Add(input);
-        Add(source, true);
-        status.FontSize = 12;
-        stop.Visibility = stopVoice.Visibility = Visibility.Collapsed;
-        stop.Click += (_,_) => Cancel();
-        stopVoice.Click += (_,_) => Silence();
-        var actions = Toolbar(status, stop, translate);
-        actions.Margin = new Thickness(0, 5, 0, 3);
-        Add(actions);
-        corrected.Visibility = Visibility.Collapsed;
-        Add(new ScrollViewer
+        ArrangeEditors(false);
+        // Keep both text areas editable even at the native window's minimum height.
+        var body=new ScrollViewer{Content=panes,Focusable=false,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        body.SizeChanged+=(_,e)=>
         {
-            Content = corrected, MaxHeight = 36, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-        });
-        var result = EditorBar(resultTitle, read, slow, stopVoice, copy);
-        result.Margin = new Thickness(0, 2, 0, 4);
-        Add(result);
-        Add(answer, true);
-        var caution = Label("翻译可能有误，请核对否定词、金额、币种、交期和运费。");
-        caution.FontSize = 12;
-        caution.Margin = new Thickness(0, 5, 0, 0);
-        if (!SystemParameters.HighContrast) caution.Foreground = new SolidColorBrush(Color.FromRgb(92, 96, 104));
-        Add(caution);
-        return new DockPanel { Children = { languages, settings, layout } };
+            bool wide=e.NewSize.Width>=680;
+            ArrangeEditors(wide);
+            panes.Height=Math.Max(wide?88:176,e.NewSize.Height-4);
+        };
+        var footer=Toolbar(Lines(status,48),stop,translate);
+        footer.Margin=new Thickness(0,8,0,0);
+        status.Margin=new Thickness(0,0,8,0);
+        Place(workspace,footer,Dock.Bottom);
+        Place(workspace,progress,Dock.Bottom);
+        Place(workspace,Lines(corrected,36),Dock.Bottom);
+        workspace.Children.Add(body);
+        PreviewKeyDown+=(_,e)=>
+        {
+            if(e.Key!=System.Windows.Input.Key.Escape || from.IsDropDownOpen || to.IsDropDownOpen ||
+                mode.IsDropDownOpen || skill.IsDropDownOpen)return;
+            if(confirming)ResetConfirmation();
+            else if(configuration.Visibility==Visibility.Visible)CloseSettings();
+            else if(pending!=null)Cancel();
+            else if(stopVoice.Visibility==Visibility.Visible)Silence();
+            else return;
+            e.Handled=true;
+        };
+        speechTimer.Tick+=(_,_)=>{
+            try { if(voice!=null && ((dynamic)voice).Status.RunningState==2)return; }
+            catch(COMException){}
+            EndPlayback();
+        };
+        return new Grid { Children={workspace,configuration} };
     }
 
     public TranslationPanel() : this(Path.Combine(AppContext.BaseDirectory, "models"),
@@ -270,27 +293,30 @@ public sealed class TranslationPanel : UserControl, IDisposable
         LoadProfile();
         if(SavedProfile?.Valid==true)mode.SelectedIndex=1;
         ResetLanguages();
-        UpdateService();
+        if(Online)Show("手动发送后校译并复核。");
         copy.IsEnabled = read.IsEnabled = false;
+        UpdateEditors();
+        answer.TextChanged+=(_,_)=>UpdateEditors();
         copy.Click += (_,_) =>
         {
-            try { System.Windows.Clipboard.SetText(answer.Text); }
+            if(preview)return;
+            try { System.Windows.Clipboard.SetText(answer.Text); Show("已复制结果。"); }
             catch { Show("剪贴板暂时被占用，请稍后重试。",true); }
         };
         read.Click += (_,_) => Speak(answer.Text);
         translate.Click += (_,_) => Start(Online, false);
-        source.TextChanged += (_,_) => Refresh();
+        source.TextChanged += (_,_) => {UpdateEditors(); Refresh();};
         mode.SelectionChanged += (_,_) => { ResetLanguages(); Refresh(); };
         skill.SelectionChanged += (_,_) =>
         {
             UpdateTask();
             Refresh();
         };
-        from.SelectionChanged += (_,_) => Refresh();
-        to.SelectionChanged += (_,_) => Refresh();
+        from.SelectionChanged += (_,_) => {UpdateLanguageHints(); Refresh();};
+        to.SelectionChanged += (_,_) => {UpdateLanguageHints(); Refresh();};
         endpoint.TextChanged += (_,_) => { key.Clear(); UpdateService(); ProfileEdited(); };
-        model.TextChanged += (_,_) => ProfileEdited();
-        key.PasswordChanged += (_,_) => ProfileEdited();
+        model.TextChanged += (_,_) => {UpdateService(); ProfileEdited();};
+        key.PasswordChanged += (_,_) => {UpdateService();ProfileEdited();};
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) return;
@@ -305,14 +331,38 @@ public sealed class TranslationPanel : UserControl, IDisposable
     {
         if (disposed) return;
         mode.SelectedIndex = 1;
-        configuration.IsExpanded = true;
-        // The tool window queues FocusDraft when it opens. Apply this more specific focus last.
+        workspace.Visibility=Visibility.Collapsed;
+        configuration.Visibility=Visibility.Visible;
+        Silence();
         Dispatcher.InvokeAsync(() =>
         {
-            if (disposed || !Online || !configuration.IsExpanded) return;
+            if (disposed || preview || configuration.Visibility!=Visibility.Visible) return;
             endpoint.Focus();
-            configuration.BringIntoView();
+            endpoint.BringIntoView();
         }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    private void CloseSettings()
+    {
+        ResetConfirmation();
+        configuration.Visibility=Visibility.Collapsed;
+        workspace.Visibility=Visibility.Visible;
+        if(!preview)source.Focus();
+    }
+
+    private void SettingsMessage(string text,string brush="Secondary")
+    {
+        settingsStatus.Text=text;
+        settingsStatus.SetResourceReference(TextBlock.ForegroundProperty,brush);
+    }
+
+    private void ResetConfirmation()
+    {
+        if(!confirming)return;
+        confirming=false;
+        forget.Content="移除设置";
+        save.Content="加密保存";
+        SettingsMessage("保留当前设置。");
     }
 
     private void SetDeepSeek()
@@ -323,25 +373,51 @@ public sealed class TranslationPanel : UserControl, IDisposable
 
     private void UpdateService()
     {
-        var host = new AssistantProfile(endpoint.Text.Trim(), "", "").Address?.IdnHost;
-        service.Text = host == null ? "   请检查 HTTPS 地址" :
-            $"   {host}\n手动发送原文，最多 3 次请求，可能收费";
-        AutomationProperties.SetHelpText(configuration, service.Text.Trim());
+        var host=new AssistantProfile(endpoint.Text.Trim(),"","").Address?.IdnHost;
+        service.Text=host==null ? "请先配置有效的 HTTPS 服务地址。" :
+            host+(skill.SelectedIndex==0?" · 每次发送最多请求 3 次，可能收费":" · 手动发送，可能收费");
+        using var secret=key.SecurePassword;
+        modelName.Text=model.Text.Trim().Length==0 || (!preview && secret.Length==0) ? "配置 AI 服务" : model.Text.Trim();
+        settings.ToolTip="配置 AI 服务 · "+model.Text.Trim();
+        AutomationProperties.SetHelpText(settings,service.Text);
     }
 
     private void ProfileEdited()
     {
-        if (!Online || disposed) return;
+        if(!Online || disposed || preview)return;
+        ResetConfirmation();
         Cancel();
-        settingsStatus.Text = SavedProfile == null ? "保存后可在听写窗口开启 AI 纠错。" :
-            "更改未保存，语音纠错仍使用原配置。";
+        SettingsMessage(SavedProfile==null ? "保存后可在听写窗口开启 AI 校对。" : "更改未保存，听写校对仍使用原配置。");
+    }
+
+    private void UpdateEditors()
+    {
+        bool empty=string.IsNullOrWhiteSpace(source.Text);
+        clear.IsEnabled=source.Text.Length!=0;
+        translate.IsEnabled=readSource.IsEnabled=!empty;
+        sourceHint.Visibility=source.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;
+        answerHint.Visibility=answer.Text.Length==0 && stop.Visibility!=Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdateTask()
     {
-        bool translating = !Online || skill.SelectedIndex == 0;
-        from.IsEnabled = to.IsEnabled = translating;
-        resultTitle.Text = translating ? "译文" : "结果";
+        bool translating=!Online || skill.SelectedIndex==0;
+        from.IsEnabled=to.IsEnabled=translating;
+        languages.Visibility=translating?Visibility.Visible:Visibility.Collapsed;
+        Grid.SetColumn(languages,Online?0:1);
+        Grid.SetRow(languages,Online?1:0);
+        Grid.SetColumnSpan(languages,Online?3:2);
+        languages.Margin=Online?new Thickness(0,4,0,0):new Thickness(0);
+        inputTitle.Text=Online && skill.SelectedIndex==3 ? "问题" : "原文";
+        resultTitle.Text=translating?"译文":skill.SelectedIndex switch {1=>"校对结果",2=>"润色结果",_=>"AI 回答"};
+        sourceHint.Text=!Online ? "输入或粘贴中文、英文" : skill.SelectedIndex switch {
+            1=>"输入需要校对的文字",2=>"输入需要润色的商务消息",3=>"输入问题，手动发送给 AI",_=>"输入需要校对并翻译的原文"};
+        answerHint.Text=resultTitle.Text+"将显示在这里";
+        AutomationProperties.SetName(source,inputTitle.Text);
+        AutomationProperties.SetName(answer,resultTitle.Text);
+        stop.Content=Online?"停止生成":"停止翻译";
+        UpdateService();
+        UpdateEditors();
     }
 
     private void ResetLanguages()
@@ -361,13 +437,20 @@ public sealed class TranslationPanel : UserControl, IDisposable
             to.ItemsSource = ChoicesFor(Lang.AutoTarget, b);
             from.SelectedItem = a ?? Lang.Detect;
             to.SelectedItem = b ?? Lang.AutoTarget;
-            configuration.Visibility = skill.Visibility = Online ? Visibility.Visible : Visibility.Collapsed;
-            if (!Online) configuration.IsExpanded = false;
+            UpdateLanguageHints();
+            settings.Visibility=skill.Visibility=service.Visibility=Online?Visibility.Visible:Visibility.Collapsed;
+            if(!Online && configuration.Visibility==Visibility.Visible)CloseSettings();
             translate.Content = Online ? "发送给 AI" : "离线翻译";
             translate.ToolTip = Online ? "仅点「发送给 AI」才将原文发送给指定服务。" : "立即在本机翻译";
             UpdateTask();
         }
         finally { selecting = false; }
+    }
+
+    private void UpdateLanguageHints()
+    {
+        from.ToolTip="原文语言 · "+(from.SelectedItem as Lang)?.Description;
+        to.ToolTip="译文语言 · "+(to.SelectedItem as Lang)?.Description;
     }
 
     private void Swap()
@@ -388,10 +471,10 @@ public sealed class TranslationPanel : UserControl, IDisposable
 
     private void Refresh()
     {
-        if (selecting || disposed) return;
+        if (selecting || disposed || preview) return;
         if (!Online) { Start(false, true); return; }
         Cancel();
-        Show(skill.SelectedIndex == 0 ? "中文先校对，再翻译和复核。其他语言效果取决于模型。" : "点击发送后处理。");
+        Show(skill.SelectedIndex==0 ? "手动发送后校译并复核。" : "确认内容后再发送。");
     }
 
     public void FocusDraft() => Dispatcher.InvokeAsync(() => { if (!disposed) source.Focus(); },
@@ -400,7 +483,7 @@ public sealed class TranslationPanel : UserControl, IDisposable
     public void PreviewDraft(string text)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.InvokeAsync(() => PreviewDraft(text)); return; }
-        if (disposed) return;
+        if (disposed || preview) return;
         mode.SelectedIndex = 0;
         if (source.Text == text) Refresh();
         else source.Text = text ?? "";
@@ -408,9 +491,47 @@ public sealed class TranslationPanel : UserControl, IDisposable
 
     private void Show(string message, bool warning = false)
     {
-        status.Text = warning ? "注意  " + message : message;
-        if (warning && !SystemParameters.HighContrast) status.Foreground = Brushes.Firebrick;
-        else status.ClearValue(ForegroundProperty);
+        status.Text=warning ? "注意  "+message : message;
+        status.SetResourceReference(TextBlock.ForegroundProperty,warning?"Danger":"Secondary");
+    }
+
+    private void Busy(bool busy)
+    {
+        settings.IsEnabled=!busy;
+        stop.Visibility=progress.Visibility=busy?Visibility.Visible:Visibility.Collapsed;
+        translate.Visibility=busy?Visibility.Collapsed:Visibility.Visible;
+        progress.IsIndeterminate=busy && !preview && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        progress.Value=busy && !progress.IsIndeterminate?100:0;
+        UpdateEditors();
+    }
+
+    // Screenshot fixtures are terminal for this isolated instance. Never start a translator or service.
+    internal void PreviewState(string state)
+    {
+        preview=true;
+        Cancel();
+        CloseSettings();
+        key.Clear();
+        SetDeepSeek();
+        mode.SelectedIndex=state is "ai" or "settings" or "error"?1:0;
+        skill.SelectedIndex=state=="ai"?2:0;
+        from.SelectedItem=Lang.Detect;
+        to.SelectedItem=Lang.AutoTarget;
+        source.Text=state switch {
+            "ai"=>"样品已经寄出，收到后请告诉我。", "data" or "loading" or "error"=>"请确认周五能否发货。",_=>""};
+        answer.Text=state switch {
+            "ai"=>"样品已寄出，烦请您在收到后告知。谢谢！", "data"=>"Could you confirm whether you can ship on Friday?",_=>""};
+        copy.IsEnabled=read.IsEnabled=answer.Text.Length>0;
+        Busy(state=="loading");
+        Show(state switch {
+            "data"=>"离线翻译完成，请核对交期。","loading"=>"正在本机翻译…",
+            "error"=>"连接失败，请检查服务地址和网络后重试。","ai"=>"润色完成，请核对后使用。",
+            _=>"在本机自动翻译中文和英语"},state=="error");
+        if(state=="settings")
+        {
+            SettingsMessage("密钥仅在此电脑上加密保存。");
+            ConfigureAi();
+        }
     }
 
     private void Cancel()
@@ -418,20 +539,20 @@ public sealed class TranslationPanel : UserControl, IDisposable
         ++revision;
         pending?.Cancel();
         pending = null;
-        stop.Visibility = Visibility.Collapsed;
+        Busy(false);
         Silence();
         answer.Clear();
         corrected.Text = "";
         corrected.Visibility = Visibility.Collapsed;
         copy.IsEnabled = read.IsEnabled = false;
-        Show("草稿仅在本机编辑。");
+        Show(Online ? "草稿仅在本机编辑。" : "在本机自动翻译中文和英语");
     }
 
     private AssistantProfile Profile() => new(endpoint.Text.Trim(), model.Text.Trim(), key.Password.Trim());
 
     private async void Start(bool online, bool delay)
     {
-        if (disposed) return;
+        if (disposed || preview) return;
         Cancel();
         var text = source.Text;
         if (string.IsNullOrWhiteSpace(text)) return;
@@ -445,7 +566,7 @@ public sealed class TranslationPanel : UserControl, IDisposable
         int action = skill.SelectedIndex;
         using var operation = new CancellationTokenSource();
         pending = operation;
-        stop.Visibility = Visibility.Visible;
+        Busy(true);
         try
         {
             Show(online ? "正在处理，请等待 AI 完整返回…" : "正在准备离线预览…");
@@ -483,11 +604,11 @@ public sealed class TranslationPanel : UserControl, IDisposable
             answer.Text = result;
             copy.IsEnabled = read.IsEnabled = warning.Length == 0;
             Show(warning.Length != 0 ? warning + "，已暂停一键复制，请人工核对。" :
-                online ? "AI 结果，请确认后使用。" : "离线预览完成。", warning.Length != 0);
+                online ? "AI 处理完成，请核对后使用。" : "请核对否定词、金额、币种、交期和运费。", warning.Length != 0);
         }
         catch (OperationCanceledException)
         {
-            if (id == revision) Show("请求超时，已保留原文。",true);
+            if (id == revision) Show("请求超时，已保留原文，请重试。",true);
         }
         catch (Exception ex)
         {
@@ -501,20 +622,21 @@ public sealed class TranslationPanel : UserControl, IDisposable
             if (id == revision)
             {
                 pending = null;
-                stop.Visibility = Visibility.Collapsed;
+                Busy(false);
             }
         }
     }
 
     private void SaveProfile()
     {
+        if(confirming){ResetConfirmation();return;}
         AssistantProfile profile;
         try
         {
             profile = Profile();
             if (!profile.Valid)
             {
-                settingsStatus.Text = "请填写完整 HTTPS 地址、模型名和密钥。";
+                SettingsMessage("请填写完整 HTTPS 地址、模型名和密钥。","Danger");
                 return;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(Vault)!);
@@ -522,9 +644,9 @@ public sealed class TranslationPanel : UserControl, IDisposable
             try { File.WriteAllBytes(Vault + ".new", ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser)); }
             finally { CryptographicOperations.ZeroMemory(bytes); }
             File.Move(Vault + ".new", Vault, true);
-            settingsStatus.Text = "已用当前 Windows 账户加密保存。";
+            SettingsMessage("已用当前 Windows 账户加密保存。","Success");
         }
-        catch { settingsStatus.Text = "保存失败。"; return; }
+        catch { SettingsMessage("保存失败，请检查目录权限后重试。","Danger"); return; }
         SavedProfile = profile;
         ProfileChanged?.Invoke(profile);
     }
@@ -546,7 +668,7 @@ public sealed class TranslationPanel : UserControl, IDisposable
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
-        catch { settingsStatus.Text = "配置读取失败，请移除后重新设置。"; }
+        catch { SettingsMessage("配置读取失败，请移除后重新设置。","Danger"); }
     }
 
     private void ForgetProfile()
@@ -557,16 +679,16 @@ public sealed class TranslationPanel : UserControl, IDisposable
         {
             File.Delete(Vault);
             File.Delete(Vault + ".new");
-            settingsStatus.Text = "已移除本机 AI 配置。";
+            SettingsMessage("已移除本机 AI 配置。","Success");
         }
-        catch { settingsStatus.Text = "本次已停用，未能完全删除本机配置。"; }
+        catch { SettingsMessage("本次已停用，未能完全删除本机配置。","Warning"); }
         SavedProfile = null;
         ProfileChanged?.Invoke(null);
     }
 
     private void Speak(string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || disposed) return;
+        if (string.IsNullOrWhiteSpace(text) || disposed || preview) return;
         try
         {
             voice ??= Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice", true)!);
@@ -577,14 +699,23 @@ public sealed class TranslationPanel : UserControl, IDisposable
             speaker.Voice = available.Item(0);
             speaker.Rate = slow.IsChecked == true ? -3 : 0;
             speaker.Speak(text, 1 | 2 | 16); // async, purge previous speech, plain text only
-            stopVoice.Visibility = Visibility.Visible;
+            stopVoice.Visibility=Visibility.Visible;
+            read.Visibility=Visibility.Collapsed;
+            speechTimer.Start();
         }
         catch { Show("无法调用 Windows 语音服务，请检查语音包。", true); }
     }
 
+    private void EndPlayback()
+    {
+        speechTimer.Stop();
+        read.Visibility=Visibility.Visible;
+        stopVoice.Visibility=Visibility.Collapsed;
+    }
+
     private void Silence()
     {
-        stopVoice.Visibility = Visibility.Collapsed;
+        EndPlayback();
         if (voice != null) try { ((dynamic)voice).Speak("", 1 | 2 | 16); } catch (COMException) { }
     }
 

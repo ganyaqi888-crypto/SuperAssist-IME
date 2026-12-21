@@ -4,9 +4,10 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "candidate_theme.h"
+#include "desktop_options.h"
 
 namespace superassist::recovery {
-struct DesktopOptions;
 struct CandidateCell {
   // Client coordinates, shared by painting and mouse selection.
   RECT hit{}, number{}, word{}, note{};
@@ -45,8 +46,16 @@ class CandidateWindow {
   unsigned highlighted_=0;
   UINT dpi_=96;
   int font_=18;
-  bool dark_=true;
-  std::string accent_;
+  DesktopOptions options_;
+  candidate_theme::State theme_;
+  RECT caret_{},work_{};
+  ULONGLONG refresh_due_=0;
+  int hover_=-1;
+  bool tracking_=false,refresh_pending_=false;
+  void ScheduleAppearance();
+  void RefreshAppearance();
+  void Reposition(UINT dpi);
+  void Pointer(int index);
   std::function<void(unsigned)> select_;
   bool shown_=false;
   unsigned long long revision_=0,pressed_revision_=0;

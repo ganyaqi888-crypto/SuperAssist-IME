@@ -24,14 +24,23 @@ public sealed partial class LibraryPanel
     private readonly CheckBox automaticDownload=new(){Content="自动下载资料和附件",Visibility=Visibility.Collapsed};
     private FrameworkElement BaiduOptions()
     {
-        var options=new StackPanel();
-        options.Children.Add(Label("沿用已迁移的本机授权。主动断开后需重新授权。新授权仅本次运行有效。"));
+        var options=new StackPanel{Margin=new Thickness(8,0,8,0)};
+        Tone(baiduName,"Info");
+        baiduName.Margin=new Thickness(0,4,0,4);
+        options.Children.Add(baiduName);
+        options.Children.Add(Note("沿用已迁移的本机授权。断开后需重新授权，新授权仅本次运行有效。"));
+        automaticCapture.Tag=automaticDownload.Tag="switch";
+        automaticCapture.Content="自动保存并同步复制的图片和文件";
+        automaticCapture.Margin=automaticDownload.Margin=new Thickness(0,8,0,4);
         options.Children.Add(automaticCapture);options.Children.Add(automaticDownload);
+        options.Children.Add(Note(BaiduAccess.Origin));
+        options.Children.Add(Row(Button("打开百度授权页",StartLogin),
+            Danger("断开授权","断开百度授权将暂停同步并移除已迁移的本机授权。确定继续？",SignOut)));
+        options.Children.Add(FieldRow("一次性授权码",code));
+        options.Children.Add(Row(Button("完成授权",FinishLogin,true)));
+        if(demo)return new Expander{Header="百度网盘授权",Content=options};
         automaticCapture.Click+=(_,_)=>SaveSchedules();
         automaticDownload.Click+=(_,_)=>SaveSchedules();
-        options.Children.Add(Label(BaiduAccess.Origin));
-        options.Children.Add(Row(Button("打开百度授权页",StartLogin),Label("一次性授权码"),code,
-            Button("完成授权",FinishLogin),Button("断开授权",SignOut),baiduName));
         provider.SelectionChanged+=(_,_)=>{
             useBaidu=provider.SelectedIndex==1;
             StopHabits();

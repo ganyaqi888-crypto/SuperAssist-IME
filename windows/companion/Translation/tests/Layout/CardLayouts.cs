@@ -92,7 +92,7 @@ internal static class CardLayouts
             Check(translation,"translation",370,330);
             translation.ConfigureAi();
             Check(translation,"configuration",370,330);
-            Walk(translation).OfType<Expander>().Single().IsExpanded=false;
+            Walk(translation).OfType<Button>().Single(b=>Equals(b.Content,"返回翻译")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(translation,"ai",370,330);
             var corrected=(TextBlock)typeof(TranslationPanel).GetField("corrected",Private)!.GetValue(translation)!;
             corrected.Text="AI 校对后  请确认产品型号、交货时间与报价。\n第二行\n第三行";

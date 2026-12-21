@@ -2,6 +2,8 @@
 
 [下载 Windows 1.4.1 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.4.1/SuperAssist-IME-1.4.1-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.4.1.md)
 
+当前源码的桌面界面与上方历史发布版本不同，详见[桌面设计说明](FLUENT.md)。
+
 Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 拼音后台和桌面助手。使用 Win + 空格切换输入法。桌面助手可以从开始菜单启动。关掉窗口会收到通知区，右键图标可以打开各个工具或完全退出。
 
 | 操作 | 从哪里开始 |
@@ -12,18 +14,18 @@ Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 �
 | 复制文字到手机或从手机接收 | [剪贴板配对指南](companion/Clipboard/README.md)。文字同步默认关闭 |
 | 保存常用回复、导入产品资料、复制 PDF 单页 | [资料库与附件](companion/Library/README.md)。两个库存储和启用分开，连接网盘前检查资料范围 |
 | 双向翻译、核对报价、朗读英文 | 在翻译与 AI 中写草稿，或在通知区选择翻译剪贴板文字。停顿后本地预览，联网 AI 需要点发送 |
-| 说话转文字、从产品图中摘录参数 | 语音听写或图片识字。可将结果转到翻译页，复制后手动粘贴 |
+| 说话转文字 | 语音听写。可将结果转到翻译页，复制后手动粘贴 |
 
 新版在本机学习。可单独开启预设单字和词组偏好同步，详见[同步范围](companion/Library/README.md)。不会自动同步输入历史。可以从用户选定的文件夹导入兼容的 `confirmed-phrases.tsv`、`correction-history.tsv` 和 `personal-history.tsv`。只补入目标目录缺少的文件，跳过无效行、敏感标记和已有文件。导入前请切到其他键盘。请勿在 Issue 上传个人记录、配对码、客户资料或服务令牌。
 
-## 桌面助手 1.4.1
+## 桌面助手 1.5.0
 
-设置、翻译、剪贴板、资料库、语音听写、鼠标手写和图片识字分别使用独立窗口。关闭工具会隐藏窗口，退出桌面助手会清除未保存的草稿。可从工具栏「⋯」或托盘右键菜单打开。动效遵循 Windows 的动画开关。
+设置、翻译、剪贴板、资料库、语音听写和鼠标手写分别使用独立窗口。关闭工具会隐藏窗口，退出桌面助手会清除未保存的草稿。可从工具栏「⋯」或托盘右键菜单打开。动效遵循 Windows 的动画开关。
 
-- 点「写」用鼠标写一个字，松笔识别，点击候选组合。上屏前会核对原来的输入框，无法确认时请复制。识别使用 Windows 本机的简体中文手写组件。原默认布局会显示「写」，自定义过的布局可从更多工具添加。
-- 点麦克风后在浮条上实时预览，再点结束，右键取消。每次最长五分钟。上屏前再次检查焦点与拼音组合状态。长于 4096 个 UTF-16 单元的结果转入听写草稿。
+- 点「鼠标手写」笔形图标用鼠标写一个字，松笔识别，点击候选组合。上屏前会核对原来的输入框，无法确认时请复制。识别使用 Windows 本机的简体中文手写组件。原默认布局会显示「写」，自定义过的布局可从更多工具添加。
+- 点麦克风后，支持连续组合的编辑器会显示实时听写预览，其他编辑器回退到浮栏预览。再点结束，右键取消。每次最长五分钟。上屏前再次检查焦点与拼音组合状态。长于 4096 个 UTF-16 单元的结果转入听写草稿。
 - 默认本机识别、断句和末字复核。在「语音听写」配置并保存 AI 服务，勾选「结束后 AI 校对整段」可在本次运行中为两个听写入口启用整段纠错。仅结束时提交本次识别文字，可能收费。关闭开关或修改已保存的服务会撤销授权。超长、超时、离线或校验未通过时使用本地听写。更动报价、交期等信息前仍需人工核对。
-- 打开「剪贴板 → 配对与同步」或「资料库 → 同步设置」可查看连接状态。安装或打开工具不会自动导入旧版账号、剪贴板存档和资料。更新不会主动开启同步。
+- 打开「剪贴板 → 记录与同步」或「资料库 → 同步设置」可查看连接状态。安装或打开工具不会自动导入旧版账号、剪贴板存档和资料。更新不会主动开启同步。
 
 ## Building from source
 
@@ -31,7 +33,7 @@ Use a fresh checkout with PowerShell 7.3+, Python 3.10+, MinGW-w64 g++ and windr
 
 1. Extract the official [librime 1.18.0 MSVC x64](https://github.com/rime/librime/releases/tag/1.18.0) runtime and deployer to the same folder. [build_index.py](build_index.py) checks both SHA-256 hashes. The ranking index uses the base Pinyin dictionary, [project vocabulary and glossary](vocabulary/NOTICE.md) and the repository's MIT-licensed [LCCC-base word frequencies](../app/src/main/assets/association/LCCC-LICENSE-and-source.md).
 2. Extract the [Microsoft .NET SDK 9.0.321 win-x64 ZIP](https://builds.dotnet.microsoft.com/dotnet/Sdk/9.0.321/dotnet-sdk-9.0.321-win-x64.zip) into a dedicated SDK folder. Place the original archive at `sdk.zip` inside that folder. [Build-Desktop.ps1](Build-Desktop.ps1) checks the archive and launcher, extracts the three shared frameworks, and publishes the companion with a private runtime. No system-wide .NET installation is required by the installer.
-3. Prepare an input directory matching [inputs.json](companion/inputs.json). See [translation and inference libraries](companion/Translation/NOTICE.md), [voice](companion/Translation/Voice/NOTICE.md), and [OCR](companion/Translation/Ocr/NOTICE.md) for upstream sources. Include the original licenses. Alternatively, point `-Inputs` at the released installation's `settings` directory. Only the 38 pinned external inputs are consumed. The desktop app and PDF helper are compiled locally.
+3. Prepare an input directory matching [inputs.json](companion/inputs.json). See [translation and inference libraries](companion/Translation/NOTICE.md) and [voice](companion/Translation/Voice/NOTICE.md) for upstream sources. Include the original licenses. Alternatively, point `-Inputs` at the released installation's `settings` directory. Only the pinned external inputs are consumed. The desktop app and PDF helper are compiled locally.
 4. From the repository root, use an empty staging folder and run the following commands.
 
 ```powershell
@@ -41,6 +43,6 @@ python .\windows\smoke.py
 python .\windows\pressure.py --cycles 1200
 ```
 
-The resulting file is `windows/distribution/SuperAssist-IME-1.4.1-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
+The resulting file is `windows/distribution/SuperAssist-IME-1.5.0-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
 
 [Translation checks](companion/Translation/tests/README.md) · [Clipboard checks](companion/Clipboard/README.md) · [Library checks](companion/Library/README.md) · [Third-party notices](NOTICE.md) · [librime and dependency sources](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-Windows-sources.zip)

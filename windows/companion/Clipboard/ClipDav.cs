@@ -76,6 +76,10 @@ internal sealed class ClipDav(DavAccount account, ClipGroup group, Guid device, 
     private readonly Channel<bool> wake=Channel.CreateBounded<bool>(1);
     private readonly Dictionary<Guid,string> known=new();
     private ClipText? pending;
+    private volatile bool connected, retrying;
+    internal bool Connected=>connected;
+    internal bool Retrying=>retrying;
+    internal bool Sending=>Volatile.Read(ref pending)!=null;
     private long last;
 
     public void Changed(ClipText? clip)
@@ -167,10 +171,14 @@ internal sealed class ClipDav(DavAccount account, ClipGroup group, Guid device, 
                 }
                 else if(canReceive())await Poll(http,folder,token);
                 failures=0;
+                connected=true;
+                retrying=false;
             }
             catch(OperationCanceledException) when(token.IsCancellationRequested){break;}
             catch(Exception e)
             {
+                connected=false;
+                retrying=true;
                 int delay=e is HttpRequestException {StatusCode:HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests}
                     ?180:Math.Min(120,5<<Math.Min(5,failures++));
                 report($"WebDAV 暂未连通，{delay} 秒后重试。请检查账号和权限。");

@@ -27,6 +27,8 @@ try
     var temp=Directory.CreateTempSubdirectory("SuperAssist-Library-");
     try
     {
+        GalleryChecks.Run();
+        await GalleryChecks.Content(temp.FullName,args.Length>0?args[0]:null);
         var migrated=Directory.CreateDirectory(Path.Combine(temp.FullName,"migration")).FullName;
         var space=Guid.NewGuid().ToString("D");
         File.WriteAllText(Path.Combine(migrated,"space.txt"),space);

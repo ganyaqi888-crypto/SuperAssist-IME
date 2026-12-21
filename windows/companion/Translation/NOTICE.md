@@ -31,7 +31,7 @@
 | onnxruntime.dll · MIT | 7F66F939A881BAF4F46A2216496798EDF4A1429878B646D12674AA62F27D8A25 |
 | onnxruntime_providers_shared.dll · MIT | 551D0E1FE4C227D8542314BA718D52F4379E0C7BFE729A37C59833A884E27B4D |
 
-[ONNX Runtime](https://github.com/microsoft/onnxruntime) 原生版为 1.28.2。请一并保留微软的许可、第三方声明和语音运行库依赖声明。语音模型与依赖说明见 [Voice/NOTICE.md](Voice/NOTICE.md)，图片识字说明见 [Ocr/NOTICE.md](Ocr/NOTICE.md)。
+[ONNX Runtime](https://github.com/microsoft/onnxruntime) 原生版为 1.28.2。请一并保留微软的许可、第三方声明和语音运行库依赖声明。语音模型与依赖说明见 [Voice/NOTICE.md](Voice/NOTICE.md)。
 
 ## 使用边界
 

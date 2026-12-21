@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using NAudio.Wave;
 
 namespace SuperAssist;
@@ -16,19 +17,23 @@ public sealed class VoicePanel : UserControl, IDisposable
     private readonly Button cancel = MakeButton("取消");
     private readonly Button copy = MakeButton("复制文字");
     private readonly Button translate = MakeButton("转到翻译");
-    private readonly ComboBox devices = new() { MinWidth = 180, Margin = new Thickness(4) };
-    private readonly TextBlock status = new() { Text = "点击开始后等待录音提示。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4,8,4,8) };
+    private readonly ComboBox devices = new() { VerticalAlignment=VerticalAlignment.Center,MinHeight=32 };
+    private readonly Button clear=MakeButton("清空");
+    private readonly TextBlock hint=new() {Text="听写内容将在这里显示",Margin=new Thickness(12,8,12,0),
+        VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false,TextWrapping=TextWrapping.Wrap};
+    private readonly ProgressBar progress=new() {Height=3,Margin=new Thickness(0,0,0,4)};
+    private readonly TextBlock status = new() { FontSize=12, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,8,0,8) };
     private readonly TextBox draft = new()
     {
         AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        MinHeight = 135, MaxHeight = 300, Padding = new Thickness(8), Margin = new Thickness(4,6,4,8),
+        Padding=new Thickness(12,8,12,8), VerticalContentAlignment=VerticalAlignment.Top,
         FontSize = 16, IsUndoEnabled = false
     };
     internal event Action? Configure;
     internal DictationReview Review {get;}=new();
     private AssistantProfile? profile;
-    readonly CheckBox useAi=new(){Content="结束后 AI 校对整段",Margin=new Thickness(4),VerticalAlignment=VerticalAlignment.Center};
-    readonly TextBlock notice=new(){FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4,0,4,6)};
+    readonly CheckBox useAi=new(){Content="结束后用 AI 校对整段",Tag="switch",Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center};
+    readonly TextBlock notice=new(){FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
     readonly Button undo=MakeButton("恢复听写");
     string? before,after;
     internal void SetProfile(AssistantProfile? saved)
@@ -37,7 +42,7 @@ public sealed class VoicePanel : UserControl, IDisposable
         useAi.IsChecked=false;
         profile=saved;
         useAi.IsEnabled=saved?.Valid==true;
-        notice.Text=useAi.IsEnabled?$"勾选后，本次运行中工具栏和本窗口的听写文字会发往 {saved!.Address!.IdnHost}，可能收费。":"默认只在电脑识别。配置 AI 服务后可选整段纠错。";
+        notice.Text=useAi.IsEnabled?$"开启后，本次运行期间浮栏与窗口的听写文字将发往 {saved!.Address!.IdnHost}，可能收费。":"配置服务后，可选择发送听写文字进行校对。";
     }
 
     internal void Append(string s)
@@ -45,38 +50,72 @@ public sealed class VoicePanel : UserControl, IDisposable
         if(disposed||abort!=null)return;
         draft.AppendText((draft.Text.Length==0?"":Environment.NewLine)+s);
         draft.ScrollToEnd();
-        status.Text="内容较长，已转为草稿，请核对后复制。";
+        Show("内容较长，已转为草稿，请核对后复制。");
     }
-    private bool disposed;
+    private bool disposed, preview, previewBusy;
     private CancellationTokenSource? finish;
     private CancellationTokenSource? abort;
     private LocalDictation? recognizer;
 
-    private static Button MakeButton(string text) => new() { Content = text, Margin = new Thickness(4), Padding = new Thickness(12,6,12,6) };
+    private static Button MakeButton(string text) => new() { Content=text, Margin=new Thickness(8,0,0,0),
+        MinHeight=32,Padding=new Thickness(8,4,8,4),FontSize=13 };
+
+    private void Show(string text,string color="Secondary")
+    {
+        status.Text=text;
+        status.SetResourceReference(TextBlock.ForegroundProperty,color);
+    }
 
     public VoicePanel()
     {
-        var view = new StackPanel { Margin = new Thickness(12) };
-        Content = new ScrollViewer { Content = view, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        start.Tag="primary";
-        status.Text="暂停外放音视频后开始。关闭窗口会取消当前听写。";
+        var view=new DockPanel();
+        Content=view;
+        start.Tag=stop.Tag="primary";
+        clear.Tag="text";
+        Show("请先暂停外放。关窗会取消听写。");
+        hint.SetResourceReference(TextBlock.ForegroundProperty,"Secondary");
+        notice.SetResourceReference(TextBlock.ForegroundProperty,"Secondary");
+        AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
+        AutomationProperties.SetName(devices,"麦克风");
+        AutomationProperties.SetName(draft,"听写草稿");
+        AutomationProperties.SetName(progress,"正在听写或处理录音");
         var configure=MakeButton("配置 AI");
-        configure.Click+=(_,_)=>Configure?.Invoke();
+        configure.Tag="text";
+        configure.Click+=(_,_)=>{if(!preview)Configure?.Invoke();};
         useAi.Checked+=(_,_)=>Review.Allow(profile);
         useAi.Unchecked+=(_,_)=>Review.Release();
         SetProfile(null);
         undo.Click+=(_,_)=>{ if(abort==null && before!=null && draft.Text==after)draft.Text=before; };
         devices.Items.Add("Windows 默认麦克风");
         devices.SelectedIndex = 0;
-        view.Children.Add(new WrapPanel { Children = { devices, start, stop, cancel } });
-        view.Children.Add(status);
-        view.Children.Add(draft);
-        var clear = MakeButton("清空");
-        view.Children.Add(new WrapPanel { Children = { copy, translate, undo, clear } });
-        view.Children.Add(new WrapPanel { Margin=new Thickness(0,8,0,0),Children={useAi,configure} });
-        view.Children.Add(notice);
+        void Add(FrameworkElement child,Dock dock)
+        {
+            DockPanel.SetDock(child,dock);
+            view.Children.Add(child);
+        }
+        var controls=new StackPanel{Orientation=Orientation.Horizontal,Children={start,stop,cancel}};
+        DockPanel.SetDock(controls,Dock.Right);
+        var mic=new TextBlock{Text="\uE720",FontSize=16,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center};
+        mic.SetResourceReference(TextBlock.FontFamilyProperty,"SymbolFont");
+        Add(new DockPanel{Children={controls,mic,devices}},Dock.Top);
+        Add(status,Dock.Top);
+        Add(progress,Dock.Top);
+        var configureRow=new DockPanel{Margin=new Thickness(0,8,0,0)};
+        DockPanel.SetDock(configure,Dock.Right);
+        configureRow.Children.Add(configure);configureRow.Children.Add(useAi);
+        Add(new ScrollViewer{Content=notice,MaxHeight=52,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false},Dock.Bottom);
+        Add(configureRow,Dock.Bottom);
+        var rule=new Border{Height=1,Margin=new Thickness(0,8,0,0)};
+        rule.SetResourceReference(Border.BackgroundProperty,"Rule");
+        Add(rule,Dock.Bottom);
+        var actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,8,0,0),
+            Children={undo,clear,translate,copy}};
+        Add(actions,Dock.Bottom);
+        view.Children.Add(new Grid { Children={draft,hint}, ClipToBounds=true });
         devices.DropDownOpened += (_,_) =>
         {
+            if(preview)return;
             try
             {
                 int selected = devices.SelectedIndex;
@@ -93,35 +132,42 @@ public sealed class VoicePanel : UserControl, IDisposable
         clear.Click += (_,_) => { if (abort == null) draft.Clear(); };
         copy.Click += (_,_) =>
         {
-            try { System.Windows.Clipboard.SetText(draft.Text); }
-            catch { status.Text = "剪贴板暂时被占用。"; }
+            if(preview)return;
+            try { System.Windows.Clipboard.SetText(draft.Text);Show("已复制听写文字。","Success"); }
+            catch {Show("剪贴板正忙，请稍后重试。","Danger");}
         };
-        translate.Click += (_,_) => Recognized?.Invoke(draft.Text);
+        translate.Click += (_,_) => {if(!preview)Recognized?.Invoke(draft.Text);};
         IsVisibleChanged += (_,_) => { if (!IsVisible) abort?.Cancel(); };
         UpdateControls();
     }
 
     private void UpdateControls()
     {
-        bool active = abort != null;
+        bool active = abort != null || previewBusy;
         draft.IsReadOnly = active;
+        hint.Visibility=draft.Text.Length==0 && !active?Visibility.Visible:Visibility.Collapsed;
+        clear.IsEnabled=!active && draft.Text.Length!=0;
+        start.Visibility=active?Visibility.Collapsed:Visibility.Visible;
+        stop.Visibility=cancel.Visibility=progress.Visibility=active?Visibility.Visible:Visibility.Collapsed;
+        progress.IsIndeterminate=active && !preview && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        undo.Visibility=before!=null?Visibility.Visible:Visibility.Collapsed;
         devices.IsEnabled = start.IsEnabled = !active;
         cancel.IsEnabled = active;
         undo.IsEnabled=!active && before!=null;
-        stop.IsEnabled = active && finish?.IsCancellationRequested == false;
+        stop.IsEnabled = previewBusy || active && finish?.IsCancellationRequested == false;
         copy.IsEnabled = translate.IsEnabled = !active && !string.IsNullOrWhiteSpace(draft.Text);
     }
 
     private void Stop()
     {
         finish?.CancelAfter(0);
-        status.Text = "正在处理最后一段…";
+        Show("正在处理最后一段…","Info");
         stop.IsEnabled = false;
     }
 
     private async void Begin()
     {
-        if (disposed || abort != null) return;
+        if (disposed || preview || abort != null) return;
         var old = draft.Text;
         var consent=Review.Current;
         string WithPrevious(string text) => old.Length == 0 ? text : old + Environment.NewLine + text;
@@ -131,7 +177,7 @@ public sealed class VoicePanel : UserControl, IDisposable
         abort = discard;
         UpdateControls();
         var device = devices.SelectedIndex - 1;
-        status.Text = "正在加载本地语音模型…";
+        Show("正在加载本地语音模型…","Info");
         var progress = new Progress<string>(s =>
         {
             if (disposed || abort != discard || close.IsCancellationRequested || discard.IsCancellationRequested) return;
@@ -146,14 +192,14 @@ public sealed class VoicePanel : UserControl, IDisposable
                 return await recognizer.Record(device, progress, () => Dispatcher.InvokeAsync(() =>
                 {
                     if (!disposed && abort == discard && !discard.IsCancellationRequested)
-                        status.Text = "正在本地听写，单次最长 5 分钟。请在说完后点击结束。";
+                        Show("正在听写，说完后点「结束」。","Info");
                 }), close.Token, discard.Token);
             }, discard.Token);
             discard.Token.ThrowIfCancellationRequested();
-            if(result.Length==0){draft.Text=old;status.Text="没有听清，原文已保留。";return;}
+            if(result.Length==0){draft.Text=old;Show("没有听清，请靠近麦克风重试。已保留原文。","Warning");return;}
             draft.Text=WithPrevious(result);
             stop.IsEnabled=false;
-            status.Text=consent.Service==null?"正在整理听写…":"正在校对整段…";
+            Show(consent.Service==null?"正在整理听写…":"正在校对整段…","Info");
             var reviewed=await Task.Run(()=>DictationReview.Finish(result,consent,discard.Token),discard.Token);
             discard.Token.ThrowIfCancellationRequested();
             var final=consent.Revoked.IsCancellationRequested?result:reviewed.Text;
@@ -161,14 +207,14 @@ public sealed class VoicePanel : UserControl, IDisposable
             before=final==result?null:WithPrevious(result);
             draft.Text=after;
             draft.ScrollToEnd();
-            status.Text=reviewed.Warning.Length>0?reviewed.Warning:
-                reviewed.Corrected.Length>0&&!consent.Revoked.IsCancellationRequested?"AI 校对完成，请核对后使用。":"本地听写完成，可编辑后复制。";
+            Show(reviewed.Warning.Length>0?reviewed.Warning:
+                reviewed.Corrected.Length>0&&!consent.Revoked.IsCancellationRequested?"AI 校对完成，请核对后使用。":"本地听写完成，可编辑后复制。",reviewed.Warning.Length>0?"Warning":"Success");
         }
-        catch (OperationCanceledException) { draft.Text = old; status.Text = "已取消本轮录音，保留原文。"; }
+        catch (OperationCanceledException) { draft.Text = old; Show("已取消本轮录音，保留原文。"); }
         catch (Exception e)
         {
             draft.Text = old;
-            status.Text = e is InvalidDataException ? e.Message : "听写未完成，请检查模型、麦克风和系统隐私权限。";
+            Show(e is InvalidDataException ? e.Message : "听写未完成，请检查模型、麦克风和系统隐私权限后重试。","Danger");
         }
         finally
         {
@@ -176,6 +222,19 @@ public sealed class VoicePanel : UserControl, IDisposable
             if (disposed) recognizer?.Dispose();
             else UpdateControls();
         }
+    }
+
+    // Only used on isolated screenshot panels. No device enumeration or recording.
+    internal void PreviewState(string state)
+    {
+        preview=true;
+        previewBusy=state=="loading";
+        draft.Text=state is "data" or "loading" ? "请确认周五能否发货。\n如果时间有变，请提前告诉我。" : "";
+        Show(state switch {
+            "loading"=>"正在整理听写…","error"=>"未检测到麦克风，请检查设备和权限后重试。",
+            "data"=>"本地听写完成，可编辑后复制。",_=>"请先暂停外放。关窗会取消听写。"
+        },state switch {"error"=>"Danger","loading"=>"Info","data"=>"Success",_=>"Secondary"});
+        UpdateControls();
     }
 
     public void Dispose()

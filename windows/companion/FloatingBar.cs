@@ -19,24 +19,56 @@ namespace SuperAssist;
 
 internal sealed class FloatingBar: Window, IDisposable
 {
+    [StructLayout(LayoutKind.Sequential)]
+    struct MonitorRect { public int Left,Top,Right,Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MonitorInfo {public int Size;public MonitorRect Bounds,Work;public uint Flags;}
+    [DllImport("user32.dll")] static extern nint MonitorFromPoint(System.Drawing.Point point,uint flags);
+    [DllImport("user32.dll")] static extern nint MonitorFromWindow(nint window,uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfoW(nint monitor,ref MonitorInfo info);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(nint monitor,int type,out uint x,out uint y);
     [DllImport("user32.dll")] static extern int GetWindowLongW(nint h,int slot);
     [DllImport("user32.dll")] static extern int SetWindowLongW(nint h,int slot,int value);
     readonly WrapPanel row=new(){Orientation=Orientation.Horizontal};
-    readonly Border frame=new(){CornerRadius=new CornerRadius(9),BorderThickness=new Thickness(1),Padding=new Thickness(4,2,4,2)};
+    readonly Border frame=new(){BorderThickness=new Thickness(1),Padding=new Thickness(4)};
     readonly Dictionary<string,Button> keys=new();
     readonly DispatcherTimer timer=new(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(350)};
     readonly Action<string> open;
-    readonly TextBlock hint=new(){FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(4,0,6,0)};
+    readonly TextBlock hint=new(){FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,8,0)};
     internal BarLayout Layout{get;private set;}=new();
-    bool folded,stopped,busy,cancelClick;
+    bool folded,stopped,busy,cancelClick,dragging;
     internal DictationReview? Review {get;set;}
     internal event Action<string>? LongDraft;
     BarTarget recording;
     Popup? caption;
     CancellationTokenSource? end,discard;
     long until;
-    static SolidColorBrush ColorOf(string c)=>new((Color)ColorConverter.ConvertFromString(c));
-    Brush Ink=>ColorOf(Layout.Dark?"#E7EAF2":"#444951");
+    // The existing toolbar-only dark preference is independent of the app.
+    // Override just the resources used by that surface. High contrast wins.
+    readonly ResourceDictionary night=new();
+    void ApplyAppearance()
+    {
+        if(!Layout.Dark || SystemParameters.HighContrast){
+            Resources.MergedDictionaries.Remove(night);
+            return;
+        }
+        if(night.Count==0){
+            void Tone(string key,uint rgb,byte alpha=255){
+                var b=new SolidColorBrush(Color.FromArgb(alpha,(byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb));
+                b.Freeze();night[key]=b;
+            }
+            Tone("Surface",0x282828);Tone("Ink",0xffffff);Tone("Secondary",0xc5c5c5);
+            Tone("Edge",0x505050);Tone("Rule",0x3d3d3d);Tone("Accent",0x60cdff);
+            Tone("Disabled",0xa1a1a1);Tone("Selection",0x143f57);
+            Tone("Veil",0xffffff,20);Tone("StrongVeil",0xffffff,34);
+        }
+        if(!Resources.MergedDictionaries.Contains(night))Resources.MergedDictionaries.Add(night);
+    }
+    static void Surface(Border panel){
+        panel.SetResourceReference(Border.BackgroundProperty,"Surface");
+        panel.SetResourceReference(Border.BorderBrushProperty,"Edge");
+        panel.SetResourceReference(Border.CornerRadiusProperty,"CardRadius");
+    }
     readonly bool test;
     public FloatingBar(Action<string> open,bool previewOnly=false)
     {
@@ -46,11 +78,17 @@ internal sealed class FloatingBar: Window, IDisposable
         ShowInTaskbar=false;ShowActivated=false;Topmost=true;WindowStyle=WindowStyle.None;
         ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;
         SizeToContent=SizeToContent.WidthAndHeight;WindowStartupLocation=WindowStartupLocation.Manual;
-        Content=frame;frame.Child=row;
+        UseLayoutRounding=true;SnapsToDevicePixels=true;
+        Content=frame;frame.Child=row;Surface(frame);
+        SetResourceReference(FontFamilyProperty,"StudioFont");
+        hint.SetResourceReference(TextBlock.ForegroundProperty,"Secondary");
+        AutomationProperties.SetLiveSetting(hint,AutomationLiveSetting.Polite);
         SourceInitialized+=(_,_)=>{
             var hwnd=new WindowInteropHelper(this).Handle;
             SetWindowLongW(hwnd,-20,GetWindowLongW(hwnd,-20)|0x08000080);
+            HwndSource.FromHwnd(hwnd)?.AddHook(WindowEvent);
         };
+        DpiChanged+=(_,_)=>QueuePlace();
         PreviewMouseRightButtonUp+=(_,e)=>{
             if(cancelClick){cancelClick=false;e.Handled=true;return;}
             if(!e.Handled){More();e.Handled=true;}
@@ -58,14 +96,52 @@ internal sealed class FloatingBar: Window, IDisposable
         timer.Tick+=(_,_)=>Poll();
         Apply(test?new():BarLayout.Load());if(!test)timer.Start();
     }
+    nint WindowEvent(nint hwnd,int message,nint w,nint l,ref bool handled)
+    {
+        if(message==0x007e || message==0x001a || message==0x031a)QueuePlace();
+        return 0;
+    }
+    bool placeQueued;
+    void QueuePlace()
+    {
+        if(stopped || dragging || placeQueued)return;
+        placeQueued=true;
+        Dispatcher.InvokeAsync(()=>{
+            placeQueued=false;
+            if(stopped || dragging)return;
+            ApplyAppearance();
+            Place();
+        },DispatcherPriority.Loaded);
+    }
+    Rect WorkArea(bool initial)
+    {
+        if(test)return SystemParameters.WorkArea;
+        var handle=new WindowInteropHelper(this).Handle;
+        var dpi=VisualTreeHelper.GetDpi(this);
+        double scaleX=dpi.DpiScaleX,scaleY=dpi.DpiScaleY;
+        nint monitor;
+        if(initial)monitor=MonitorFromPoint(default,1);
+        else if(handle!=0 && IsVisible)monitor=MonitorFromWindow(handle,2);
+        else monitor=MonitorFromPoint(new System.Drawing.Point(
+            (int)Math.Round(Layout.X*scaleX),(int)Math.Round(Layout.Y*scaleY)),2);
+        var info=new MonitorInfo{Size=Marshal.SizeOf<MonitorInfo>()};
+        if(monitor==0 || !GetMonitorInfoW(monitor,ref info))return SystemParameters.WorkArea;
+        if(OperatingSystem.IsWindowsVersionAtLeast(6,3) && GetDpiForMonitor(monitor,0,out var x,out var y)==0 && x>0 && y>0)
+            (scaleX,scaleY)=(x/96d,y/96d);
+        var area=info.Work;
+        return new Rect(area.Left/scaleX,area.Top/scaleY,(area.Right-area.Left)/scaleX,(area.Bottom-area.Top)/scaleY);
+    }
     void Place()
     {
-        Rect area=SystemParameters.WorkArea;
-        row.MaxWidth=Math.Max(100,area.Width-20);
+        // Only (-1,-1) is the original default. Left and upper monitors
+        // legitimately have negative work-area and saved coordinates.
+        bool initial=Layout.X==-1 && Layout.Y==-1;
+        Rect area=WorkArea(initial);
+        row.MaxWidth=Math.Max(1,area.Width-20);
         frame.Measure(new Size(area.Width,area.Height));
         var w=frame.DesiredSize.Width;var h=frame.DesiredSize.Height;
-        Left=Math.Clamp(Layout.X<0 ? area.Right-w-25:Layout.X,area.Left,Math.Max(area.Left,area.Right-w-2));
-        Top=Math.Clamp(Layout.Y<0 ? area.Bottom-h-22:Layout.Y,area.Top,Math.Max(area.Top,area.Bottom-h-2));
+        Left=Math.Clamp(initial?area.Right-w-24:Layout.X,area.Left,Math.Max(area.Left,area.Right-w-4));
+        Top=Math.Clamp(initial?area.Bottom-h-24:Layout.Y,area.Top,Math.Max(area.Top,area.Bottom-h-4));
     }
     internal void Tip(string content)
     {
@@ -73,40 +149,63 @@ internal sealed class FloatingBar: Window, IDisposable
     }
     Button Key(string text,string title,bool symbol=false)
     {
-        Button b=new(){Content=text,Width=Layout.Size,Height=Layout.Size,Padding=new Thickness(0),BorderThickness=new Thickness(0),
-            Background=Brushes.Transparent,Foreground=Ink,Focusable=false,ToolTip=title,Cursor=Cursors.Hand,FontSize=Layout.Size*.49,
-            FontFamily=new FontFamily(symbol?"Segoe MDL2 Assets":"Microsoft YaHei UI")};
+        Button b=new(){Content=text,Width=Layout.Size,Height=Layout.Size,MinWidth=0,MinHeight=0,Margin=new Thickness(0),
+            Padding=new Thickness(0),BorderThickness=new Thickness(0),Tag="icon",
+            Background=Brushes.Transparent,Focusable=false,ToolTip=title,Cursor=Cursors.Hand,
+            FontSize=Layout.Size switch{28=>14,42=>18,_=>16}};
+        b.SetResourceReference(FontFamilyProperty,symbol?"SymbolFont":"StudioFont");
+        b.SetResourceReference(ForegroundProperty,"Ink");
         AutomationProperties.SetName(b,title);
         ToolTipService.SetInitialShowDelay(b,280);
         row.Children.Add(b);return b;
     }
     internal void Apply(BarLayout layout)
     {
-        Layout=layout;keys.Clear();row.Children.Clear();
-        frame.Background=ColorOf(layout.Dark?"#292F39":"#FAFBFD");
-        frame.BorderBrush=ColorOf(layout.Dark?"#535E71":"#DCDDDC");
-        hint.Foreground=Ink;hint.Visibility=Visibility.Collapsed;
-        var grip=Key("⠿","拖动工具栏");grip.Width=18;grip.Cursor=Cursors.SizeAll;
+        Layout=layout;keys.Clear();row.Children.Clear();ApplyAppearance();
+        hint.Visibility=Visibility.Collapsed;
+        var grip=Key("","拖动工具栏",true);grip.Width=20;grip.Cursor=Cursors.SizeAll;
+        var dots=new UniformGrid{Rows=3,Columns=2,IsHitTestVisible=false};
+        for(int i=0;i<6;i++){
+            var dot=new System.Windows.Shapes.Ellipse{Width=2,Height=2,Margin=new Thickness(1.5)};
+            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Secondary");
+            dots.Children.Add(dot);
+        }
+        grip.Content=dots;
         grip.PreviewMouseLeftButtonDown+=(_,e)=>{
             e.Handled=true;
-            try{DragMove();Layout=Layout with{X=Left,Y=Top};Place();Layout.Save();}catch{Place();}
+            dragging=true;
+            try{DragMove();Layout=Layout with{X=Left,Y=Top};Place();Layout=Layout with{X=Left,Y=Top};Layout.Save();}
+            catch{Place();}
+            finally{dragging=false;}
         };
+        void Rule(){
+            var line=new Border{Width=1,Height=Layout.Size-12,Margin=new Thickness(4,0,4,0),VerticalAlignment=VerticalAlignment.Center};
+            line.SetResourceReference(Border.BackgroundProperty,"Rule");
+            row.Children.Add(line);
+        }
+        bool? previousMode=null;
         foreach(var id in Layout.Order)
         {
             if(folded && id!="translate")continue;
             var item=BarLayout.Tools.Single(t=>t.Id==id);
-            var button=Key(item.Icon,item.Label,item.Icon[0]>=0xE000 && item.Icon[0]<0xF900);
+            bool mode=id is "width" or "mode" or "punct";
+            if(previousMode.HasValue && previousMode!=mode && Layout.Order.Length<=12)Rule();
+            previousMode=mode;
+            var glyph=id switch{"ink"=>"\uE70F","width"=>"半",_=>item.Icon};
+            var button=Key(glyph,item.Label,glyph[0]>=0xE000 && glyph[0]<0xF900);
             keys[id]=button;
-            if(id=="translate"){button.Foreground=ColorOf(layout.Dark?"#A3D4FF":"#0071E3");button.FontWeight=FontWeights.SemiBold;}
-            if(id=="punct")button.FontSize=Layout.Size*.38;
+            if(id=="translate"){button.SetResourceReference(ForegroundProperty,"Accent");button.FontWeight=FontWeights.SemiBold;}
+            if(id=="punct")button.FontSize=layout.Size==28?12:14;
             button.Click+=(_,_)=>Run(id);
             if(id=="mic")button.PreviewMouseRightButtonDown+=(_,e)=>{
                 if(discard!=null){cancelClick=true;discard.Cancel();e.Handled=true;}
             };
         }
         row.Children.Add(hint);
-        Key("⋯","更多工具与自定义").Click+=(_,_)=>More();
-        var fold=Key(folded?"›":"‹",folded?"展开":"折叠");fold.Width=21;
+        if(!folded && keys.Count>0)Rule();
+        Key("\uE712","更多工具与自定义",true).Click+=(_,_)=>More();
+        var fold=Key(folded?"\uE76C":"\uE76B",folded?"展开工具栏":"折叠工具栏",true);fold.Width=24;fold.FontSize=12;
+        fold.SetResourceReference(ForegroundProperty,"Secondary");
         fold.Click+=(_,_)=>{folded=!folded;Apply(Layout);};
         Place();Poll();
     }
@@ -137,10 +236,17 @@ internal sealed class FloatingBar: Window, IDisposable
         }
         if(!IsVisible){Place();Show();}
         if(until<Environment.TickCount64 && hint.Visibility==Visibility.Visible && discard==null){hint.Visibility=Visibility.Collapsed;Place();}
-        Set("mode",(mode&1)!=0?"中":"英");
-        Set("width",(mode&4)!=0?"●":"◐");
-        Set("punct",(mode&2)!=0?"。，":". ,");
-        void Set(string name,string text){if(keys.TryGetValue(name,out var b)){b.IsEnabled=target.Active&&!busy&&discard==null;b.Content=target.Active?text:"–";}}
+        Set("mode",(mode&1)!=0?"中":"英",(mode&1)!=0?"中文输入，切换为英文":"英文输入，切换为中文");
+        Set("width",(mode&4)!=0?"全":"半",(mode&4)!=0?"全角，切换为半角":"半角，切换为全角");
+        Set("punct",(mode&2)!=0?"。，":". ,",(mode&2)!=0?"中文标点，切换为英文标点":"英文标点，切换为中文标点");
+        void Set(string name,string text,string title){
+            if(!keys.TryGetValue(name,out var b))return;
+            b.IsEnabled=target.Active&&!busy&&discard==null;
+            b.Content=target.Active?text:"–";
+            string help=target.Active?title:"请先切回输入框";
+            if(!Equals(b.ToolTip,help)){b.ToolTip=help;AutomationProperties.SetName(b,help);}
+            ToolTipService.SetShowOnDisabled(b,true);
+        }
     }
     void Run(string id)
     {
@@ -170,15 +276,30 @@ internal sealed class FloatingBar: Window, IDisposable
     }
     void Emoji()
     {
-        var panel=new WrapPanel{Width=240,Background=frame.Background};
-        var pop=new Popup{Child=panel,StaysOpen=false,PlacementTarget=frame,Placement=PlacementMode.Top};
+        var panel=new WrapPanel{Width=240};
+        var surface=new Border{Child=panel,Padding=new Thickness(4),BorderThickness=new Thickness(1)};
+        Surface(surface);
+        var pop=new Popup{Child=surface,StaysOpen=false,AllowsTransparency=true,VerticalOffset=-4,PlacementTarget=frame,Placement=PlacementMode.Top};
         foreach(var icon in "😀 😊 😂 🤣 😅 😍 😎 🥰 😭 😮 😳 🤔 🙏 🤝 👍 👌 👋 💪 🎉 🌹 ❤️ ✅ 🔥 ⭐".Split(' '))
         {
-            var b=new Button{Content=icon,Width=40,Height=40,FontSize=20,FontFamily=new FontFamily("Segoe UI Emoji"),Background=Brushes.Transparent,BorderThickness=new Thickness(0),ToolTip="复制表情"};
+            var b=new Button{Tag="icon",Content=icon,Width=40,Height=40,FontSize=20,Padding=new Thickness(0),
+                FontFamily=new FontFamily("Segoe UI Emoji"),Background=Brushes.Transparent,BorderThickness=new Thickness(0),ToolTip="复制表情"};
+            AutomationProperties.SetName(b,"复制表情 "+icon);
             b.Click+=(_,_)=>{try{Clipboard.SetText(icon);Tip("已复制");}catch{Tip("剪贴板正忙");}pop.IsOpen=false;};
             panel.Children.Add(b);
         }
         pop.IsOpen=true;
+    }
+    void MicStatus(bool listening)
+    {
+        if(!keys.TryGetValue("mic",out var button))return;
+        string help=listening?"结束听写，右键取消":"语音输入 · 右键取消";
+        button.Content=listening?"\uE71A":"\uE720";
+        button.ToolTip=help;
+        AutomationProperties.SetName(button,help);
+        button.SetResourceReference(ForegroundProperty,listening?"Accent":"Ink");
+        if(listening)button.SetResourceReference(BackgroundProperty,"Selection");
+        else button.Background=Brushes.Transparent;
     }
     async void Record()
     {
@@ -198,13 +319,14 @@ internal sealed class FloatingBar: Window, IDisposable
             (token,inline)=await Task.Run(t.BeginVoice);
             cancel.Token.ThrowIfCancellationRequested();
             if(token==0){Tip("请先结束拼音并取消选区");return;}
-            var live=new TextBlock{Text="正在准备麦克风…",TextWrapping=TextWrapping.Wrap,FontSize=15,
-                Foreground=SystemParameters.HighContrast?SystemColors.WindowTextBrush:Ink,MaxWidth=340,LineHeight=22};
-            caption=new Popup{PlacementTarget=frame,Placement=PlacementMode.Top,VerticalOffset=-6,StaysOpen=true,
-                IsHitTestVisible=false,AllowsTransparency=true,Child=new Border{CornerRadius=new CornerRadius(12),
-                Background=SystemParameters.HighContrast?SystemColors.WindowBrush:frame.Background,
-                BorderBrush=SystemParameters.HighContrast?SystemColors.WindowTextBrush:frame.BorderBrush,BorderThickness=new Thickness(1),
-                Padding=new Thickness(14,9,14,10),Child=live},IsOpen=true};
+            MicStatus(true);
+            var live=new TextBlock{Text="正在准备麦克风…",TextWrapping=TextWrapping.Wrap,FontSize=14,
+                MaxWidth=340,LineHeight=22};
+            live.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+            var bubble=new Border{BorderThickness=new Thickness(1),Padding=new Thickness(12,8,12,8),Child=live};
+            Surface(bubble);
+            caption=new Popup{PlacementTarget=frame,Placement=PlacementMode.Top,VerticalOffset=-4,StaysOpen=true,
+                IsHitTestVisible=false,AllowsTransparency=true,Child=bubble,IsOpen=true};
             IProgress<string> progress=new Progress<string>(part=>{
                 if(discard!=cancel||cancel.IsCancellationRequested||finish.IsCancellationRequested||caption==null)return;
                 live.Text=(part.Length<=72?part:"…"+part[^(char.IsLowSurrogate(part[^72])?73:72)..]).ReplaceLineEndings(" ");
@@ -256,11 +378,14 @@ internal sealed class FloatingBar: Window, IDisposable
             if(stream!=null)await stream.DisposeAsync();
             if(inline&&!committed)await Task.Run(()=>t.AbortVoice(token));
             discard=null;end=null;recording=default;
+            MicStatus(false);
         }
     }
     internal static bool Check()
     {
         if(!InputOptions.CheckToggles())return false;
+        var previous=new BarLayout{Order=["ink","ocr","translate","voice"]}.Clean();
+        if(!previous.Order.SequenceEqual(new[]{"ink","translate","voice"}))return false;
         string clicked="";
         using var bar=new FloatingBar(id=>clicked=id,true);
         foreach(int size in new[]{28,34,42})foreach(bool dark in new[]{false,true}){
@@ -273,7 +398,7 @@ internal sealed class FloatingBar: Window, IDisposable
             var bounds=bar.frame.DesiredSize;
             bar.frame.Arrange(new Rect(new Point(),bounds));
             if(bar.keys.Count!=config.Order.Length || bounds.Width<=0 || bounds.Height<=0)return false;
-            foreach(string name in new[]{"translate","library","clipboard","ink","settings","voice","ocr"}){
+            foreach(string name in new[]{"translate","library","clipboard","ink","settings","voice"}){
                 clicked="";
                 bar.keys[name].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if(clicked!=name)return false;

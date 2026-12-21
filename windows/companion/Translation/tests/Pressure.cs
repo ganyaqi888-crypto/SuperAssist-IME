@@ -129,11 +129,6 @@ try
         PanelCheck.Run(args[0]);
         return;
     }
-    if (args.Contains("--ocr"))
-    {
-        PicturePressure.Run(args[0]);
-        return;
-    }
     if (args.Contains("--audio"))
     {
         await AudioPressure.Run(args[0]);

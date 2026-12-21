@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../*.cs;../../../Clipboard/*.cs;../../../Library/*.cs"/>
+    <Page Include="../../../Fluent.xaml" Link="Fluent.xaml"/>
     <Page Include="../../../Studio.xaml" Link="Studio.xaml"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <Reference Include="Microsoft.ML.OnnxRuntime" HintPath="$(Inputs)/Microsoft.ML.OnnxRuntime.dll"/>
