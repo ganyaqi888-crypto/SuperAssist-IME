@@ -18,7 +18,7 @@ Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 �
 
 新版在本机学习。可单独开启预设单字和词组偏好同步，详见[同步范围](companion/Library/README.md)。不会自动同步输入历史。可以从用户选定的文件夹导入兼容的 `confirmed-phrases.tsv`、`correction-history.tsv` 和 `personal-history.tsv`。只补入目标目录缺少的文件，跳过无效行、敏感标记和已有文件。导入前请切到其他键盘。请勿在 Issue 上传个人记录、配对码、客户资料或服务令牌。
 
-## 桌面助手 1.5.0
+## 桌面助手 1.5.1
 
 设置、翻译、剪贴板、资料库、语音听写和鼠标手写分别使用独立窗口。关闭工具会隐藏窗口，退出桌面助手会清除未保存的草稿。可从工具栏「⋯」或托盘右键菜单打开。动效遵循 Windows 的动画开关。
 
@@ -43,6 +43,6 @@ python .\windows\smoke.py
 python .\windows\pressure.py --cycles 1200
 ```
 
-The resulting file is `windows/distribution/SuperAssist-IME-1.5.0-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
+The resulting file is `windows/distribution/SuperAssist-IME-1.5.1-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
 
 [Translation checks](companion/Translation/tests/README.md) · [Clipboard checks](companion/Clipboard/README.md) · [Library checks](companion/Library/README.md) · [Third-party notices](NOTICE.md) · [librime and dependency sources](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-Windows-sources.zip)

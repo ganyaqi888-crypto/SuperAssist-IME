@@ -14,7 +14,7 @@ foreach($file in ($actual|Sort-Object FullName)){
  
  $folder=[IO.Path]::GetDirectoryName($name)
  if($folder){$folder='\'+$folder}
- $plan+='Source: "payload\'+$name+'"; DestDir: "{app}\ime'+$folder+'"; Flags: ignoreversion uninsrestartdelete'
+ $plan+='Source: "payload\'+$name+'"; DestDir: "{app}\ime'+$folder+'"; Flags: ignoreversion uninsrestartdelete; Check: NeedsPayload('''+$name+''', '''+$digest+''')'
 }
 $lines+='};'
 $lines|Set-Content -LiteralPath 'digests.h' -Encoding ascii

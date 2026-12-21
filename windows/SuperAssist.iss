@@ -1,11 +1,11 @@
 [Setup]
 AppId=SuperAssist.IME.Public.x64
 AppName=超级助手输入法
-AppVerName=超级助手输入法 1.5.0
-AppVersion=1.5.0
+AppVerName=超级助手输入法 1.5.1
+AppVersion=1.5.1
 AppPublisher=SuperAssist IME
 AppPublisherURL=https://github.com/ganyaqi888-crypto/SuperAssist-IME
-VersionInfoVersion=1.5.0.0
+VersionInfoVersion=1.5.1.0
 VersionInfoDescription=SuperAssist IME
 DefaultDirName={autopf}\SuperAssist
 DefaultGroupName=超级助手输入法
@@ -23,7 +23,7 @@ RestartApplications=no
 UninstallDisplayIcon={app}\ime\SuperAssist.Setup.exe
 SetupIconFile=SuperAssist.ico
 OutputDir=distribution
-OutputBaseFilename=SuperAssist-IME-1.5.0-windows-x64
+OutputBaseFilename=SuperAssist-IME-1.5.1-windows-x64
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
@@ -87,6 +87,21 @@ Type: files; Name: "{app}\ime\SuperAssist.Local.1127.bin"
 Type: files; Name: "{app}\ime\SuperAssist.Local.Context.1127.bin"
 
 [Code]
+// Avoid replacing an identical input DLL mapped into another application.
+function NeedsPayload(const RelName, Expected: String): Boolean;
+var
+  Dest: String;
+begin
+  Result := True;
+  Dest := ExpandConstant('{app}\ime\') + RelName;
+  if FileExists(Dest) then
+    try
+      Result := CompareText(GetSHA256OfFile(Dest), Expected) <> 0;
+    except
+      Result := True;
+    end;
+end;
+
 function Manager: String;
 begin
   Result := ExpandConstant('{app}\ime\SuperAssist.Setup.exe');

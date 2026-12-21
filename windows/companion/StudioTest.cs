@@ -27,6 +27,7 @@ internal static class StudioTest
             ink.CommitRequested+=_=>{};
             ink.SetTarget(true,true);
             using var library=new LibraryPanel(true);
+            using(var startup=new ClipboardPanel(true))startup.CheckColdStart();
             using var clip=new ClipboardPanel(true);
             using var bar=new FloatingBar(_=>{},true);
             if(preview){

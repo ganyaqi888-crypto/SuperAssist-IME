@@ -51,6 +51,9 @@ internal static class DesktopApp
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
         {
+            // DeskWindow builds the clipboard and library before Application.Run.
+            // Their initial awaits must resume on the owning WPF dispatcher.
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
             Appearance.Init();
             var window = new DeskWindow();
             app.MainWindow = window;

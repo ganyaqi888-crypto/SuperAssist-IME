@@ -68,19 +68,48 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
         _=LoadHistory();
     }
 
-    private async Task LoadHistory()
+    private Task LoadHistory()=>demo?Task.CompletedTask:ReadHistoryAsync(store.ReadHistory);
+
+    private async Task ReadHistoryAsync(Func<ClipRecord[]> read)
     {
-        if(demo || loading || disposed)return;
+        Dispatcher.VerifyAccess();
+        if(loading || disposed)return;
         loading=true;historyError=false;DisplayHistory();
+        ClipRecord[]? rows=null;
+        try{rows=await Task.Run(read).ConfigureAwait(false);}
+        catch(Exception){ /* Keep prior rows and offer retry on read failure. */ }
+        if(Dispatcher.HasShutdownStarted)return;
         try{
-            var rows=await Task.Run(store.ReadHistory);
-            if(!disposed)imported=rows;
-        }
-        catch{historyError=true;}
-        finally{
-            loading=false;
-            if(!disposed)DisplayHistory();
-        }
+            await Dispatcher.InvokeAsync(()=>{
+                if(disposed)return;
+                loading=false;
+                historyError=rows==null;
+                if(rows!=null)imported=rows;
+                DisplayHistory();
+            },DispatcherPriority.Background).Task.ConfigureAwait(false);
+        }catch(OperationCanceledException) when(Dispatcher.HasShutdownStarted){}
+    }
+
+    internal void CheckColdStart()
+    {
+        if(!demo)throw new InvalidOperationException();
+        var original=SynchronizationContext.Current;
+        try{
+            SynchronizationContext.SetSynchronizationContext(null);
+            foreach(bool fail in new[]{false,true,false}){
+                var task=ReadHistoryAsync(()=>fail?throw new IOException():
+                    Enumerable.Range(0,823).Select(i=>new ClipRecord(ClipText.Create($"示例文字 {i}",ClipText.Now)!,true)).ToArray());
+                var loop=new DispatcherFrame();
+                var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(8)};
+                timer.Tick+=(_,_)=>loop.Continue=false;
+                timer.Start();
+                _=task.ContinueWith(_=>loop.Continue=false,TaskScheduler.Default);
+                Dispatcher.PushFrame(loop);
+                timer.Stop();
+                if(!task.IsCompletedSuccessfully || loading || historyError!=fail || history.Items.Count!=823)
+                    throw new InvalidOperationException("Clipboard cold start or retry failed");
+            }
+        }finally{SynchronizationContext.SetSynchronizationContext(original);}
     }
 
     // Session-only opt-in. Never start a network service or change stored grants here.
