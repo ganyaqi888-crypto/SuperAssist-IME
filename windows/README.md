@@ -1,6 +1,6 @@
 # SuperAssist IME for Windows
 
-[下载 Windows 1.4.0 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.4.0/SuperAssist-IME-1.4.0-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.4.0.md)
+[下载 Windows 1.4.1 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-v1.4.1/SuperAssist-IME-1.4.1-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.4.1.md)
 
 Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 拼音后台和桌面助手。使用 Win + 空格切换输入法。桌面助手可以从开始菜单启动。关掉窗口会收到通知区，右键图标可以打开各个工具或完全退出。
 
@@ -41,6 +41,6 @@ python .\windows\smoke.py
 python .\windows\pressure.py --cycles 1200
 ```
 
-The resulting file is `windows/distribution/SuperAssist-IME-1.4.0-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
+The resulting file is `windows/distribution/SuperAssist-IME-1.4.1-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
 
 [Translation checks](companion/Translation/tests/README.md) · [Clipboard checks](companion/Clipboard/README.md) · [Library checks](companion/Library/README.md) · [Third-party notices](NOTICE.md) · [librime and dependency sources](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-Windows-sources.zip)

@@ -1,5 +1,9 @@
 # 超级助手输入法版本记录
 
+## [Windows 1.4.1](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/windows-v1.4.1)
+
+设置、剪贴板、资料库和翻译各有独立窗口。新增本机鼠标手写、工具栏听写实时预览和可选的录音结束后整段 AI 校对。[测试范围与使用说明](docs/superassist-releases/windows-1.4.1.md)
+
 ## [Windows 1.4.0](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/tag/windows-v1.4.0)
 
 - 自定义悬浮栏新增翻译入口，英文补全与中文释义可分别切换。
