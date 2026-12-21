@@ -61,9 +61,11 @@ class CommitEdit final : public ITfEditSession {
  public:
   CommitEdit(NativeProcessor* owner, ITfContext* context, std::shared_ptr<const unsigned long long> generation,
              std::wstring text, const std::string& code, const std::string& chosen,unsigned token,
-             const correction::Proof& proof,unsigned long long ticket,const std::string& repairCode,const std::string& phraseCode)
+             const correction::Proof& proof,unsigned long long ticket,const std::string& repairCode,
+             const std::string& phraseCode,bool fromPrediction)
       : owner_(owner), context_(context), generation_(generation), text_(std::move(text)),
-        code_(code), chosen_(chosen),repair_code_(repairCode),phrase_code_(phraseCode),token_(token),proof_(proof),ticket_(ticket) {owner_->AddRef();context_->AddRef();}
+         code_(code), chosen_(chosen),repair_code_(repairCode),phrase_code_(phraseCode),token_(token),proof_(proof),
+         ticket_(ticket),from_prediction_(fromPrediction) {owner_->AddRef();context_->AddRef();}
   STDMETHODIMP QueryInterface(REFIID iid,void** out) override {if(!out)return E_POINTER;*out=nullptr;if(iid==IID_IUnknown||iid==IID_ITfEditSession){*out=static_cast<ITfEditSession*>(this);AddRef();return S_OK;}return E_NOINTERFACE;}
   STDMETHODIMP_(ULONG) AddRef() override {return ++refs_;}
   STDMETHODIMP_(ULONG) Release() override {ULONG n=--refs_;if(!n)delete this;return n;}
@@ -109,7 +111,7 @@ class CommitEdit final : public ITfEditSession {
       }catch(...){}
     }
     if(accepted)owner_->AfterCommitIntel(text_,delegated);
-    if(accepted)owner_->RequestPrediction(context_,*generation,text_);
+    if(accepted)owner_->RequestPrediction(context_,*generation,text_,from_prediction_);
 #endif
     return hr;
   }
@@ -121,6 +123,7 @@ class CommitEdit final : public ITfEditSession {
   const unsigned token_;
   const correction::Proof proof_;
   const unsigned long long ticket_;
+  const bool from_prediction_;
   bool recorded_=false;
 };
 class PredictionEdit final : public ITfEditSession {
@@ -745,7 +748,44 @@ static std::uintptr_t CleanupIdentity(ITfContext* context) noexcept {
   if(id)id->Release();
   return key;
 }
-HRESULT NativeProcessor::WritePreedit(ITfComposition* current,ITfRange* range,TfEditCookie cookie,
+// SetText and InsertTextAtSelection can leave the selection at the start
+// (Notepad) or inside the replacement. Use the actual TSF extent, never
+// the document end or a character count. Failure must not replay a write.
+void NativeProcessor::PlaceCaretAfterWrite(ITfContext* context,TfEditCookie cookie,ITfRange* written,
+                                           ITfComposition* expected,unsigned long long generation,
+                                           unsigned long long edit){
+  const auto current=[&]{
+#ifdef SUPERASSIST_DESKTOP
+    if(input_window_!=InputWindow())return false;
+#endif
+    return SameComObject(context,focus_) && generation==generation_ &&
+           edit==last_edit_ && expected==composition_;
+  };
+  if(!written || !current())return;
+  TF_SELECTION selection{};
+  ULONG count=0;
+  const auto hr=context->GetSelection(cookie,TF_DEFAULT_SELECTION,1,&selection,&count);
+  struct RangeRef { ITfRange* p; ~RangeRef(){if(p)p->Release();} } pos{selection.range},caret{};
+  if(hr!=S_OK || count!=1 || !pos.p || selection.style.fInterimChar || !current())return;
+
+  // Only repair a caret in our write or a selection of the entire write.
+  // Never reclaim a different selection made by the host during a callback.
+  BOOL empty=FALSE;
+  LONG start=0,end=0;
+  if(pos.p->IsEmpty(cookie,&empty)!=S_OK ||
+     pos.p->CompareStart(cookie,written,TF_ANCHOR_START,&start)!=S_OK ||
+     pos.p->CompareEnd(cookie,written,TF_ANCHOR_END,&end)!=S_OK)return;
+  if(empty ? (start<0 || end>=0) : (start!=0 || end!=0))return;
+#ifdef SUPERASSIST_DESKTOP
+  if(!current() || !AllowedInEdit(context,cookie))return;
+#endif
+  // Spelling recovery still needs the complete range after this call.
+  if(!current() || written->Clone(&caret.p)!=S_OK || !caret.p ||
+     caret.p->Collapse(cookie,TF_ANCHOR_END)!=S_OK || !current())return;
+  TF_SELECTION next{caret.p,{TF_AE_NONE,FALSE}};
+  (void)context->SetSelection(cookie,1,&next);
+}
+HRESULT NativeProcessor::WritePreedit(ITfContext* context,ITfComposition* current,ITfRange* range,TfEditCookie cookie,
                                        const std::wstring& text){
   // Both callers hold a strong reference to current. The host may change
   // focus inside SetText. Do not assume success before it has returned.
@@ -753,8 +793,11 @@ HRESULT NativeProcessor::WritePreedit(ITfComposition* current,ITfRange* range,Tf
   PreeditWrite update{current,false,{}};
   writing_preedit_=&update;
   struct Restore { PreeditWrite*& field; ~Restore(){field=nullptr;} } restore{writing_preedit_};
+  const auto generation=generation_,edit=last_edit_;
   HRESULT hr=E_FAIL;
   try{hr=range->SetText(cookie,0,text.c_str(),static_cast<LONG>(text.size()));}catch(...){}
+  if(hr==S_OK && !text.empty() && !update.detached)
+    PlaceCaretAfterWrite(context,cookie,range,current,generation,edit);
   if(update.detached){
     // Still in the originating write session, never open a second lock.
     // Leave user edits alone and never use this path for committed text.
@@ -914,7 +957,6 @@ void NativeProcessor::LoseFocus(){
 #ifdef SUPERASSIST_DESKTOP
   raw_input_.clear();punctuation_=0;
   local_kind_=kLocalNone;local_code_.clear();local_all_.clear();local_page_=0;local_highlight_=0;
-  prediction_commit_pending_=false;
   shift_tap_=false;shift_claimed_=false;
   CancelVoice();
 #endif
@@ -2088,7 +2130,8 @@ HRESULT NativeProcessor::QueueCommit(ITfContext* context,const std::wstring& tex
 }
 HRESULT NativeProcessor::QueueEdit(ITfContext* context,const std::wstring& text,
                                    const std::string& code,const std::string& chosen,unsigned token,
-                                   const correction::Proof& proof,const std::string& repairCode,const std::string& phraseCode){
+                                   const correction::Proof& proof,const std::string& repairCode,
+                                   const std::string& phraseCode,bool fromPrediction){
   if(!proof.epoch)correction_.Clear();
   if(!context||!SameComObject(context,focus_))return E_FAIL;
   const auto generation=generation_,revision=++preedit_revision_;
@@ -2100,7 +2143,7 @@ HRESULT NativeProcessor::QueueEdit(ITfContext* context,const std::wstring& text,
     catch(const std::bad_alloc&){return E_OUTOFMEMORY;}
   }
   CommitEdit* edit=nullptr;
-  try{edit=new CommitEdit(this,context,pending_commits_,text,code,chosen,token,proof,preedit_revision_,repairCode,phraseCode);}
+  try{edit=new CommitEdit(this,context,pending_commits_,text,code,chosen,token,proof,revision,repairCode,phraseCode,fromPrediction);}
   catch(...){return E_OUTOFMEMORY;}
   if(!edit)return E_OUTOFMEMORY;
   HRESULT session=E_FAIL;
@@ -2151,10 +2194,9 @@ bool NativeProcessor::CommitSucceeded(ITfContext* context,unsigned long long gen
   }
   return true;
 }
-void NativeProcessor::RequestPrediction(ITfContext* context,unsigned long long generation,const std::wstring& text){
+void NativeProcessor::RequestPrediction(ITfContext* context,unsigned long long generation,
+                                        const std::wstring& text,bool afterPrediction){
 #if defined(SUPERASSIST_DESKTOP) && (defined(SUPERASSIST_ENABLE_CONFIRMED_HABITS) || defined(SUPERASSIST_HABIT_TEST_ONLY))
-  const bool afterPrediction=prediction_commit_pending_;
-  prediction_commit_pending_=false;
   if(!ReadDesktopOptions().smart || !context || generation!=generation_ || !SameComObject(context,focus_))return;
   try{
     const auto f=intel::Store::Get().features();
@@ -2169,7 +2211,7 @@ void NativeProcessor::RequestPrediction(ITfContext* context,unsigned long long g
   (void)context->RequestEditSession(client_id_,edit,TF_ES_ASYNCDONTCARE|TF_ES_READ,&session);
   edit->Release();
 #else
-  (void)context;(void)generation;(void)text;
+  (void)context;(void)generation;(void)text;(void)afterPrediction;
 #endif
 }
 void NativeProcessor::PresentPrediction(ITfContext* context,unsigned long long generation,const std::wstring& text){
@@ -2219,11 +2261,9 @@ HRESULT NativeProcessor::CommitPrediction(ITfContext* context,unsigned int page_
      !CanType(context,client_id_)){HidePrediction();return E_ACCESSDENIED;}
 #endif
   HidePrediction();
-  const auto hr=QueueCommit(context,word);
-#ifdef SUPERASSIST_DESKTOP
-  if(SUCCEEDED(hr))prediction_commit_pending_=true;
-#endif
-  return hr;
+  // The callback may run before QueueEdit returns, or behind another
+  // commit. The continuous-prediction setting belongs to this pick only.
+  return QueueEdit(context,word,{},{},UINT32_MAX,{},{},{},true);
 }
 HRESULT NativeProcessor::SelectCandidate(ITfContext* context,unsigned int page_index){
   if(predicting_)return CommitPrediction(context,page_index);
@@ -2329,6 +2369,7 @@ HRESULT NativeProcessor::ApplyCommit(ITfContext* context,TfEditCookie cookie,uns
   auto valid=[&]{return SameComObject(context,focus_) && generation==generation_;};
   if(!valid())return TF_E_DISCONNECTED;
   last_edit_=std::max(last_edit_,ticket);
+  const auto edit=last_edit_;
 #ifdef SUPERASSIST_DESKTOP
   if(input_window_!=InputWindow() || !AllowedInEdit(context,cookie) || input_window_!=InputWindow()){
     RejectSensitiveEdit(context,generation,cookie);
@@ -2354,11 +2395,15 @@ HRESULT NativeProcessor::ApplyCommit(ITfContext* context,TfEditCookie cookie,uns
       hr=range->SetText(cookie,0,text.c_str(),static_cast<LONG>(text.size()));
       if(FAILED(hr) && valid() && current==composition_)inline_preedit_=std::move(previous);
     }
+    if(hr==S_OK && valid() && current==composition_){
+      // EndComposition can itself reset the selection. Retain the written
+      // range across that call, within this same read/write edit session.
+      hr=EndLocalComposition(cookie);
+      if(hr==S_OK)PlaceCaretAfterWrite(context,cookie,range,nullptr,generation,edit);
+    }
     if(range)range->Release();
-    const bool active=valid() && current==composition_;
     current->Release();
-    if(hr!=S_OK || !active)return hr;
-    return EndLocalComposition(cookie);
+    return hr;
   }
   ITfInsertAtSelection* insert=nullptr;
   HRESULT hr=context->QueryInterface(IID_ITfInsertAtSelection,reinterpret_cast<void**>(&insert));
@@ -2371,6 +2416,7 @@ HRESULT NativeProcessor::ApplyCommit(ITfContext* context,TfEditCookie cookie,uns
   ITfRange* range=nullptr;
   hr=valid()?insert->InsertTextAtSelection(cookie,0,text.c_str(),static_cast<LONG>(text.size()),&range)
             :TF_E_DISCONNECTED;
+  if(hr==S_OK)PlaceCaretAfterWrite(context,cookie,range,nullptr,generation,edit);
   if(range)range->Release();
   insert->Release();
   return hr;
@@ -2452,7 +2498,7 @@ HRESULT NativeProcessor::ApplyPreedit(ITfContext* context,TfEditCookie cookie,un
   if(SUCCEEDED(hr) && (generation!=generation_ || current!=composition_ ||
                       (ticket && ticket<last_edit_)))hr=TF_E_DISCONNECTED;
 #endif
-  if(SUCCEEDED(hr))hr=WritePreedit(current,range,cookie,text);
+  if(SUCCEEDED(hr))hr=WritePreedit(context,current,range,cookie,text);
   if(range)range->Release();
   const bool attached=current==composition_ && generation==generation_ && (!ticket || ticket>=last_edit_);
   current->Release();

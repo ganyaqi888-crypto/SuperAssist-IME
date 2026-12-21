@@ -57,7 +57,7 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   // Next-word prediction after a committed word. RequestPrediction only
   // enqueues a read edit session; PresentPrediction updates the candidate UI
   // on that session and never retains document text.
-  void RequestPrediction(ITfContext*, unsigned long long, const std::wstring&);
+  void RequestPrediction(ITfContext*, unsigned long long, const std::wstring&,bool afterPrediction=false);
   void PresentPrediction(ITfContext*, unsigned long long, const std::wstring&);
   const std::wstring& Preedit() const { return preedit_; }
   const std::vector<std::wstring>& Candidates() const { return candidates_; }
@@ -110,14 +110,16 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   std::shared_ptr<const unsigned long long> pending_commits_;
   // Weak lifetime markers only. Never retain a detached document or its
   // text. A rapid return to the same context queues behind its cleanup.
-  // Valid only on our SetText stack, never retained between keystrokes.
+  // Valid only while writing preedit text and its selection.
   struct PreeditWrite {
     ITfComposition* composition;
     bool detached=false;
     std::wstring prior;
   };
   PreeditWrite* writing_preedit_=nullptr;
-  HRESULT WritePreedit(ITfComposition*,ITfRange*,TfEditCookie,const std::wstring&);
+  HRESULT WritePreedit(ITfContext*,ITfComposition*,ITfRange*,TfEditCookie,const std::wstring&);
+  void PlaceCaretAfterWrite(ITfContext*,TfEditCookie,ITfRange*,ITfComposition*,
+                            unsigned long long generation,unsigned long long edit);
   using CleanupToken=std::uintptr_t;
   std::array<std::weak_ptr<const CleanupToken>,8> cleanup_pending_{};
   bool QueueAfterPending(ITfContext*) const noexcept;
@@ -191,7 +193,6 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   std::wstring intel_prev_;
   wchar_t learned_next_=0;
   unsigned long long intel_prev_until_=0;
-  bool prediction_commit_pending_=false;
   bool LocalAcceptsKey(WPARAM,bool) const;
   void LocalRecompute();
   void LocalApplyPage();
@@ -258,7 +259,8 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   HRESULT ApplyCoreReply(ITfContext*, const std::vector<uint8_t>&, bool selection, BOOL* eaten,
                          unsigned int explicit_index=UINT32_MAX);
   HRESULT QueueEdit(ITfContext*, const std::wstring&, const std::string& code, const std::string& chosen,
-                    unsigned int token=UINT32_MAX,const correction::Proof& proof={},const std::string& repairCode={},const std::string& phraseCode={});
+                    unsigned int token=UINT32_MAX,const correction::Proof& proof={},const std::string& repairCode={},
+                    const std::string& phraseCode={},bool fromPrediction=false);
   void RequestCandidateAnchor();
   void InstallCandidateClick();
   void EndCandidateUi();

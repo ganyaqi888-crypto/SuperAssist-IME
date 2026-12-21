@@ -19,7 +19,7 @@ internal sealed partial class MemoPanel
     readonly DispatcherTimer alarm=new(){Interval=TimeSpan.FromSeconds(2)};
     int rings;
     CancellationTokenSource? stopVoice;
-    static readonly Regex mediaTag=new(@"【(图片|视频)·([a-f0-9-]{36})】",RegexOptions.CultureInvariant);
+    static readonly Regex mediaTag=Memo.MediaTag;
     void Ring(){
         rings=15;alarm.Start();SystemSounds.Exclamation.Play();
     }
@@ -34,28 +34,11 @@ internal sealed partial class MemoPanel
         tools.Children.Add(B("提取日程",Extract));
     }
     void LoadBody(string text){
-        body.Text=text;body.CaretIndex=body.Text.Length;body.ScrollToEnd();
-    }
-    internal void StressCaret(){
-        var initial=body.Text;
-        LoadBody(new string('文',50000));
-        for(int i=0;i<500;i++){
-            int at=i==0?50000:i*85;
-            if(i>0)body.CaretIndex=at;
-            if(body.CaretIndex!=at)throw new InvalidDataException("wrong caret");
-            body.SelectedText="中";body.CaretIndex=at+1;
-            if(body.Text[at]!='中')throw new InvalidDataException("wrong insertion");
-        }
-        LoadBody(initial);
-    }
-    void Insert(string text,int at){
-        body.Select(Math.Min(at,body.Text.Length),0);
-        body.SelectedText=text;body.CaretIndex=at+text.Length;
-        if(IsVisible){body.Focus();int line=body.GetLineIndexFromCharacterIndex(body.CaretIndex);if(line>=0)body.ScrollToLine(line);}
+        body.Text=text;body.ScrollToEnd();
     }
     async void Listen(Button b){
         if(stopVoice!=null){stopVoice.Cancel();return;}
-        var pos=body.CaretIndex;
+        var pos=body.CaretPosition;
         using var stop=new CancellationTokenSource();stopVoice=stop;
         b.Content="结束";body.IsReadOnly=true;
         var tools=(Panel)b.Parent;
@@ -68,19 +51,9 @@ internal sealed partial class MemoPanel
                 return await engine.Record(-1,progress,()=>Dispatcher.InvokeAsync(()=>status.Text="正在听写 · 点击结束"),stop.Token,CancellationToken.None);
             });
             if(disposed)return;
-            if(text.Length>0)Insert(text,pos);else status.Text="没有识别到内容";
+            if(text.Length>0){body.CaretPosition=pos;body.ReplaceSelection(text);if(IsVisible)body.Focus();}else status.Text="没有识别到内容";
         }catch{status.Text="听写未完成，检查麦克风占用";}
         finally{stopVoice=null;b.Content="听写";body.IsReadOnly=false;foreach(Button child in tools.Children)child.IsEnabled=true;}
-    }
-    async void Attach(){
-        var dialog=new OpenFileDialog{Filter="图片或视频|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.mp4",Multiselect=true};
-        if(dialog.ShowDialog(Window.GetWindow(this))!=true)return;
-        IsEnabled=false;
-        try{foreach(var file in dialog.FileNames){
-            var x=await library.AttachNote(file);
-            Insert($"\r\n【{(x.Kind=="image"?"图片":"视频")}·{x.Id}】\r\n",body.CaretIndex);
-        }}catch{status.Text="插入失败，请检查文件或空间";}
-        finally{IsEnabled=true;}
     }
     const string Header="""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src data:; media-src data:;style-src 'unsafe-inline'"><style>body{font:17px/1.9 system-ui;color:#283746;margin:auto;max-width:720px;padding:6%;overflow-wrap:anywhere;white-space:pre-wrap}h1{font-size:26px;line-height:1.45;border-left:4px solid #187b82;padding-left:14px}img,video{width:100%;border-radius:12px;margin:10px 0}</style>""";
     async void Article(bool export){
@@ -118,7 +91,11 @@ internal sealed partial class MemoPanel
                     var image=await Task.Run(()=>MediaPreview.Picture(path,1200));
                     stack.Children.Add(new Image{Source=image,Stretch=Stretch.Uniform,MaxHeight=440});
                 }else{
-                    var v=new MediaElement{LoadedBehavior=MediaState.Manual,UnloadedBehavior=MediaState.Close,Source=MediaPreview.Video(path),Stretch=Stretch.Uniform,Height=185};
+                    var file=MediaPreview.Video(path);
+                    var v=new MediaElement{LoadedBehavior=MediaState.Manual,UnloadedBehavior=MediaState.Close,Stretch=Stretch.Uniform,Height=185};
+                    v.Loaded+=(_,_)=>{try{OpenVideo(v,file);v.Pause();}catch{status.Text="无法打开视频";}};
+                    v.Unloaded+=(_,_)=>CloseVideo(v);
+                    v.MediaFailed+=(_,_)=>status.Text="视频无法解码";
                     stack.Children.Add(v);stack.Children.Add(B("播放 / 暂停",()=>{if(v.Tag==null){v.Play();v.Tag=true;}else{v.Pause();v.Tag=null;}}));
                     v.MediaEnded+=(_,_)=>{v.Stop();v.Tag=null;};
                 }
@@ -136,7 +113,7 @@ internal sealed partial class MemoPanel
     async void Extract(){
         if(ai!=null||string.IsNullOrWhiteSpace(body.Text))return;
         if(profile() is not {Valid:true} p){status.Text="请先在翻译窗口配置 AI";return;}
-        var source=body.Text;
+        var source=Memo.Plain(body.Text);
         using var job=new CancellationTokenSource(TimeSpan.FromSeconds(90));ai=job;
         var choices=new StackPanel();var rows=new System.Collections.Generic.List<(CheckBox box,Appointment entry)>();
         var confirm=B("确认添加",()=>{

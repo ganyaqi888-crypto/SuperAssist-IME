@@ -76,10 +76,10 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
 
     public LibraryPanel() : this(false) { }
 
-    internal LibraryPanel(bool demo)
+    internal LibraryPanel(bool demo,string? testStore=null)
     {
         this.demo=demo;
-        stores=demo ? [] : [
+        stores=demo ? (testStore==null ? [] : [new(testStore,false)]) : [
             new(Path.Combine(DavAccount.Home,"main"),false),
             new(Path.Combine(DavAccount.Home,"attachments"),true)];
         cancel=Button("停止传输",()=>transfer?.Cancel());

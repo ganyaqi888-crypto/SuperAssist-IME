@@ -112,7 +112,7 @@ class NativeProcessor::SpellingRecovery final : public ITfEditSession {
     // deliver anything to the host. No SetText on this path.
     auto shown=mutate?input:p.preedit_,verified=shown;
     if(!Verified(cookie,range.p) || !matches(p.preedit_))return E_ACCESSDENIED;
-    if(mutate && p.WritePreedit(composition,range.p,cookie,input)!=S_OK)return E_FAIL;
+    if(mutate && p.WritePreedit(ctx,composition,range.p,cookie,input)!=S_OK)return E_FAIL;
     accepted=true;
     // If the host changed the field while accepting the write, cleanup
     // must compare the just-acknowledged text, never the previous spelling.

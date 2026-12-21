@@ -18,7 +18,7 @@ Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 �
 
 新版在本机学习。可单独开启预设单字和词组偏好同步，详见[同步范围](companion/Library/README.md)。不会自动同步输入历史。可以从用户选定的文件夹导入兼容的 `confirmed-phrases.tsv`、`correction-history.tsv` 和 `personal-history.tsv`。只补入目标目录缺少的文件，跳过无效行、敏感标记和已有文件。导入前请切到其他键盘。请勿在 Issue 上传个人记录、配对码、客户资料或服务令牌。
 
-## 桌面助手 1.5.3
+## 桌面助手 1.5.4
 
 设置、记事本、翻译、剪贴板、资料库、语音听写和鼠标手写分别使用独立窗口。关闭工具会隐藏窗口，退出桌面助手会清除未保存的草稿。可从工具栏「⋯」或托盘右键菜单打开。动效遵循 Windows 的动画开关。
 
@@ -43,7 +43,7 @@ python .\windows\smoke.py
 python .\windows\pressure.py --cycles 1200
 ```
 
-The resulting file is `windows/distribution/SuperAssist-IME-1.5.3-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
+The resulting file is `windows/distribution/SuperAssist-IME-1.5.4-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
 
 [Translation checks](companion/Translation/tests/README.md) · [Clipboard checks](companion/Clipboard/README.md) · [Library checks](companion/Library/README.md) · [Third-party notices](NOTICE.md) · [librime and dependency sources](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-Windows-sources.zip)
 
@@ -55,9 +55,9 @@ The resulting file is `windows/distribution/SuperAssist-IME-1.5.3-windows-x64.ex
 - 点「AI 摘要」或「润色」会把正文发送到翻译窗口配置的 AI 接口，长文可能分多次请求并计费。核对预览后可复制或替换。
 - 资料库可切换视图、排序。预览 PDF 时可滚动阅读、输入页码回车跳转，右键页面可复制为图片或单页 PDF 文件。导出的单页为图像版，不含原文的链接、可检索文字或数字签名。
 
-## 1.5.3 的笔记、剪贴板和提醒
+## 1.5.4 的笔记、剪贴板和提醒
 
 - 剪贴板的「图文与文件」支持手动开启本次会话记录。文件组保留原路径，移动或删除原件可能导致无法粘贴。会话列表上限 32 项，图像和文字估算合计上限 96 MB。网页富文本以 HTML 剪贴板格式保留，预览只展示纯文字。网盘附件沿用独立授权与限制。
-- 记事本从「听写」使用本机默认麦克风，结束后写入光标位置。图文编辑使用引用标记，排版预览会把标记展开。图片和视频单独存入常用资料库，不要删除仍需使用的附件。导出自包含 HTML 支持 PNG、JPEG、WebP、GIF 和 MP4，附件合计不超过 48 MiB。请先预览核对内容。
+- 记事本从「听写」使用本机默认麦克风，结束后写入光标位置。可以直接粘贴截图、复制的图片或 MP4 文件，也可以点「插图/视频」。在正文中查看图片、播放视频，支持撤销。旧笔记沿用原附件。图片和视频单独存入常用资料库，不要删除仍需使用的附件。导出自包含 HTML 支持 PNG、JPEG、WebP、GIF 和 MP4，附件合计不超过 48 MiB。请先预览核对内容。
 - 安卓从常用资料库进入记事本。长按输入法空格听写。排版分享生成本地文件，附件合计不超过 16 MiB，不会自动发布到公网。客户需使用支持本地 HTML 和相应视频编码的阅读器。正文与附件跟随相同的资料库同步设置。跨端查看请在同步完成后点「打开」。
 - AI 提取日程会发送当前笔记到已配置的服务，时间按本地时区解析，缺失时间暂定 09:00。只会添加用户勾选并确认的项目。提醒仅在创建它的设备上触发。Windows 使用系统提示音，安卓使用闹钟通知渠道，需要允许通知，省电策略可能推迟到达。
