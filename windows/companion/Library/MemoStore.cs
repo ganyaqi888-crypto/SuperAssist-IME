@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+namespace SuperAssist;
+
+internal record Memo(string Id,string Body,string Parent="")
+{
+    public static Memo Empty()=>new(LibraryItem.Uuid(),"");
+    public static async Task<LibraryItem> Publish(LibraryStore store,Memo m)
+    {
+        var bytes=new UTF8Encoding(false,true).GetBytes(m.Body);
+        using var stream=new MemoryStream(bytes);
+        string hash=Path.GetFileName(await store.AcceptAsync(stream,null,CancellationToken.None));
+        var same=store.Read().Heads().FirstOrDefault(x=>x.Id==m.Id&&x.Hash==hash);
+        if(same!=null)return same;
+        string label=new(m.Body.Trim().Take(26).Where(c=>!char.IsControl(c)&&!char.IsSurrogate(c)).ToArray());
+        var item=LibraryItem.New("file","记事本 · "+(label==""?DateTime.Now.ToString("g"):label)) with {
+            Id=m.Id,Parents=m.Parent==""?[]:[m.Parent],Filename="记事本-"+m.Id+".txt",
+            Mime="text/plain",Bytes=bytes.Length,Hash=hash};
+        store.Append(item);
+        return item;
+    }
+}
+public sealed partial class LibraryPanel
+{
+    internal Task<LibraryItem[]> Notes()=>Task.Run(()=>stores[0].Read().Heads()
+        .Where(x=>x.Kind=="file"&&x.Filename=="记事本-"+x.Id+".txt").OrderByDescending(x=>x.Time).ToArray());
+    internal async Task<Memo> ReadNote(LibraryItem x)
+    {
+        await writes.WaitAsync();
+        try{
+            return await Task.Run(async ()=>{
+                var path=await Local(stores[0],x,CancellationToken.None);
+                if(new FileInfo(path).Length>2000000)throw new InvalidDataException();
+                return new Memo(x.Id,await File.ReadAllTextAsync(path,new UTF8Encoding(false,true)),x.Revision);
+            });
+        }finally{writes.Release();}
+    }
+    internal async Task<string> FileNote(Memo m)
+    {
+        await writes.WaitAsync();
+        try{
+            var item=await Task.Run(()=>Memo.Publish(stores[0],m));
+            if(!disposed&&!busy&&mode==0&&home.Visibility==System.Windows.Visibility.Visible&&editor.Visibility!=System.Windows.Visibility.Visible){
+                heads=stores[0].Read().Heads();Groups();
+            }
+            return item.Revision;
+        }finally{writes.Release();}
+    }
+}

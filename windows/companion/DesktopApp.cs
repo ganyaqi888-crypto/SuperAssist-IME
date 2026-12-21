@@ -136,6 +136,7 @@ internal sealed class DeskWindow : Window, IDisposable
     bool exiting;
     readonly InputOptions input=new();
     readonly TranslationPanel translation=new();
+    readonly MemoPanel memo;
     readonly LibraryPanel library=new();
     readonly ClipboardPanel clipboard=new();
     readonly VoicePanel voice=new();
@@ -162,6 +163,8 @@ internal sealed class DeskWindow : Window, IDisposable
         Register("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translation,410,430);
         Register("clipboard","剪贴板","\uE77F","文字历史 · 双击或回车复制",clipboard,364,360);
         Register("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
+        memo=new MemoPanel(library,()=>translation.SavedProfile);
+        Register("memo","记事本","\uE70B","自动保存到常用资料库",memo,384,418);
         Register("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,410,380);
         var paper=Studio.InkHost(ink,inkNotice);
         clipboard.CaptureAttachment=library.CaptureAttachment;
@@ -189,6 +192,8 @@ internal sealed class DeskWindow : Window, IDisposable
         menu.Items.Add("退出桌面助手",null,(_,_)=>Dispatcher.InvokeAsync(Exit));
         tray=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)??System.Drawing.SystemIcons.Application,
             Text="超级助手输入法 · 双击设置，右键选工具",ContextMenuStrip=menu,Visible=true};
+        memo.Notify=title=>tray.ShowBalloonTip(10000,"记事本 · 日程提醒",title,Forms.ToolTipIcon.Info);
+        tray.BalloonTipClicked+=(_,_)=>Dispatcher.InvokeAsync(()=>{OpenTool("memo");memo.Agenda();});
         tray.DoubleClick+=(_,_)=>Dispatcher.InvokeAsync(Restore);
         Appearance.Tray(menu);
         navigation=new SettingsView(input,layout,Help(),()=>layout.Fill(bar.Layout),OpenTool,Exit);
@@ -335,6 +340,6 @@ internal sealed class DeskWindow : Window, IDisposable
     {
         bar.Dispose();
         tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Icon?.Dispose();tray.Dispose();
-        translation.Dispose();voice.Dispose();clipboard.Dispose();library.Dispose();ink.Dispose();
+        memo.Dispose();translation.Dispose();voice.Dispose();clipboard.Dispose();library.Dispose();ink.Dispose();
     }
 }

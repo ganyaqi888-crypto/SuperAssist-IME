@@ -259,7 +259,7 @@ internal sealed class FloatingBar: Window, IDisposable
             case "folder":
                 if(!Directory.Exists(Layout.Folder)){open("layout");return;}
                 Process.Start(new ProcessStartInfo(Layout.Folder){UseShellExecute=true});break;
-            case "calc":case "memo":
+            case "calc":case "systemmemo":
                 Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,id=="calc"?"calc.exe":"notepad.exe")){UseShellExecute=true});break;
             default:open(id);break;
             }
@@ -398,7 +398,7 @@ internal sealed class FloatingBar: Window, IDisposable
             var bounds=bar.frame.DesiredSize;
             bar.frame.Arrange(new Rect(new Point(),bounds));
             if(bar.keys.Count!=config.Order.Length || bounds.Width<=0 || bounds.Height<=0)return false;
-            foreach(string name in new[]{"translate","library","clipboard","ink","settings","voice"}){
+            foreach(string name in new[]{"translate","library","clipboard","ink","settings","voice","memo"}){
                 clicked="";
                 bar.keys[name].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if(clicked!=name)return false;

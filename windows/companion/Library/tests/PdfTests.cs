@@ -33,6 +33,11 @@ internal static class PdfTests
         await File.WriteAllTextAsync(input,text.ToString(),Encoding.ASCII);
         var preview=await SuperAssist.ContentPreview.Read(input,SuperAssist.LibraryItem.New("file","sample") with{Filename="sample.pdf"},CancellationToken.None,binary);
         if(preview.Image==null||preview.Image.PixelWidth>448||preview.Image.PixelHeight>=preview.Image.PixelWidth)throw new Exception("PDF tile preview failed");
+        var original=await SuperAssist.LibraryPanel.ReadPage(input,2,CancellationToken.None,binary);
+        string single=input+"-one.pdf";
+        await File.WriteAllBytesAsync(single,SuperAssist.LibraryPanel.SinglePage(original.Image));
+        var check=await SuperAssist.LibraryPanel.ReadPage(single,1,CancellationToken.None,binary);
+        if(original.Count!=2||check.Count!=1||check.Image.PixelWidth>=check.Image.PixelHeight)throw new Exception("Single page roundtrip");
         for(int i=1;i<=3;i++)
         {
             string output=Path.Combine(temp,i+".png");

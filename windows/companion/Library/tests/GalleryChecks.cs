@@ -58,7 +58,9 @@ internal static class GalleryChecks
                 }
                 var list=Field<ListBox>(view,"items");
                 Require((int)list.GetValue(GalleryPanel.ColumnsProperty)==2,"Expected two columns");
-                var data=Enumerable.Range(0,5000).Select(i=>LibraryItem.New("text",$"示例 {i}",text:"演示正文")).ToArray();
+                var data=Enumerable.Range(0,5000).Select(i=>LibraryItem.New("text",$"示例 {i}",text:"演示正文") with{Time=5000-i}).ToArray();
+                Require(LibraryPanel.Sorted(data,1).SequenceEqual(data.Reverse()),"oldest first");
+                Require(LibraryPanel.Sorted(data,0).SequenceEqual(data),"newest first");
                 typeof(LibraryPanel).GetField("heads",Private)!.SetValue(view,data);
                 Call(view,"Groups");Layout("many");
                 Require(list.ItemContainerGenerator.ContainerFromIndex(0)!=null&&list.ItemContainerGenerator.ContainerFromIndex(100)==null,"Realization bounds");
@@ -83,6 +85,15 @@ internal static class GalleryChecks
                 typeof(LibraryPanel).GetField("heads",Private)!.SetValue(view,new[]{pdf});
                 Call(view,"Groups");list.SelectedIndex=0;Call(view,"UpdateSelection");Layout("pdf");
                 Require(Field<WrapPanel>(view,"actions").ActualHeight<56,"PDF actions should fit in a row");
+                using var memory=new MemoryStream();
+                var png=new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(BitmapSource.Create(20,30,96,96,PixelFormats.Gray8,null,new byte[600],20)));
+                png.Save(memory);memory.Position=0;
+                var first=new BitmapImage();first.BeginInit();first.CacheOption=BitmapCacheOption.OnLoad;first.StreamSource=memory;first.EndInit();
+                Call(view,"OpenReader","",pdf,1,first,1);Layout("reader");
+                var pages=Field<DockPanel>(view,"reader").Children.OfType<ListBox>().Single();
+                Require(pages.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem {Content:Border {Child:Image,ContextMenu:{Items.Count:2}}},"PDF page menu");
+                Call(view,"HidePreview");
                 list.SelectedIndex=-1;Call(view,"UpdateSelection");
                 Call(view,"OpenEditor",false,true);Layout("category");
                 Call(view,"OpenEditor",false,false);Layout("editor");

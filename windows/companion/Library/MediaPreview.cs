@@ -58,6 +58,7 @@ public sealed partial class LibraryPanel
     private MediaElement? player;
     private void HidePreview()
     {
+        CloseReader();
         preview.Clear();
         preview.Visibility=Visibility.Collapsed;
         var old=player;

@@ -80,7 +80,7 @@ internal sealed record ContentPreview(string Text="",BitmapSource? Image=null,by
             case "网页": case "代码": case "表格": case "文本":
                 using(var reader=new StreamReader(path,Encoding.UTF8,true))
                 {
-                    var buffer=new char[32000];
+                    var buffer=new char[item.Filename=="记事本-"+item.Id+".txt"?100000:32000];
                     string text=new(buffer,0,await reader.ReadBlockAsync(buffer,ct));
                     if(kind=="网页")
                     {

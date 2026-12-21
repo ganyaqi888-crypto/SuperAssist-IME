@@ -247,7 +247,7 @@ internal sealed class DraftTranslator : IDisposable
         return new(translated, corrected, warning);
     }
 
-    private static async Task<string> Request(AssistantProfile profile, string instruction, string draft,
+    internal static async Task<string> Request(AssistantProfile profile, string instruction, string draft,
         CancellationToken cancel, HttpClient? client)
     {
         cancel.ThrowIfCancellationRequested();

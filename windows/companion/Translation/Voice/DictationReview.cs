@@ -44,7 +44,7 @@ internal sealed class DictationReview : IDisposable
         RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(150));
     static bool Conservative(string a,string b)
     {
-        if(!hardFacts.Matches(a).Select(x=>x.Value).SequenceEqual(hardFacts.Matches(b).Select(x=>x.Value),StringComparer.OrdinalIgnoreCase))return false;
+
         static string Core(string s)=>string.Concat(s.Where(char.IsLetterOrDigit));
         var x=Core(a);var y=Core(b);
         // Bound edits and reject rewrites even if numeric checks happen to pass.
@@ -76,8 +76,10 @@ internal sealed class DictationReview : IDisposable
         {
             var review=await DraftTranslator.Assist(permission.Service,original,1,Language.Detect,Language.Chinese,limit.Token,client).ConfigureAwait(false);
             limit.Token.ThrowIfCancellationRequested();
-            if(review.Warning.Length>0||!Conservative(original,review.Text))
-                return new(original,Warning:"改动有风险，已保留听写");
+            if(review.Warning.Length>0)return new(original,Warning:"AI 结果未通过校验，已保留原文");
+            if(!hardFacts.Matches(original).Select(x=>x.Value).SequenceEqual(hardFacts.Matches(review.Text).Select(x=>x.Value),StringComparer.OrdinalIgnoreCase))
+                return new(original,Warning:"数字、否定词或关键字有变化，已保留原文");
+            if(!Conservative(original,review.Text))return new(original,Warning:"AI 改写幅度过大或原句过短，已保留原文");
             return new(review.Text,original);
         }
         catch(Exception) when(!cancel.IsCancellationRequested)

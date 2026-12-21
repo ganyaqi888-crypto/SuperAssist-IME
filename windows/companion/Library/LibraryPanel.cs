@@ -152,11 +152,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
             if(busy||scheduled.All(x=>x==null)||editor.IsVisible)return;
             var identity=Binding();
             if(identity==null||!scheduled.Contains(identity))return;
-            _=Run(async ct=>{
-                for(int i=0;i<stores.Length;i++)
-                    if(scheduled[i]==identity)
-                        await SyncAndDownload(stores[i],ct);
-            },true);
+            _=AutoSync(identity);
         };
         LanAttachments.ReceiveFileAsync=ReceiveLan;
         LanAttachments.ExpireAsync=ExpireLan;
@@ -203,6 +199,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     private Button MoreActions()
     {
         var menu=new ContextMenu{Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
+        menu.Items.Add(MenuAction("同步设置",()=>ShowPage(syncSettings)));
         menu.Items.Add(MenuAction("从剪贴板导入",Paste));
         menu.Items.Add(newGroup);
         var time=new MenuItem{Header="按时间筛选"};
@@ -275,11 +272,6 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         DockTo(home,filters,Dock.Top);
         connection.FontSize=12;Tone(connection,"Secondary");
         connection.TextWrapping=TextWrapping.NoWrap;connection.TextTrimming=TextTrimming.CharacterEllipsis;
-        var settingsButton=Button("同步设置",()=>ShowPage(syncSettings));
-        settingsButton.Tag="text";
-        var footer=Bar(connection,syncNow,settingsButton,viewSwitch);
-        footer.Margin=new Thickness(0,4,0,0);
-        DockTo(home,footer,Dock.Bottom);
         actions.Margin=new Thickness(0,4,0,0);
         foreach(var action in new[]{copy,previewButton,Button("编辑",()=>OpenEditor(true))})
         {
@@ -294,7 +286,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         period.FontSize=12;Tone(period,"Info");
         reset.Tag="text";reset.FontSize=12;reset.MinHeight=24;reset.Padding=new Thickness(4,0,4,0);
         DockPanel.SetDock(period,Dock.Right);
-        var header=Bar(new DockPanel{Children={period,info}},reset);
+        var header=Bar(new DockPanel{Children={period,info}},reset,Options(false),Options(true),viewSwitch);
         header.MinHeight=24;
         header.Margin=new Thickness(4,0,4,0);
         DockTo(home,header,Dock.Top);
@@ -407,6 +399,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     }
     private void BuildPreview()
     {
+        work.Children.Add(reader);
         work.Children.Add(document);
         var bar=Bar(Label("文字预览"),Button("关闭预览",()=>{HidePreview();ShowPage(home);}));
         bar.Margin=new Thickness(0,0,0,8);
@@ -435,7 +428,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         if(compact)editorFrame.SetResourceReference(Border.CornerRadiusProperty,"CardRadius");else editorFrame.ClearValue(Border.CornerRadiusProperty);
         editorFrame.BorderThickness=new Thickness(compact?1:0);
         editorFrame.Padding=new Thickness(compact?16:0);
-        if(active==syncSettings)UpdateConnection();
+        if(active==syncSettings){scheduledTask?.Cancel();UpdateConnection();}
         if(!demo && !SystemParameters.HighContrast && SystemParameters.ClientAreaAnimation)
             active.BeginAnimation(OpacityProperty,new DoubleAnimation(0.8,1,TimeSpan.FromMilliseconds(120)){FillBehavior=FillBehavior.Stop});
     }
@@ -446,7 +439,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         if(scheduled[mode]!=null)state+=" · 每分钟同步";
         connection.Text=state;
         connection.ToolTip=state+" · Ctrl + 滚轮调整预览大小";
-        syncScope.Text=channel.SelectedItem+"  ·  "+state;
+        syncScope.Text=channel.SelectedItem+"  ·  "+state+(backgroundNotice==""?"":"\n"+backgroundNotice);
         connectNow.IsEnabled=ready;
         auto.IsEnabled=ready||auto.IsChecked==true;
         syncNow.Visibility=ready?Visibility.Visible:Visibility.Collapsed;
@@ -456,7 +449,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         if(busy||demo)return;
         if(e.Key==Key.Escape)
         {
-            if(media.IsVisible||document.IsVisible){HidePreview();ShowPage(home);}
+            if(reader.IsVisible||media.IsVisible||document.IsVisible){HidePreview();ShowPage(home);}
             else if(editor.IsVisible)New();
             else if(syncSettings.IsVisible)ShowPage(home);
             else if(search.Text.Length>0)search.Clear();
@@ -495,6 +488,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     private async Task Run(Func<CancellationToken,Task> job,bool refresh=false,Action? complete=null,bool quiet=false,string activity="正在处理资料…")
     {
         if(busy||disposed)return;
+        scheduledTask?.Cancel();
         busy=true;
         work.IsEnabled=false;
         cancel.Visibility=quiet?Visibility.Collapsed:Visibility.Visible;
@@ -542,6 +536,35 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
     }
     private bool ConfirmTransfer() => Binding()!=null &&
         MessageBox.Show($"将双向同步“{channel.SelectedItem}”内的所有记录和附件，包括本地待传历史版本。请核对目标账号。\n{Destination()}\n首次连接后此库将绑定到该目标。","确认同步",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+    CancellationTokenSource? scheduledTask;
+    string backgroundNotice="";
+    private async Task AutoSync(string identity)
+    {
+        if(scheduledTask!=null||disposed||busy||!writes.Wait(0))return;
+        using var job=CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+        scheduledTask=job;
+        int startMode=mode;
+        LibraryItem[]? fresh=null;
+        try{
+            for(int i=0;i<stores.Length;i++){
+                if(job.IsCancellationRequested||Binding()!=identity)break;
+                if(scheduled[i]!=identity)continue;
+                var active=stores[i];
+                await Task.Run(()=>SyncAndDownload(active,job.Token),job.Token);
+                if(i==startMode)fresh=await Task.Run(()=>active.Read().Heads(),job.Token);
+            }
+            if(!job.IsCancellationRequested)backgroundNotice="";
+        }
+        catch(OperationCanceledException) when(job.IsCancellationRequested){}
+        catch(Exception){backgroundNotice="自动同步未完成，将在下次重试。";}
+        finally{scheduledTask=null;writes.Release();}
+        if(disposed||job.IsCancellationRequested||busy||Binding()!=identity)return;
+        UpdateConnection();
+        if(fresh!=null&&mode==startMode&&home.Visibility==Visibility.Visible&&editor.Visibility!=Visibility.Visible&&
+            !heads.Select(x=>x.Revision).SequenceEqual(fresh.Select(x=>x.Revision))){
+            heads=fresh;Groups();
+        }
+    }
     private void Sync(int target,bool ask)
     {
         if(Binding()==null){status.Text="请先配置所选网盘。";return;}
@@ -583,6 +606,7 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
            (cat==""||cat=="-"&&x.Category==""||cat==x.Category)&&(query==""||x.Title.Contains(query,StringComparison.OrdinalIgnoreCase)||
             x.Text.Contains(query,StringComparison.OrdinalIgnoreCase)||x.Filename.Contains(query,StringComparison.OrdinalIgnoreCase))).ToArray();
         updating=true;
+        rows=Sorted(rows,view.Sort);
         items.ItemsSource=rows;
         items.SelectedItem=rows.FirstOrDefault(x=>x.Revision==selected?.Revision);
         updating=false;
@@ -816,36 +840,16 @@ public sealed partial class LibraryPanel : System.Windows.Controls.UserControl, 
         var active=store;var item=Selected;
         if(!item.Filename.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase)||!int.TryParse(page.Text,out int number)||number<=0)
             throw new InvalidDataException("请选择 PDF 并输入正整数页码。");
-        int count=0; BitmapImage? image=null;
+        string path="";
+        (BitmapImage Image,int Count) result=default;
         _=Run(async ct=>{
-            string source=await Local(active,item,ct);
-            string temp=Path.Combine(DavAccount.Home,LibraryItem.Uuid()+".png");
-            try
-            {
-                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(25));
-                var start=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"SuperAssistPageRenderer.exe"))
-                {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
-                start.ArgumentList.Add(source); start.ArgumentList.Add(number.ToString(System.Globalization.CultureInfo.InvariantCulture));start.ArgumentList.Add(temp);
-                using var job=Process.Start(start)??throw new InvalidDataException("无法启动 PDF 组件。");
-                try{await job.WaitForExitAsync(timeout.Token);}
-                catch(OperationCanceledException){if(!job.HasExited)job.Kill();throw;}
-                if(job.ExitCode!=0||!int.TryParse(await job.StandardOutput.ReadToEndAsync(ct),out count))
-                    throw new InvalidDataException(job.ExitCode==2?"超出 PDF 页数。":"无法导出，请检查 PDF 是否损坏或加密。");
-                using var file=File.OpenRead(temp);
-                image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=file;image.EndInit();image.Freeze();
-            }
-            finally{File.Delete(temp);}
+            path=await Local(active,item,ct);
+            result=await ReadPage(path,number,ct);
         },false,()=>{
-            if(!copyPage)
-            {
-                if(!IsVisible||items.SelectedItem is not LibraryItem activeItem||activeItem.Revision!=item.Revision)return;
-                media.Children.Add(Row(Button("关闭预览",HidePreview),Label($"第 {number} 页，共 {count} 页")));
-                media.Children.Add(new Image{Source=image,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly});
-                media.Visibility=Visibility.Visible;status.Text="";
-                return;
-            }
-            var data=new DataObject();data.SetImage(image!);CopyFromLibrary(data);status.Text=$"已复制第 {number} 页图片，共 {count} 页。";
+            if(result.Image==null)throw new InvalidDataException();
+            if(copyPage){CopyPageImage(result.Image,number);return;}
+            if(!IsVisible||items.SelectedItem is not LibraryItem current||current.Revision!=item.Revision)return;
+            OpenReader(path,item,number,result.Image,result.Count);
         },activity:$"正在读取第 {number} 页…");
     }
     private int queued=-1;

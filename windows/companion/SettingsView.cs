@@ -144,7 +144,7 @@ internal sealed class SettingsView:Grid
         var body=new StackPanel();
         foreach(var (id,title,detail) in new[]{
             ("api","AI 服务","模型、接口和密钥"),("translate","翻译","离线翻译与 AI 校译"),
-            ("clipboard","文字剪贴板","历史、设备配对与 WebDAV"),("library","常用资料库","分类、搜索与百度网盘"),
+            ("clipboard","文字剪贴板","历史、设备配对与 WebDAV"),("memo","记事本","随手记、日程提醒、AI 摘要和润色"),("library","常用资料库","分类、搜索与百度网盘"),
             ("archive","剪贴板附件","图片、视频、PDF 和文件"),("ink","鼠标手写","识别笔迹、组合文字"),
             ("voice","语音听写","本机识别与整段校对")}){
             var row=new DockPanel();

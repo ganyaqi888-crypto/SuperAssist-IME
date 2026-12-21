@@ -16,7 +16,7 @@ namespace SuperAssist;
 
 public sealed partial class LibraryPanel
 {
-    internal sealed record ViewChoice(bool List=false,int Zoom=0);
+    internal sealed record ViewChoice(bool List=false,int Zoom=0,int Sort=0);
     private ViewChoice view=new();
     private readonly Button viewSwitch=new(){Tag="icon",MinHeight=28};
     private readonly DispatcherTimer saveView=new(){Interval=TimeSpan.FromMilliseconds(350)};
@@ -62,7 +62,7 @@ public sealed partial class LibraryPanel
         try
         {
             if(File.Exists(path)&&new FileInfo(path).Length<=512&&
-               JsonSerializer.Deserialize<ViewChoice>(File.ReadAllText(path)) is {Zoom:>=-2 and <=3} saved)return saved;
+               JsonSerializer.Deserialize<ViewChoice>(File.ReadAllText(path)) is {Zoom:>=-2 and <=3,Sort:>=0 and <=6} saved)return saved;
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){}
         return new();
@@ -129,7 +129,9 @@ public sealed partial class LibraryPanel
     private void SetView(ViewChoice next,bool rememberChoice=true)
     {
         if(view==next&&rememberChoice)return;
+        bool resort=next.Sort!=view.Sort;
         view=next;
+        if(resort)ShowRows();
         viewSwitch.Content=Glyph(view.List?"\uE80A":"\uE8FD");
         Tip(viewSwitch,view.List?"切换为网格视图":"切换为列表视图");
         SizeTiles();

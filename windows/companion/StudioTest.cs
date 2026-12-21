@@ -20,7 +20,16 @@ internal static class StudioTest
             Appearance.Init(true);
             if(preview&&Environment.GetEnvironmentVariable("SUPERASSIST_DARK")=="1")Appearance.Set(2,false);
             string temp=Path.Combine(Path.GetTempPath(),Path.GetRandomFileName());
-            if(preview)Directory.CreateDirectory(temp);
+            Directory.CreateDirectory(temp);
+            var local=Path.Combine(temp,"notebook.dat");
+            var fri=new DateTime(2026,12,18,10,30,0);
+            var ap=new Appointment("测试",fri,2,"test");
+            if(ap.Next(fri)!=fri.AddDays(3)||(ap with{Repeat=3}).Next(fri)!=fri.AddDays(7)||(ap with{Repeat=0}).Next(fri)!=null)throw new Exception("calendar");
+            var sample=new Notebook(Memo.Empty() with{Body=new string('中',50000)},true,[ap]);
+            for(int j=0;j<30;j++)sample.Save(local);
+            var recovered=Notebook.Load(local);
+            if(recovered.Draft!=sample.Draft||recovered.Events[0]!=ap)throw new Exception("notebook recovery");
+            File.Delete(local);
             using var translator=new TranslationPanel(Path.Combine(AppContext.BaseDirectory,"models"),Path.Combine(temp,"test.dat"));
             using var voice=new VoicePanel();
             using var ink=new HandwritingPanel();
@@ -77,6 +86,9 @@ internal static class StudioTest
                     voice.SetProfile(new AssistantProfile("https://example.invalid/chat/completions","demo","synthetic"));
                     Render("voice-configured",1,(int)window.MinWidth,(int)window.MinHeight,true);
                 }
+                if(preview&&element is MemoPanel pad){
+                    pad.Agenda();Render("memo-agenda",1,width,height,true);
+                }
                 if(preview&&id=="ink"){
                     ink.PreviewCandidates();
                     Render("ink-data",1,width,height,true);
@@ -104,6 +116,8 @@ internal static class StudioTest
             CheckPanel("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translator,410,430);
             CheckPanel("clip","剪贴板","\uE77F","文字历史 · 双击或回车复制",clip,364,360);
             CheckPanel("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
+            using var memo=new MemoPanel(library,()=>null,true);
+            CheckPanel("memo","记事本","\uE70B","自动保存到常用资料库",memo,384,418);
             CheckPanel("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,410,380);
             CheckPanel("ink","鼠标手写","\uEDC6","简体中文  ·  本机识别",Studio.InkHost(ink,new TextBlock{Text="点「上屏」写入原输入框。切换后请重开手写。",TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(8,0,8,4)}.Tone(TextBlock.ForegroundProperty,"Secondary")),370,422);
             CheckPanel("settings","输入法设置","\uE713","超级助手输入法  ·  SuperAssist IME",navigation,894,684);

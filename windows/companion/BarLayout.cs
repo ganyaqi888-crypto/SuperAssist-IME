@@ -20,8 +20,8 @@ internal sealed record BarLayout
         new("cliptranslate","翻译剪贴板文字","\uE8C8"),new("archive","附件剪贴板","\uE723"),
         new("voice","长文听写与纠错","\uE7C8"),
         new("english","开关英文补全","Ab"),new("gloss","切换释义与拼音","注"),
-        new("calc","计算器","\uE8EF"),new("memo","记事本","\uE70B"),new("folder","常用文件夹","\uE8DA")];
-    public string[] Order {get;init;}=Tools.Take(10).Select(t=>t.Id).ToArray();
+        new("calc","计算器","\uE8EF"),new("memo","记事本","\uE70B"),new("systemmemo","系统记事本","\uE756"),new("folder","常用文件夹","\uE8DA")];
+    public string[] Order {get;init;}=Tools.Take(10).Select(t=>t.Id).Append("memo").ToArray();
     public int LayoutRevision {get;init;}
     public bool Enabled {get;init;}=true;
     public bool Auto {get;init;}=true;
@@ -53,14 +53,16 @@ internal sealed record BarLayout
     {
         // Show the new pen only for the untouched 1.4 layout. Respect later removals.
         if(LayoutRevision==0&&Order.SequenceEqual(Tools.Take(9).Select(t=>t.Id)))
-            return this with{LayoutRevision=1,Order=[..Order,"ink"]};
+            return this with{LayoutRevision=2,Order=[..Order,"ink","memo"]};
+        if(LayoutRevision<2&&Order.SequenceEqual(Tools.Take(10).Select(t=>t.Id)))
+            return this with{LayoutRevision=2,Order=[..Order,"memo"]};
         return this;
     }
     public void Save()
     {
         var dir=Directory.CreateDirectory(Path.GetDirectoryName(Config)!);
         var tmp=Path.Combine(dir.FullName,Guid.NewGuid().ToString("N")+".tmp");
-        try { File.WriteAllBytes(tmp,JsonSerializer.SerializeToUtf8Bytes(Clean() with{LayoutRevision=1}));File.Move(tmp,Config,true); }
+        try { File.WriteAllBytes(tmp,JsonSerializer.SerializeToUtf8Bytes(Clean() with{LayoutRevision=2}));File.Move(tmp,Config,true); }
         finally {File.Delete(tmp);}
     }
     internal static bool Test()

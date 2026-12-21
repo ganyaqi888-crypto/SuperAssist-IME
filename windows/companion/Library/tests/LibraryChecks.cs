@@ -25,6 +25,16 @@ static async Task Reject(Func<Task> call)
 try
 {
     var temp=Directory.CreateTempSubdirectory("SuperAssist-Library-");
+    var notes=new LibraryStore(Path.Combine(temp.FullName,"notes"),false);
+    var memo=Memo.Empty() with{Body=new string('记',50000)};
+    var saved=await Memo.Publish(notes,memo);
+    Must((await Memo.Publish(notes,memo)).Revision==saved.Revision);
+    Must(await File.ReadAllTextAsync(notes.Blob(saved))==memo.Body);
+    Must((await ContentPreview.Read(notes.Blob(saved),saved,CancellationToken.None)).Text==memo.Body);
+    await Memo.Publish(notes,memo with{Body="修改一",Parent=saved.Revision});
+    await Memo.Publish(notes,memo with{Body="修改二",Parent=saved.Revision});
+    Must(notes.Read().Heads().Length==2);
+    Console.WriteLine("50k note, retry, concurrent edits passed");
     try
     {
         GalleryChecks.Run();
