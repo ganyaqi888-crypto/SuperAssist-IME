@@ -25,7 +25,7 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
     {
         MinWidth = 0, MinHeight = 0, Background = Brushes.Transparent, ClipToBounds = true
     };
-    private readonly TextBox draft = new() { FontSize = 18, MinHeight = 44, MaxLength = 4096 };
+    private readonly TextBox draft = new() { FontSize = 18, MinHeight = 36, MaxLength = 4096 };
     private readonly TextBlock counter = new() { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock prompt = Hint("在这里写一个字");
     private readonly TextBlock placeholder = Hint("选字后在这里组合，也可直接编辑");
@@ -33,22 +33,22 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
     private readonly TextBlock feedback = Hint("");
     private readonly UniformGrid choices = new() { Rows = 1, Columns = PageSize };
     private readonly Button undo = Tool("撤笔", "手写区内按 Ctrl+Z 撤销上一笔");
-    private readonly Button clear = Tool("清空笔迹", "清空手写区，保留组合文字");
+    private readonly Button clear = Tool("清笔迹", "清空手写区，保留组合文字");
     private readonly Button recognize = Tool("识别", "立即识别笔迹");
     private readonly Button more = Tool("换一组", "手写区内按 Page Down 切换候选");
     private readonly Button erase = Tool("退格", "删除选中内容或前一个字");
-    private readonly Button reset = Tool("清空文字", "清空组合文字");
+    private readonly Button reset = Tool("清文字", "清空组合文字");
     private readonly Button copy = Tool("复制", "复制全部组合文字");
     private readonly Button commit = Tool("上屏", "将组合文字发送到原输入框");
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(330) };
     private string[] candidates = [];
     private int page, revision;
-    private bool running, ready, missing, disposed;
+    private bool running, ready, missing, disposed, preserveFocus, canCommit;
     internal event Action<string>? CommitRequested;
 
     private static Button Tool(string text, string help) => new()
     {
-        Content = text, ToolTip = help, MinHeight = 32, Padding = new Thickness(10, 4, 10, 4),
+        Content = text, ToolTip = help, MinHeight = 32, Padding = new Thickness(6, 3, 6, 3),
         Margin = new Thickness(6, 0, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Center
     };
 
@@ -96,9 +96,9 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
             Background = contrast ? SystemColors.WindowBrush : Brushes.White,
             BorderBrush = contrast ? SystemColors.WindowTextBrush : new SolidColorBrush(Color.FromRgb(215, 218, 224)),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(3),
-            MinHeight = 158, Child = paper
+            MinHeight = 132, Child = paper
         };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 9) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Children = { undo, clear, recognize } };
         DockPanel.SetDock(tools, Dock.Right);
         header.Children.Add(tools);
@@ -107,12 +107,12 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
         DockPanel.SetDock(more, Dock.Right);
         strip.Children.Add(more);
         strip.Children.Add(choices);
-        var footer = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var footer = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Children = { erase, reset, copy, commit } };
         DockPanel.SetDock(actions, Dock.Right);
         footer.Children.Add(actions);
         footer.Children.Add(feedback);
-        var grid = new Grid { Margin = new Thickness(12, 10, 12, 12) };
+        var grid = new Grid { Margin = new Thickness(6, 3, 6, 3) };
         void Row(FrameworkElement element, bool stretch = false)
         {
             Grid.SetRow(element, grid.RowDefinitions.Count);
@@ -121,7 +121,7 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
         }
         Row(header);
         Row(sheet, true);
-        Row(new Grid { MinHeight = 46, Margin = new Thickness(0, 9, 0, 9), Children = { strip, message } });
+        Row(new Grid { MinHeight = 40, Margin = new Thickness(0, 4, 0, 4), Children = { strip, message } });
         Row(new Grid { Children = { draft, placeholder } });
         Row(footer);
         Content = new ScrollViewer
@@ -145,21 +145,31 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
         timer.Tick += Tick;
         IsVisibleChanged += (_, _) =>
         {
-            bool canCommit = CommitRequested != null;
-            commit.Visibility = canCommit ? Visibility.Visible : Visibility.Collapsed;
-            copy.Tag = canCommit ? null : "primary";
             if (IsVisible) Schedule(true);
             else { revision++; timer.Stop(); }
         };
+        SetTarget(false, false);
         UpdateDraft();
         Schedule(false);
     }
+
+    internal void SetTarget(bool linked, bool readyToSend)
+    {
+        preserveFocus = linked;
+        canCommit = linked && readyToSend && CommitRequested != null;
+        commit.Visibility = linked ? Visibility.Visible : Visibility.Collapsed;
+        commit.IsEnabled = canCommit && !string.IsNullOrWhiteSpace(draft.Text);
+        copy.Tag = linked ? null : "primary";
+    }
+
+    internal void FocusPad() => pad.Focus();
 
     private void UpdateDraft()
     {
         placeholder.Visibility = draft.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         erase.IsEnabled = reset.IsEnabled = draft.Text.Length != 0;
-        copy.IsEnabled = commit.IsEnabled = !string.IsNullOrWhiteSpace(draft.Text);
+        copy.IsEnabled = !string.IsNullOrWhiteSpace(draft.Text);
+        commit.IsEnabled = canCommit && copy.IsEnabled;
         feedback.Text = "";
     }
 
@@ -326,7 +336,7 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
     {
         // The host can show this tool without activating it. InkCanvas and Button
         // normally request keyboard focus on mouse-down, stealing the IME target.
-        if (e.NewFocus != draft && Window.GetWindow(this) is { IsActive: false })
+        if (preserveFocus && e.NewFocus != draft && Window.GetWindow(this) is { IsActive: false })
             e.Handled = true;
         base.OnPreviewGotKeyboardFocus(e);
     }
@@ -335,7 +345,7 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
     {
         base.OnPreviewKeyDown(e);
         if (disposed || e.Handled) return;
-        if (e.KeyboardDevice.Modifiers == ModifierKeys.Control && e.Key == Key.Enter && CommitRequested != null)
+        if (e.KeyboardDevice.Modifiers == ModifierKeys.Control && e.Key == Key.Enter && canCommit)
         {
             e.Handled = true;
             Commit();
@@ -354,7 +364,13 @@ internal sealed class HandwritingPanel : UserControl, IDisposable
             e.Handled = true;
             return;
         }
-        int slot = e.Key is >= Key.NumPad1 and <= Key.NumPad6 ? e.Key - Key.NumPad1 : e.Key - Key.D1;
+        int slot = e.Key switch
+        {
+            >= Key.NumPad1 and <= Key.NumPad6 => e.Key - Key.NumPad1,
+            >= Key.D1 and <= Key.D6 => e.Key - Key.D1,
+            Key.Enter when pad.IsKeyboardFocusWithin => 0,
+            _ => -1
+        };
         if (slot >= 0 && slot < choices.Children.Count)
         {
             SelectCandidate(slot);

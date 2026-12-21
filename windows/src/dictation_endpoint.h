@@ -14,6 +14,11 @@
 namespace superassist::recovery::dictation {
 inline constexpr UINT probe=WM_APP+0x324;
 inline constexpr UINT commit=WM_APP+0x325;
+// v1 ignores all these messages. Never send partials through v1 commit.
+inline constexpr UINT capability=WM_APP+0x327, beginLive=WM_APP+0x328,
+    preview=WM_APP+0x329, finishLive=WM_APP+0x32a, cancelLive=WM_APP+0x32b,
+    heartbeat=WM_APP+0x32c;
+inline constexpr DWORD liveVersion=0x53410201;
 inline constexpr DWORD limit=8192;
 inline constexpr std::uint32_t max_nonce=0x7fffffffu;
 inline std::uint32_t NextGeneration() noexcept {
@@ -111,7 +116,7 @@ inline bool Trusted(HANDLE process,DWORD pid,const std::filesystem::path& expect
   }
   return true;
 }
-inline bool ReadFrame(HANDLE source,DWORD pid,DWORD nonce,DWORD generation,Frame& result) noexcept {
+inline bool ReadFrame(HANDLE source,DWORD pid,DWORD nonce,DWORD generation,Frame& result,UINT op=commit) noexcept {
   if(!nonce || nonce>max_nonce || !source || !generation || generation>max_nonce)return false;
   wchar_t name[160]{};
   if(swprintf(name,160,L"\\\\.\\pipe\\SuperAssist.Dictation.1127.%lu.%lu.%lu",
@@ -126,7 +131,7 @@ inline bool ReadFrame(HANDLE source,DWORD pid,DWORD nonce,DWORD generation,Frame
       WaitForSingleObject(source,0)!=WAIT_TIMEOUT)return false;
   // Only this endpoint owns the read handle. Read at most the bytes already
   // available and share a single bounded deadline across the header and body.
-  const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(130);
+  const auto end=std::chrono::steady_clock::now()+std::chrono::milliseconds(op==preview?35:130);
   auto receive=[&](void* dst,DWORD left){
     auto p=static_cast<BYTE*>(dst);
     while(left){
@@ -141,8 +146,12 @@ inline bool ReadFrame(HANDLE source,DWORD pid,DWORD nonce,DWORD generation,Frame
     }
     return true;
   };
-  return receive(&result.generation,sizeof(DWORD)) && result.generation==generation &&
-         receive(&result.bytes,sizeof(DWORD)) && result.bytes>0 &&
+  // Bind the command to the trusted pipe. A v1 frame cannot mutate a composition.
+  DWORD header=0;
+  if(!receive(&result.generation,sizeof(DWORD)) || result.generation!=generation ||
+     !receive(&header,sizeof(DWORD)) || (header>>16)!=(op==commit?0:op))return false;
+  result.bytes=header&0xffff;
+  return result.bytes>0 &&
          !(result.bytes%2) && result.bytes<=limit && receive(result.data.data(),result.bytes) &&
          result.valid() && WaitForSingleObject(source,0)==WAIT_TIMEOUT;
 }
@@ -160,7 +169,9 @@ class Endpoint {
   static LRESULT CALLBACK Proc(HWND h,UINT msg,WPARAM w,LPARAM l) noexcept {
     if(msg==WM_CLOSE)return 0;
     auto* p=current_;
-    if(p && p->window_==h && (msg==probe||msg==commit)){
+    if(p && p->window_==h && msg==WM_TIMER && w==1)
+      return p->handler_(p->owner_,msg,w,l);
+    if(p && p->window_==h && (msg==probe||msg==commit||(msg>=capability&&msg<=heartbeat))){
       if(!(InSendMessageEx(nullptr)&ISMEX_SEND))return 0;
       return p->handler_(p->owner_,msg,w,l);
     }
@@ -171,6 +182,8 @@ class Endpoint {
   }
 public:
   Endpoint()=default;
+  bool Watch() noexcept {return window_ && SetTimer(window_,1,1500,nullptr)!=0;}
+  void Unwatch() noexcept {if(window_)KillTimer(window_,1);}
   Endpoint(const Endpoint&)=delete;
   ~Endpoint(){ Stop(); }
   bool Start(void* owner,Handler handler) noexcept {

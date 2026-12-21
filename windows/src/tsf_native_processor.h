@@ -23,6 +23,7 @@
 #include <cstdint>
 
 namespace superassist::recovery {
+namespace dictation {struct Live;}
 class CoreStartup;
 // Constructed only by an isolated host. No registration or activation export.
 class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSink, public ITfCompositionSink, public ITfTextLayoutSink, public ITfThreadMgrEventSink {
@@ -120,7 +121,7 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   using CleanupToken=std::uintptr_t;
   std::array<std::weak_ptr<const CleanupToken>,8> cleanup_pending_{};
   bool QueueAfterPending(ITfContext*) const noexcept;
-  void RequestCleanup(ITfComposition*,ITfContext*,TfClientId,std::wstring);
+  void RequestCleanup(ITfComposition*,ITfContext*,TfClientId,std::wstring,bool voice=false);
   superassist::corewire::Client* core_=nullptr;
   std::unique_ptr<superassist::corewire::PrivatePipeTransport> owned_transport_;
   std::unique_ptr<superassist::corewire::Client> owned_client_;
@@ -170,6 +171,8 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   static LRESULT ToolbarCommand(void*,UINT,WPARAM,LPARAM) noexcept;
   LRESULT OnToolbarCommand(UINT,WPARAM,LPARAM);
   dictation::Endpoint voice_;
+  std::shared_ptr<dictation::Live> live_voice_;
+  void CancelVoice();
   DWORD voice_generation_=dictation::NextGeneration();
   bool voice_busy_=false;
   static LRESULT Voice(void*,UINT,WPARAM,LPARAM) noexcept;

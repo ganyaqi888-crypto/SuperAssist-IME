@@ -44,6 +44,12 @@ try
     try
     {
         var store=new ClipStore(folder.FullName);
+        var data=JsonSerializer.SerializeToUtf8Bytes(new{Entries=Enumerable.Range(1,823)
+            .Select(i=>new{Text=$"历史 {i}",CopiedAt=DateTimeOffset.UtcNow.AddSeconds(-i),Pinned=i==700})});
+        File.WriteAllBytes(Path.Combine(folder.FullName,"history.dat"),ProtectedData.Protect(data,null,DataProtectionScope.CurrentUser));
+        var prior=store.HistoryItems();
+        Check(prior.Length==823 && prior[0].Text=="历史 700","encrypted history and pinned priority");
+        Console.WriteLine("Encrypted history reload passed");
         var settings=ClipSettings.Off with {Enabled=true};
         store.Save(settings);
         using var cert=store.Certificate();
@@ -165,7 +171,7 @@ try
     }
     finally
     {
-        foreach(var leaf in new[]{"settings.dat","identity.dat"}) File.Delete(Path.Combine(folder.FullName,leaf));
+        foreach(var leaf in new[]{"settings.dat","identity.dat","history.dat"}) File.Delete(Path.Combine(folder.FullName,leaf));
         folder.Delete();
     }
 }

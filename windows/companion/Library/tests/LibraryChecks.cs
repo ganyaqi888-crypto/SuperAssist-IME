@@ -27,6 +27,22 @@ try
     var temp=Directory.CreateTempSubdirectory("SuperAssist-Library-");
     try
     {
+        var migrated=Directory.CreateDirectory(Path.Combine(temp.FullName,"migration")).FullName;
+        var space=Guid.NewGuid().ToString("D");
+        File.WriteAllText(Path.Combine(migrated,"space.txt"),space);
+        var encrypted=System.Security.Cryptography.ProtectedData.Protect(
+            JsonSerializer.SerializeToUtf8Bytes(LibraryIndex.Empty,LibraryStore.Json),null,System.Security.Cryptography.DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(Path.Combine(migrated,"index.dat"),encrypted);
+        var original=new LibraryStore(migrated,false);
+        Must(original.Cloud=="ReplyLibrary-v1/"+space+"/");
+        var imported=LibraryItem.New("text","sample",text:"private sample");
+        original.Append(imported);
+        Must(new LibraryStore(migrated,false).Read().History.Single().Revision==imported.Revision);
+        Must(!File.Exists(Path.Combine(migrated,"index.json")));
+        Must(new LibraryStore(migrated,true).Cloud=="ClipboardArchive-v1/main/");
+        File.WriteAllText(Path.Combine(migrated,"space.txt"),"../other");
+        await Reject(()=>Task.FromResult(original.Cloud));
+        Console.WriteLine("Migrated encrypted index, reload and space isolation passed");
         OfficeTests.Test(temp.FullName);
         if(args.Length>0)await PdfTests.Test(temp.FullName,args[0]);
         await BaiduTests.Test(temp.FullName);

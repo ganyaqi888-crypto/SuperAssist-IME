@@ -14,7 +14,7 @@ namespace SuperAssist;
 
 // Android uses the same public application and authorization-code exchange broker.
 // Never pass library contents to the broker. No application secret ships in this client.
-internal sealed class BaiduAccess
+internal sealed partial class BaiduAccess
 {
     internal const string Origin="https://superassist-baidu-auth.ganyaqi888.workers.dev";
     internal const string ClientId="L5Jsv7AuwEydURiJE1dStxIxZZWpFjMd";

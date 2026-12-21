@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging;
 namespace SuperAssist;
 
 internal sealed record ClipSettings(Guid ServerId, bool Enabled, string Address, string? DavBinding,
-    bool Send, bool Receive, ClipGrant[] Devices, ClipGroup? Group=null)
+    bool Send, bool Receive, ClipGrant[] Devices, ClipGroup? Group=null, int Port=48592,bool AutoArchive=false)
 {
     public static ClipSettings Off => new(Guid.NewGuid(),false,"",null,true,true,[]);
     public bool Active => Enabled || DavBinding != null;
@@ -45,6 +45,20 @@ internal sealed class ClipStore(string directory)
             File.Move(temp,target,true);
         }
         finally { File.Delete(temp); }
+    }
+    private sealed record HistoryEntry(string Text,DateTimeOffset CopiedAt,bool Pinned);
+    private sealed record History(HistoryEntry[] Entries);
+    internal ClipText[] HistoryItems()
+    {
+        var path=FileName("history.dat");
+        if(!File.Exists(path))return [];
+        if(new FileInfo(path).Length>64<<20)throw new InvalidDataException();
+        var data=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
+        try{
+            var h=JsonSerializer.Deserialize<History>(data,LibraryStore.Json)??throw new InvalidDataException();
+            return h.Entries.OrderByDescending(x=>x.Pinned).ThenByDescending(x=>x.CopiedAt)
+                .Select(x=>ClipText.Create(x.Text,x.CopiedAt.ToUnixTimeMilliseconds())).OfType<ClipText>().ToArray();
+        }finally{CryptographicOperations.ZeroMemory(data);}
     }
     public ClipSettings Load() => File.Exists(FileName("settings.dat"))
         ? JsonSerializer.Deserialize<ClipSettings>(Read("settings.dat")) ?? throw new InvalidDataException()
@@ -74,7 +88,7 @@ internal sealed class ClipStore(string directory)
 }
 
 internal sealed record ClipPending(Guid PairId, Guid Client, string Name, string Proof, string Code, DateTimeOffset Until);
-internal sealed class ClipLan(ClipStore store, IPAddress address, int port, Func<ClipText?> outbound,
+internal sealed partial class ClipLan(ClipStore store, IPAddress address, int port, Func<ClipText?> outbound,
     Func<ClipText, Func<bool>, Task<bool>> deliver, Action refresh, Action<string> report, bool test=false)
 {
     private readonly object gate = new();
@@ -239,9 +253,19 @@ internal sealed class ClipLan(ClipStore store, IPAddress address, int port, Func
             var state=Settings;
             if(req.Method=="GET"&&req.Path=="/api/status")
             {
-                // Android polls the latest item every two seconds while its keyboard is active.
-                await Respond(ctx,200,new {v=2,connected=true,device_id=dev.Device,push=false,
+                var registered=System.Uri.TryCreate(dev.PushOrigin,UriKind.Absolute,out var remote)&&remote.Host==ip.ToString();
+                await Respond(ctx,200,new {v=2,connected=true,device_id=dev.Device,push=true,
+                    push_pin=registered?dev.PushPin:null,push_port=registered?remote!.Port:0,push_failed=failed.ContainsKey(dev.Device),
                     send_enabled=state.Send,receive_enabled=state.Receive});
+                return;
+            }
+            if(req.Method=="POST" && req.Path=="/api/peer")
+            {
+                if(!req.HasJsonContentType()||req.ContentLength is null or <=0 or >4096){ctx.Response.StatusCode=400;return;}
+                using var doc=await JsonDocument.ParseAsync(req.Body,cancellationToken:ctx.RequestAborted);
+                if(!Register(dev,ip,doc.RootElement)){ctx.Response.StatusCode=400;return;}
+                refresh();
+                await Respond(ctx,200,new {v=2,push=true});
                 return;
             }
             if(req.Path!="/api/clipboard"){ctx.Response.StatusCode=404;return;}

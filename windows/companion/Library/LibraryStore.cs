@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using DP=System.Security.Cryptography.ProtectedData;
+using Scope=System.Security.Cryptography.DataProtectionScope;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -81,13 +83,23 @@ internal sealed class LibraryStore(string root,bool archive)
 {
     internal static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){MaxDepth=16};
     internal bool Archive => archive;
-    internal string Cloud => archive ? "ClipboardArchive-v1/main/" : "ReplyLibrary-v1/main/";
-    private string IndexPath => Path.Combine(root,"index.json");
+    internal string Cloud {
+        get {
+            if(archive)return "ClipboardArchive-v1/main/";
+            var space=Path.Combine(root,"space.txt");
+            if(!File.Exists(space))return "ReplyLibrary-v1/main/";
+            if(!Guid.TryParseExact(File.ReadAllText(space).Trim(),"D",out var id))throw new InvalidDataException("资料空间无效。");
+            return $"ReplyLibrary-v1/{id:D}/";
+        }
+    }
+    private string IndexPath => Path.Combine(root,File.Exists(Path.Combine(root,"index.dat"))?"index.dat":"index.json");
     internal LibraryIndex Read()
     {
         if(!File.Exists(IndexPath)) return LibraryIndex.Empty;
         if(new FileInfo(IndexPath).Length>64<<20) throw new InvalidDataException("索引过大。");
-        var state=JsonSerializer.Deserialize<LibraryIndex>(File.ReadAllBytes(IndexPath),Json) ?? throw new InvalidDataException();
+        var data=File.ReadAllBytes(IndexPath);
+        if(IndexPath.EndsWith(".dat",StringComparison.Ordinal))data=DP.Unprotect(data,null,Scope.CurrentUser);
+        var state=JsonSerializer.Deserialize<LibraryIndex>(data,Json) ?? throw new InvalidDataException();
         foreach(var item in state.History) item.Check();
         return state;
     }
@@ -100,7 +112,7 @@ internal sealed class LibraryStore(string root,bool archive)
         string temp=IndexPath+"."+LibraryItem.Uuid();
         try
         {
-            File.WriteAllBytes(temp,bytes);
+            File.WriteAllBytes(temp,IndexPath.EndsWith(".dat",StringComparison.Ordinal)?DP.Protect(bytes,null,Scope.CurrentUser):bytes);
             File.Move(temp,IndexPath,true);
         }
         finally {File.Delete(temp);}

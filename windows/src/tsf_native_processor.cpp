@@ -183,16 +183,21 @@ class CleanupEdit final : public ITfEditSession {
   STDMETHODIMP_(ULONG) Release() override{ULONG n=--refs_;if(!n)delete this;return n;}
   STDMETHODIMP DoEditSession(TfEditCookie cookie) override{
     if(executed_.exchange(true))return S_FALSE;
-    const auto status=EraseOwnPreedit(composition_,cookie,expected_);
+    const auto status=
+#ifdef SUPERASSIST_DESKTOP
+      voice_?dictation::EraseLive(composition_,cookie,expected_):
+#endif
+      EraseOwnPreedit(composition_,cookie,expected_);
     const auto ended=composition_->EndComposition(cookie);
     pending_.reset();
     return FAILED(status)?status:ended;
   }
   static void Request(NativeProcessor* owner,ITfComposition* composition,
                       ITfContext* context,TfClientId id,std::wstring text,
-                      std::shared_ptr<const std::uintptr_t> pending){
+                      std::shared_ptr<const std::uintptr_t> pending,bool voice){
     auto* edit=new(std::nothrow) CleanupEdit(owner,composition,std::move(text),std::move(pending));
     if(!edit)return;
+    edit->voice_=voice;
     HRESULT result=E_FAIL;
     auto hr=context->RequestEditSession(id,edit,TF_ES_SYNC|TF_ES_READWRITE,&result);
     if(!edit->executed_.load() && (FAILED(hr) || FAILED(result))){
@@ -204,6 +209,7 @@ class CleanupEdit final : public ITfEditSession {
   ~CleanupEdit(){composition_->Release();owner_->Release();}
   std::atomic<ULONG> refs_{1};
   std::atomic<bool> executed_{false};
+  bool voice_=false;
   NativeProcessor* owner_;
   ITfComposition* composition_;
   std::wstring expected_;
@@ -301,7 +307,10 @@ LRESULT NativeProcessor::Voice(void* self,UINT msg,WPARAM w,LPARAM l) noexcept {
   p->voice_busy_=true;
   LRESULT result=0;
   try{ result=p->OnVoice(msg,w,l); }
-  catch(...){ result=msg==dictation::commit?2:0; }
+  catch(...){
+    try{if(p->live_voice_)p->CancelVoice();}catch(...){}
+    result=(msg==dictation::commit || msg==dictation::finishLive)?2:0;
+  }
   p->voice_busy_=false;
   p->Release();
   return result;
@@ -604,18 +613,42 @@ bool NativeProcessor::VoiceReady(void* owner,ITfContext* ctx,DWORD generation) n
   auto allowed=[&]{
     return p && p->key_sink_advised_ && p->manager_ && ctx && p->focus_==ctx &&
            generation && p->voice_generation_==generation && p->preedit_.empty() &&
-           p->candidates_.empty() && !p->composition_ && p->pending_commits_.use_count()<=1;
+           p->candidates_.empty() && !p->composition_ && !p->QueueAfterPending(ctx) &&
+           (!p->live_voice_ || (p->live_voice_->context==ctx && p->live_voice_->window==InputWindow()));
   };
   return allowed() && dictation::Foreground(ctx) && allowed();
 }
+void NativeProcessor::CancelVoice(){
+  auto live=std::move(live_voice_);
+  voice_generation_=dictation::NextGeneration();
+  if(!live)return;
+  voice_.Unwatch();
+  // Reentrant focus loss inside SetText is handled after the write returns.
+  if(!live->editing && !live->terminated && !live->ended && live->composition.p)
+    RequestCleanup(live->composition.p,live->context,client_id_,std::move(live->expected),true);
+}
 LRESULT NativeProcessor::OnVoice(UINT msg,WPARAM w,LPARAM l){
   using namespace dictation;
+  if(msg==WM_TIMER){
+    auto live=live_voice_;
+    if(live && (GetTickCount64()-live->touched>12000 || !VoiceReady(this,live->context,voice_generation_))
+       && live==live_voice_)CancelVoice();
+    return 0;
+  }
+  if(msg==capability && !w)return liveVersion;
   if(l<=0 || static_cast<ULONG_PTR>(l)>MAXDWORD ||
-     (msg==probe ? w!=0 : (msg!=commit || !w || w>max_nonce)) || !focus_)return 0;
+     (msg==probe ? w!=0 : (!w || w>max_nonce)) || !focus_)return 0;
   const auto pid=static_cast<DWORD>(l);
   Handle source(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,pid));
   if(!Trusted(source.h,pid,SettingsImage()) || !focus_)return 0;
   const auto token=voice_generation_;
+  if(msg==cancelLive){
+    if(token!=w || !live_voice_ || live_voice_->pid!=pid)return 0;
+    CancelVoice();
+    return 1;
+  }
+  if(live_voice_ && (pid!=live_voice_->pid || msg==probe || msg==commit || msg==beginLive))return 0;
+  if((msg==heartbeat || msg==beginLive) && w!=token)return 0;
   auto* ctx=focus_;
   ctx->AddRef();
   struct Scoped { ITfContext* ctx; ~Scoped(){ctx->Release();} } release{ctx};
@@ -623,6 +656,35 @@ LRESULT NativeProcessor::OnVoice(UINT msg,WPARAM w,LPARAM l){
   if(msg==probe){
     return SyncEdit::Run(ctx,client_id_,token,nullptr,this,&VoiceReady)==1 &&
            VoiceReady(this,ctx,token) ? token : 0;
+  }
+  if(msg!=commit){
+    if(msg==beginLive){
+      auto window=InputWindow();
+      if(!window)return 0;
+      auto fresh=std::make_shared<Live>(pid,window,ctx,this);
+      if(!VoiceReady(this,ctx,token) || !voice_.Watch())return 0;
+      live_voice_=std::move(fresh);
+    }
+    auto live=live_voice_;
+    if(!live)return 0;
+    Frame frame;
+    const bool writing=msg==preview || msg==finishLive;
+    if(writing && !ReadFrame(source.h,pid,static_cast<DWORD>(w),token,frame,msg))return 0;
+    if(!writing && msg!=heartbeat && msg!=beginLive)return 0;
+    const auto client=client_id_;
+    live->editing=true;
+    const int result=SyncEdit::Run(ctx,client,token,writing?&frame:nullptr,this,&VoiceReady,live.get(),msg);
+    live->editing=false;
+    if(live!=live_voice_){
+      if(!live->terminated && !live->ended && live->composition.p)
+        RequestCleanup(live->composition.p,ctx,client,std::move(live->expected),true);
+      return live->ended?2:0;
+    }
+    if(result!=1 || msg==finishLive){
+      if(writing){ForgetToken();correction_.Clear();private_lead_=true;}
+      CancelVoice();
+    }else live->touched=GetTickCount64();
+    return result;
   }
   Frame request;
   if(!ReadFrame(source.h,pid,static_cast<DWORD>(w),token,request))return 0;
@@ -714,7 +776,7 @@ bool NativeProcessor::QueueAfterPending(ITfContext* context) const noexcept {
   return false;
 }
 void NativeProcessor::RequestCleanup(ITfComposition* composition,ITfContext* context,
-                                     TfClientId client,std::wstring text){
+                                     TfClientId client,std::wstring text,bool voice){
   if(writing_preedit_ && writing_preedit_->composition==composition){
     writing_preedit_->detached=true;
     writing_preedit_->prior=std::move(text);
@@ -727,7 +789,7 @@ void NativeProcessor::RequestCleanup(ITfComposition* composition,ITfContext* con
     catch(...){ /* The ordinary bounded cleanup is still required. */ }
     break;
   }
-  CleanupEdit::Request(this,composition,context,client,std::move(text),std::move(marker));
+  CleanupEdit::Request(this,composition,context,client,std::move(text),std::move(marker),voice);
 }
 #ifdef SUPERASSIST_DESKTOP
 #include "spelling_recovery.h"
@@ -854,7 +916,7 @@ void NativeProcessor::LoseFocus(){
   local_kind_=kLocalNone;local_code_.clear();local_all_.clear();local_page_=0;local_highlight_=0;
   prediction_commit_pending_=false;
   shift_tap_=false;shift_claimed_=false;
-  voice_generation_=dictation::NextGeneration();
+  CancelVoice();
 #endif
   // Detach prior state before calling the host. Synchronous TSF callbacks
   // must never act on pending edits of the document being left.
@@ -915,7 +977,7 @@ void NativeProcessor::RefreshFocusForDocument(ITfDocumentMgr* doc,bool confirm_s
     if(same){
       // A fresh voice request and fresh evidence for learning are required
       // even when the active composition itself can safely survive.
-      voice_generation_=dictation::NextGeneration();
+      CancelVoice();
       ForgetToken();correction_.Clear();shift_tap_=false;shift_claimed_=false;
       return;
     }
@@ -984,6 +1046,10 @@ STDMETHODIMP NativeProcessor::OnTestKeyDown(ITfContext* context,WPARAM key,LPARA
   *eaten=FALSE;
   if(!context||!SameComObject(context,focus_))return S_OK;
 #ifdef SUPERASSIST_DESKTOP
+  if(live_voice_){
+    CancelVoice();
+    if(!SameComObject(context,focus_))return S_OK;
+  }
   try{ intel::Store::Get().tick(); }catch(...){}
 #if defined(SUPERASSIST_ENABLE_CONFIRMED_HABITS) || defined(SUPERASSIST_HABIT_TEST_ONLY)
   if(CloudHotkey(key,false)){*eaten=TRUE;return S_OK;}
@@ -1084,6 +1150,10 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
   const bool current=context&&SameComObject(context,focus_);
   if(!current)return S_OK;
 #ifdef SUPERASSIST_DESKTOP
+  if(live_voice_){
+    CancelVoice();
+    if(!SameComObject(context,focus_))return S_OK;
+  }
 #if defined(SUPERASSIST_ENABLE_CONFIRMED_HABITS) || defined(SUPERASSIST_HABIT_TEST_ONLY)
   if(CloudHotkey(key,true)){*eaten=TRUE;return S_OK;}
 #endif
@@ -1644,6 +1714,17 @@ STDMETHODIMP NativeProcessor::OnKeyUp(ITfContext* context,WPARAM key,LPARAM,BOOL
 }
 STDMETHODIMP NativeProcessor::OnPreservedKey(ITfContext*,REFGUID,BOOL* eaten){if(!eaten)return E_POINTER;*eaten=FALSE;return S_OK;}
 STDMETHODIMP NativeProcessor::OnCompositionTerminated(TfEditCookie cookie,ITfComposition* ended){
+#ifdef SUPERASSIST_DESKTOP
+  if(ended && live_voice_ && live_voice_->composition.p==ended){
+    auto live=live_voice_;
+    if(!live->ended){
+      live->terminated=true;
+      CancelVoice();
+      (void)dictation::EraseLive(ended,cookie,live->expected);
+    }
+    return S_OK;
+  }
+#endif
   HidePrediction();
   if(ended && composition_==ended){
     composition_=nullptr;
@@ -1685,7 +1766,7 @@ void NativeProcessor::RejectSensitiveEdit(ITfContext* context,unsigned long long
   CloudInvalidate();cloud_context_.clear();intel_prev_.clear();intel_prev_until_=0;
 #endif
 #ifdef SUPERASSIST_DESKTOP
-  voice_generation_=dictation::NextGeneration();
+  CancelVoice();
   shift_tap_=false;shift_claimed_=false;punctuation_=0;
 #endif
   if(!composition_ && preedit_.empty() && !nonce_ && pending_commits_.use_count()<=1)return;

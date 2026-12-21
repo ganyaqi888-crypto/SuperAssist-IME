@@ -76,7 +76,8 @@ internal static class Studio
         var area=SystemParameters.WorkArea;
         window.Title=name+" · 超级助手输入法";
         window.Width=Math.Min(width,area.Width);window.Height=Math.Min(height,area.Height);
-        window.MinWidth=Math.Min(405,area.Width);window.MinHeight=Math.Min(310,area.Height);
+        bool compact=width<=410;
+        window.MinWidth=Math.Min(compact?width:405,area.Width);window.MinHeight=Math.Min(310,area.Height);
         window.WindowStartupLocation=WindowStartupLocation.CenterScreen;
         window.FontFamily=new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI");window.FontSize=14;
         var surface=new DockPanel{LastChildFill=true,Background=SystemColors.WindowBrush};
@@ -84,18 +85,18 @@ internal static class Studio
             surface.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/SuperAssist.Settings;component/Studio.xaml",UriKind.Relative)});
             surface.Background=Paint("#F5F5F7"); window.Foreground=Paint("#1D1D1F");
         }
-        var top=new DockPanel{Margin=new Thickness(18,14,20,12)};
+        var top=new DockPanel{Margin=compact?new Thickness(12,5,12,5):new Thickness(18,14,20,12)};
         var pin=new CheckBox{Content="置顶",VerticalAlignment=VerticalAlignment.Center};
         pin.Click+=(_,_)=>window.Topmost=pin.IsChecked==true;
         DockPanel.SetDock(pin,Dock.Right);top.Children.Add(pin);
-        top.Children.Add(new Border{Width=40,Height=40,CornerRadius=new CornerRadius(12),Background=Paint("#E4F0FF"),
+        top.Children.Add(new Border{Width=compact?28:40,Height=compact?28:40,CornerRadius=new CornerRadius(12),Background=Paint("#E4F0FF"),
             Margin=new Thickness(0,0,12,0),Child=new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),
             FontSize=20,Foreground=Paint("#0071E3"),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}});
         top.Children.Add(new StackPanel{Children={
-            new TextBlock{Text=name,FontSize=18,FontWeight=FontWeights.SemiBold},
-            new TextBlock{Text=caption,FontSize=12,Margin=new Thickness(0,2,0,0),TextWrapping=TextWrapping.Wrap,Foreground=SystemParameters.HighContrast?SystemColors.WindowTextBrush:Paint("#565B66")}}});
+            new TextBlock{Text=name,Margin=new Thickness(0,compact?3:0,0,0),FontSize=compact?15:18,FontWeight=FontWeights.SemiBold},
+            new TextBlock{Visibility=compact?Visibility.Collapsed:Visibility.Visible,Text=caption,FontSize=12,Margin=new Thickness(0,2,0,0),TextWrapping=TextWrapping.Wrap,Foreground=SystemParameters.HighContrast?SystemColors.WindowTextBrush:Paint("#565B66")}}});
         DockPanel.SetDock(top,Dock.Top);surface.Children.Add(top);
-        surface.Children.Add(new Border{Margin=new Thickness(12,0,12,12),Background=SystemColors.WindowBrush,CornerRadius=new CornerRadius(12),Padding=new Thickness(4),Child=content});
+        surface.Children.Add(new Border{Margin=compact?new Thickness(7,0,7,7):new Thickness(12,0,12,12),Background=SystemColors.WindowBrush,CornerRadius=new CornerRadius(12),Padding=new Thickness(4),Child=content});
         window.IsVisibleChanged+=(_,_)=>{
             if(!window.IsVisible||SystemParameters.HighContrast||!SystemParameters.ClientAreaAnimation)return;
             var ease=new CubicEase{EasingMode=EasingMode.EaseOut};
@@ -137,8 +138,10 @@ internal sealed class DeskWindow : Window, IDisposable
     readonly HandwritingPanel ink=new();
     BarTarget inkTarget;
     uint inkToken;
+    int inkSession;
     bool inserting;
-    TextBlock inkNotice=new(){Text="按住鼠标左键书写，点候选组字",FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(14,2,8,4)};
+    readonly TextBlock inkNotice=new(){FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(14,2,8,4),
+        Foreground=SystemParameters.HighContrast?SystemColors.WindowTextBrush:Studio.Paint("#565B66")};
 
     public DeskWindow()
     {
@@ -153,20 +156,23 @@ internal sealed class DeskWindow : Window, IDisposable
             Lifecycle(win);
             tools.Add(id,win);Item(title,id);
         }
-        Register("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translation,600,638);
-        Register("clipboard","剪贴板","\uE77F","本次会话的文字记录  ·  双击复制",clipboard,554,540);
-        Register("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,660,615);
+        Register("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translation,410,430);
+        Register("clipboard","剪贴板","\uE77F","本次会话的文字记录  ·  双击复制",clipboard,364,360);
+        Register("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
         Register("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,570,495);
         Register("ocr","图片识字","\uE722","提取图片文字，支持转到翻译",scan,620,560);
         var paper=Studio.InkHost(ink,inkNotice);
-        Register("ink","鼠标手写","\uEDC6","本机识别  ·  选择候选后可继续书写",paper,540,590);
+        clipboard.CaptureAttachment=library.CaptureAttachment;
+        Register("ink","鼠标手写","\uEDC6","简体中文  ·  本机识别",paper,370,422);
         var handwriting=tools["ink"];
-        handwriting.ShowActivated=false;
         handwriting.SourceInitialized+=(_,_)=>{
-            var source=(HwndSource)PresentationSource.FromVisual(handwriting);
-            source.AddHook(KeepWritingFocus);
+            var handle=new WindowInteropHelper(handwriting).Handle;
+            HwndSource.FromHwnd(handle)?.AddHook(KeepWritingFocus);
         };
-        handwriting.IsVisibleChanged+=(_,_)=>{if(!handwriting.IsVisible){inkToken=0;inkTarget=default;}};
+        handwriting.IsVisibleChanged+=(_,_)=>{if(!handwriting.IsVisible)ReleaseInkTarget();};
+        handwriting.Activated+=(_,_)=>{
+            if(inkTarget.Active)ReleaseInkTarget();
+        };
         ink.CommitRequested+=InsertInk;
         clipboard.AttachmentsRequested+=()=>OpenTool("archive");
         scan.Translate+=Translate;voice.Recognized+=Translate;
@@ -201,51 +207,95 @@ internal sealed class DeskWindow : Window, IDisposable
         w.Closing+=(_,e)=>{if(!exiting){e.Cancel=true;w.Hide();}};
         w.KeyDown+=(_,e)=>{if(e.Key==Key.Escape&&!e.Handled)w.Hide();};
     }
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPos(nint hwnd,nint after,int x,int y,int width,int height,uint flags);
+
+    void ReleaseInkTarget(string notice="可独立手写，复制后粘贴到输入框。")
+    {
+        ++inkSession;
+        inkTarget=default;
+        inkToken=0;
+        ink.SetTarget(false,false);
+        inkNotice.Text=notice;
+    }
     nint KeepWritingFocus(nint hwnd,int msg,nint wp,nint lp,ref bool handled)
     {
-        // MA_NOACTIVATE permits pen input without taking focus from the destination.
-        if(msg!=0x21||inkToken==0||BarTarget.Poll(out _)!=inkTarget)return 0;
+        // Protect the destination even on the first stroke while Probe is pending.
+        if(msg!=0x21||!inkTarget.Active||BarTarget.Poll(out _)!=inkTarget)return 0;
         handled=true;
-        return 3;
+        return 3; // MA_NOACTIVATE
     }
-    async void OpenInk()
+    void OpenInk()
     {
         var w=tools["ink"];
-        if(inserting)return;
         var target=BarTarget.Poll(out _);
-        inkToken=0;
-        inkTarget=target;
-        inkNotice.Text="复制组合文字后，可在目标应用中粘贴。";
-        if(w.WindowState==WindowState.Minimized)w.WindowState=WindowState.Normal;
-        if(!w.IsVisible)w.Show();
-        if(!target.Active){w.Activate();return;}
+        var linked=target.Active && target.Voice!=0 && target.Window!=new WindowInteropHelper(w).Handle;
+        ReleaseInkTarget();
+        if(linked){
+            inkTarget=target;
+            ink.SetTarget(true,false);
+            inkNotice.Text="正在确认原输入框…";
+        }
+        int session=inkSession;
+        if(w.WindowState==WindowState.Minimized || (linked&&!w.IsVisible&&w.WindowState==WindowState.Maximized))
+            w.WindowState=WindowState.Normal;
+        if(!w.IsVisible){
+            w.ShowActivated=!linked;
+            w.Show();
+        }
+        // Show() alone leaves an inactive or already visible tool behind the editor.
+        // Raise only our own window without changing the user's pin or keyboard focus.
+        const uint noMoveSizeActivate=0x0002|0x0001|0x0010;
+        if(!SetWindowPos(new WindowInteropHelper(w).Handle,w.Topmost?-1:0,0,0,0,0,noMoveSizeActivate)){
+            ReleaseInkTarget();
+            linked=false;
+        }
+        if(!linked){
+            if(w.Activate())ink.FocusPad();
+            return;
+        }
+        if(session==inkSession)_=ProbeInk(target,session,false);
+    }
+    async Task ProbeInk(BarTarget target,int session,bool sent)
+    {
         uint generation;
         try{ generation=await Task.Run(target.Probe); }
-        catch{return;}
-        if(!w.IsVisible||target!=inkTarget||target!=BarTarget.Poll(out _)||generation==0)return;
+        catch{generation=0;}
+        var w=tools["ink"];
+        if(session!=inkSession||!w.IsVisible)return;
+        bool current=target==BarTarget.Poll(out _);
+        if(!current||generation==0){
+            ReleaseInkTarget(sent?"已上屏。再次点击「写」可连接输入框。":"未连接输入框，可复制后粘贴。");
+            if(current&&!sent&&w.Activate())ink.FocusPad();
+            return;
+        }
         inkToken=generation;
-        inkNotice.Text="点「上屏」写入原输入框。切换窗口后请重新打开手写或复制。";
+        ink.SetTarget(true,true);
+        inkNotice.Text=sent?"已上屏，可继续书写。":"点「上屏」写入原输入框。切换后请重开手写。";
     }
     async void InsertInk(string text)
     {
         if(inserting)return;
+        int session=inkSession;
         var target=inkTarget;
         var token=inkToken;
         if(token==0||target!=BarTarget.Poll(out _)||text.Length>4096){
-            inkNotice.Text="没有可用的原输入框，请复制后粘贴。";return;
+            ReleaseInkTarget("原输入框已失效，请复制或再点「写」。");return;
         }
         inserting=true;
+        inkToken=0;
+        ink.SetTarget(true,false);
+        inkNotice.Text="正在写入…";
+        bool ok;
         try{
-            bool ok=await Task.Run(()=>target.Commit(token,text,CancellationToken.None));
-            inkToken=0;
-            if(!ok){inkNotice.Text="未确认写入，请先检查原输入框。";return;}
-            ink.Confirm(text);
-            uint next=await Task.Run(target.Probe);
-            if(tools["ink"].IsVisible&&target==inkTarget&&target==BarTarget.Poll(out _))inkToken=next;
-            inkNotice.Text=inkToken==0?"已上屏，请重新打开手写以锁定输入框。":"已上屏，可继续书写。";
+            ok=await Task.Run(()=>target.Commit(token,text,CancellationToken.None));
         }
-        catch{inkToken=0;inkNotice.Text="未确认写入，请先检查原输入框。";}
+        catch{ok=false;}
         finally{inserting=false;}
+        if(session!=inkSession)return;
+        if(!ok){ReleaseInkTarget("未确认写入，请先检查原输入框。");return;}
+        ink.Confirm(text);
+        await ProbeInk(target,session,true);
     }
     public void OpenTool(string id)
     {

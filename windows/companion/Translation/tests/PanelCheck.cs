@@ -28,17 +28,27 @@ internal static class PanelCheck
 
     private static void CheckTranslationLayout(TranslationPanel panel)
     {
-        var size = new Size(550, 520);
-        panel.Measure(size);
-        panel.Arrange(new Rect(size));
-        panel.UpdateLayout();
-        var input = Children<TextBox>(panel).Single(t => t.AcceptsReturn && !t.IsReadOnly);
-        var output = Children<TextBox>(panel).Single(t => t.IsReadOnly);
-        if (((ScrollViewer)panel.Content).ScrollableHeight > 1 ||
-            input.TranslatePoint(new Point(0, input.ActualHeight), panel).Y >= output.TranslatePoint(new Point(), panel).Y ||
-            Math.Min(input.ActualHeight, output.ActualHeight) < 50 ||
-            Math.Min(input.ActualWidth, output.ActualWidth) < 480)
-            throw new InvalidDataException("Translation editors must fit above and below the actions.");
+        foreach(var size in new[]{new Size(370,330),new Size(550,520),new Size(370,330)})
+        {
+            panel.Measure(size);
+            panel.Arrange(new Rect(size));
+            panel.UpdateLayout();
+            if (panel.Content is ScrollViewer) throw new InvalidDataException("No page scroll around editors.");
+            if (Children<Expander>(panel).Single().IsExpanded)
+            {
+                var back = Children<Button>(panel).Single(b => Equals(b.Content,"返回翻译"));
+                if (back.ActualWidth < 40 || back.TranslatePoint(new Point(0,back.ActualHeight),panel).Y > size.Height+1)
+                    throw new InvalidDataException("AI settings must fit the compact card.");
+                continue;
+            }
+            var input = Children<TextBox>(panel).Single(t => t.AcceptsReturn && !t.IsReadOnly);
+            var output = Children<TextBox>(panel).Single(t => t.IsReadOnly);
+            if (input.TranslatePoint(new Point(0, input.ActualHeight), panel).Y >= output.TranslatePoint(new Point(), panel).Y ||
+                output.TranslatePoint(new Point(0,output.ActualHeight),panel).Y > size.Height+1 ||
+                Math.Min(input.ActualHeight, output.ActualHeight) < 50 ||
+                Math.Min(input.ActualWidth, output.ActualWidth) < size.Width-4)
+                throw new InvalidDataException("Translation editors must fit above and below the actions.");
+        }
     }
 
     private static void CheckProfiles(string models)

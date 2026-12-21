@@ -13,7 +13,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 using System.Windows.Interop;
@@ -27,15 +26,16 @@ namespace SuperAssist;
 public sealed class ClipboardPanel : UserControl, IDisposable
 {
     internal event Action? AttachmentsRequested;
+    internal Action<string[],BitmapSource?>? CaptureAttachment {get;set;}
     private readonly bool demo;
-    private const int Port=48592;
+    private ClipText[] imported=[];
     private readonly ClipStore store=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SuperAssist","Clipboard"));
     private ClipSettings cfg=ClipSettings.Off;
     private ClipOrder order=new();
     private ClipText? outbound;
     private readonly List<ClipText> entries=[];
     private readonly CheckBox lan=new(){Content="局域网文字同步"};
-    private readonly CheckBox dav=new(){Content="跨网络 WebDAV"};
+    private readonly CheckBox dav=new(){Content="跨网文字 · WebDAV"};
     private readonly PasswordBox code=new(){MinHeight=32,Padding=new Thickness(7,4,7,4),VerticalContentAlignment=VerticalAlignment.Center,Width=182,MaxLength=4096};
     private DateTime? showingGroup;
     private readonly CheckBox send=new(){Content="发送电脑文字"};
@@ -43,8 +43,8 @@ public sealed class ClipboardPanel : UserControl, IDisposable
     private readonly ComboBox network=new(){MinWidth=145};
     private readonly ComboBox paired=new(){Width=190};
     private readonly ListBox history=new(){BorderThickness=new Thickness(0),Background=Brushes.Transparent,HorizontalContentAlignment=HorizontalAlignment.Stretch};
-    private readonly TextBox filter=new(){ToolTip="搜索本次会话的文字  (Ctrl+F)"};
-    private readonly Image qr=new(){Width=228,Height=228,Visibility=Visibility.Collapsed};
+    private readonly TextBox filter=new(){ToolTip="搜索全部文字记录  (Ctrl+F)"};
+    private readonly Image qr=new(){Width=171,Height=171,Visibility=Visibility.Collapsed};
     private readonly TextBlock status=Label("");
     private readonly TextBlock connection=Label("");
     private readonly TextBlock fileStatus=Label("附件直传已关闭");
@@ -52,7 +52,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
     private readonly TextBlock count=Label("");
     private readonly TextBlock emptyTitle=Label("");
     private readonly TextBlock emptyHint=Label("");
-    private readonly StackPanel empty=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,10,10)};
+    private readonly StackPanel empty=new(){VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,0,8,4)};
     private readonly DockPanel main=new();
     private readonly DockPanel settings=new(){Visibility=Visibility.Collapsed};
     private readonly ScrollViewer pairing=new(){Visibility=Visibility.Collapsed,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -73,7 +73,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
     private static TextBlock Hint(string text)=>new(){Text=text,FontSize=12,Foreground=Muted,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,4,7)};
     private Button ButtonFor(string title,Action action,bool primary=false)
     {
-        var button=new Button{Content=title,Padding=new Thickness(11,5,11,5),Tag=primary?"primary":null};
+        var button=new Button{Content=title,Padding=new Thickness(9,4,9,4),MinHeight=30,Tag=primary?"primary":null};
         if(!demo)button.Click+=(_,_)=>action();
         return button;
     }
@@ -122,14 +122,11 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         status.Style=new Style(typeof(TextBlock)){Triggers={
             new Trigger{Property=TextBlock.TextProperty,Value="",Setters={new Setter(VisibilityProperty,Visibility.Collapsed)}}}};
         AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
-        var root=new DockPanel{MinHeight=308};
+        var root=new DockPanel();
         DockPanel.SetDock(status,Dock.Bottom);
         root.Children.Add(status);
         root.Children.Add(new Grid{Children={main,settings,pairing}});
-        var viewport=new ScrollViewer{Content=root,Margin=new Thickness(12,10,12,10),
-            VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Focusable=false};
-        root.SetBinding(HeightProperty,new Binding(nameof(ActualHeight)){Source=viewport});
-        Content=viewport;
+        Content=root;
         DisplayHistory();
         if(demo){Populate();IsHitTestVisible=false;return;}
 
@@ -149,11 +146,20 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         RefreshNetworks();
         Populate();
         Start();
+        if(cfg.AutoArchive && BaiduAccess.ActiveIdentity.Length==64)StartArchive();
+        _=LoadHistory();
+    }
+    private async Task LoadHistory()
+    {
+        try{
+            imported=await Task.Run(store.HistoryItems);
+            if(!disposed)DisplayHistory();
+        }catch{status.Text="旧文字记录暂时无法读取，原文件已保留。";}
     }
     private void BuildHistory()
     {
         AutomationProperties.SetName(filter,"搜索剪贴板记录");
-        AutomationProperties.SetName(history,"本次会话的文字记录");
+        AutomationProperties.SetName(history,"文字记录");
         ScrollViewer.SetHorizontalScrollBarVisibility(history,ScrollBarVisibility.Disabled);
         filter.Padding=new Thickness(32,6,9,6);
         var icon=new TextBlock{Text="\uE721",FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=14,Foreground=Muted,
@@ -162,7 +168,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         hint.Foreground=Muted;hint.Margin=new Thickness(34,0,0,0);hint.IsHitTestVisible=false;
         filter.TextChanged+=(_,_)=>hint.Visibility=filter.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         var search=Bar(new Grid{Children={filter,icon,hint}},copy);
-        search.Margin=new Thickness(0,0,0,12);
+        search.Margin=new Thickness(0,0,0,8);
         DockPanel.SetDock(search,Dock.Top);
         main.Children.Add(search);
 
@@ -172,7 +178,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         var attachments=ButtonFor("附件",()=>AttachmentsRequested?.Invoke());
         attachments.ToolTip="打开资料库的附件剪贴板";
         var footer=Bar(summary,pause,attachments,configure);
-        footer.Margin=new Thickness(0,12,0,0);
+        footer.Margin=new Thickness(0,8,0,0);
         DockPanel.SetDock(footer,Dock.Bottom);
         main.Children.Add(footer);
 
@@ -183,7 +189,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         clear.MinHeight=reset.MinHeight=26;
         clear.Padding=reset.Padding=new Thickness(7,2,7,2);
         var header=Bar(count,clear,reset);
-        header.Margin=new Thickness(12,8,9,4);
+        header.Margin=new Thickness(10,4,5,0);
         header.MinHeight=26;
         DockPanel.SetDock(header,Dock.Top);
         var accent=SystemParameters.HighContrast?SystemColors.WindowTextBrush:new SolidColorBrush(Color.FromRgb(0,113,227));
@@ -197,13 +203,16 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         Stroke("M31,9 H57 Q62,9 62,14 V49 Q62,54 57,54 H31 Q26,54 26,49 V14 Q26,9 31,9 Z",accent,paper);
         Stroke("M38,6 H50 Q52,6 52,8 V12 Q52,14 50,14 H38 Q36,14 36,12 V8 Q36,6 38,6 Z",accent,tint);
         Stroke("M34,25 H54 M34,33 H54 M34,41 H46",accent);
-        empty.Children.Add(art);
-        emptyTitle.FontSize=16;emptyTitle.FontWeight=FontWeights.SemiBold;
-        emptyTitle.Margin=new Thickness(0,12,0,5);
+        var emblem=new Viewbox{Height=36,Child=art};
+        empty.Children.Add(emblem);
+        emptyTitle.FontSize=15;emptyTitle.FontWeight=FontWeights.SemiBold;
+        emptyTitle.Margin=new Thickness(0,4,0,3);
         emptyTitle.TextAlignment=emptyHint.TextAlignment=TextAlignment.Center;
-        emptyHint.FontSize=13;emptyHint.Foreground=Muted;
+        emptyHint.FontSize=12;emptyHint.Foreground=Muted;
         empty.Children.Add(emptyTitle);empty.Children.Add(emptyHint);
-        var list=new DockPanel{Children={header,new Grid{Children={history,empty}}}};
+        var body=new Grid{Children={history,empty}};
+        body.SizeChanged+=(_,e)=>emblem.Visibility=e.NewSize.Height<100?Visibility.Collapsed:Visibility.Visible;
+        var list=new DockPanel{Children={header,body}};
         main.Children.Add(new Border{CornerRadius=new CornerRadius(12),Child=list,Padding=new Thickness(2),
             Background=SystemParameters.HighContrast?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(246,247,249)),
             BorderThickness=new Thickness(1),BorderBrush=SystemParameters.HighContrast?SystemColors.WindowTextBrush:new SolidColorBrush(Color.FromRgb(232,234,238))});
@@ -216,7 +225,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         var heading=Label("配对与同步");
         heading.TextWrapping=TextWrapping.NoWrap;heading.TextTrimming=TextTrimming.CharacterEllipsis;
         heading.FontWeight=FontWeights.SemiBold;
-        var bar=Bar(heading,ButtonFor("返回记录",()=>ShowSettings(false)),ButtonFor("暂停全部",Pause),ButtonFor("应用设置",Apply,true));
+        var bar=Bar(heading,ButtonFor("返回",()=>ShowSettings(false)),ButtonFor("暂停全部",Pause),ButtonFor("应用",Apply,true));
         bar.Margin=new Thickness(0,0,0,8);
         DockPanel.SetDock(bar,Dock.Top);
         settings.Children.Add(bar);
@@ -229,11 +238,11 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         panel.Children.Add(Hint("应用设置后，用手机的「剪贴板同步」扫码，或在附近的电脑中选择本机。"));
         panel.Children.Add(Row(dav,Label("网盘同步码"),code));
         panel.Children.Add(Row(ButtonFor("显示网盘同步码",ShowGroup),ButtonFor("退出网盘组",LeaveGroup)));
-        panel.Children.Add(Hint("使用资料库的 WebDAV 账号加密中转。首次可填入手机同步码，留空则创建新组。"));
+        panel.Children.Add(Hint("WebDAV 加密中转文字。百度网盘同步图片、视频与文件，在「资料库 → 同步设置」管理。"));
         var files=new StackPanel();
         files.Children.Add(Hint("与文字分开配对。请在上方选择可信局域网，仅连接同一百度账号的一台手机。启用后接收手机剪贴板存档和过期标记。"));
         files.Children.Add(Row(ButtonFor("生成手机配对文件",CreateArchivePair),ButtonFor("本次启用直传",StartArchive),
-            ButtonFor("停止直传",StopArchive),ButtonFor("忘记附件配对",ForgetArchive)));
+            ButtonFor("停止直传",()=>{StopArchive();if(cfg.AutoArchive)Save(cfg with{AutoArchive=false});}),ButtonFor("忘记附件配对",ForgetArchive)));
         files.Children.Add(fileStatus);
         files.Children.Add(Row(ButtonFor("打开资料库附件",()=>AttachmentsRequested?.Invoke())));
         panel.Children.Add(new Expander{Header="附件直传",Content=files});
@@ -249,7 +258,6 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         if(!open)code.Clear();
         settings.Visibility=open?Visibility.Visible:Visibility.Collapsed;
         main.Visibility=open?Visibility.Collapsed:Visibility.Visible;
-        ((ScrollViewer)Content).ScrollToTop();
         if(!demo && !SystemParameters.HighContrast && SystemParameters.ClientAreaAnimation)
             (open?settings:main).BeginAnimation(OpacityProperty,new DoubleAnimation(0.8,1,TimeSpan.FromMilliseconds(120)){FillBehavior=FillBehavior.Stop});
         if(open)lan.Focus();else configure.Focus();
@@ -277,7 +285,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
     private void UpdateConnection()
     {
         string text=listener==null?"文字同步已关闭":
-            string.Join(" · ",new[]{cfg.Enabled?(service==null?"局域网连接中":cfg.Devices.Length==0?"局域网待配对":"局域网已就绪"):null,
+            string.Join(" · ",new[]{cfg.Enabled?(service==null?"局域网连接中":cfg.Devices.Length==0?"局域网待配对":"局域网就绪"):null,
                 cloud!=null?"WebDAV 已启用":null}.Where(x=>x!=null));
         summary.Text=text+(archiveSession!=null?" · 附件直传已启用":"");
         pause.Visibility=listener!=null||archiveSession!=null?Visibility.Visible:Visibility.Collapsed;
@@ -290,12 +298,12 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         bool searching=filter.Text.Length!=0;
         empty.Visibility=history.Items.Count==0?Visibility.Visible:Visibility.Collapsed;
         history.Visibility=history.Items.Count==0?Visibility.Collapsed:Visibility.Visible;
-        count.Text=searching?$"找到 {history.Items.Count} 条记录":$"本次记录  ·  {entries.Count} / 50";
+        count.Text=searching?(history.Items.Count==100?"前 100 条匹配":$"找到 {history.Items.Count} 条记录"):imported.Length==0?$"本次记录  ·  {entries.Count} / 50":$"本次 {entries.Count} · 历史 {imported.Length}";
         clear.Visibility=entries.Count>0 && !searching?Visibility.Visible:Visibility.Collapsed;
         reset.Visibility=searching?Visibility.Visible:Visibility.Collapsed;
         emptyTitle.Text=searching?"没有匹配的文字":"还没有文字记录";
-        emptyHint.Text=searching?"换个关键词，或按 Esc 清除搜索。":listener==null?"在「配对与同步」开启文字同步，记录新复制的文字。":
-            cfg.Send?"复制一段文字试试。最近 50 条记录会在退出后清除。":"收到手机发来的文字后，记录会显示在这里。";
+        emptyHint.Text=searching?"换个关键词，或按 Esc 清除搜索。":listener==null?"开启「配对与同步」后，记录新复制的文字。":
+            cfg.Send?"复制一段文字试试，退出后记录将清除。":"收到手机发来的文字后，记录会显示在这里。";
     }
     private void Populate()
     {
@@ -352,7 +360,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         Save(cfg with {Enabled=lan.IsChecked==true,Address=(string?)network.SelectedItem??"",DavBinding=account?.Binding,Group=group,
             Send=send.IsChecked==true,Receive=receive.IsChecked==true});
     }
-    private void Pause(){StopArchive();Save(cfg with{Enabled=false,DavBinding=null});}
+    private void Pause(){StopArchive();Save(cfg with{Enabled=false,DavBinding=null,AutoArchive=false});}
 
     private void CreateArchivePair()
     {
@@ -483,7 +491,7 @@ public sealed class ClipboardPanel : UserControl, IDisposable
                 for(int failures=0;!ct.IsCancellationRequested;failures++)
                 {
                     ClipLan? endpoint=null;
-                    endpoint=new ClipLan(store,address,Port,()=>BaiduAccess.LoginPending?null:Volatile.Read(ref outbound),ApplyRemote,()=>Post(()=>
+                    endpoint=new ClipLan(store,address,snapshot.Port,()=>BaiduAccess.LoginPending?null:Volatile.Read(ref outbound),ApplyRemote,()=>Post(()=>
                     {
                         service=endpoint;
                         cfg=endpoint!.Settings;
@@ -540,7 +548,6 @@ public sealed class ClipboardPanel : UserControl, IDisposable
         qr.Visibility=Visibility.Visible;
         settings.Visibility=Visibility.Collapsed;
         pairing.Visibility=Visibility.Visible;
-        ((ScrollViewer)Content).ScrollToTop();
         pairing.ScrollToTop();
         approve.Visibility=Visibility.Collapsed; shown=null;
         clock.Start();
@@ -600,7 +607,9 @@ public sealed class ClipboardPanel : UserControl, IDisposable
     {
         string? selected=(history.SelectedItem as ListBoxItem)?.Tag is ClipText previous?previous.Hash:null;
         history.Items.Clear();
-        foreach(var item in entries.Where(x=>x.Text.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)))
+        var matches=entries.Concat(imported).DistinctBy(x=>x.Hash)
+            .Where(x=>x.Text.Contains(filter.Text,StringComparison.OrdinalIgnoreCase));
+        foreach(var item in matches.Take(100))
         {
             var sample=item.Text[..Math.Min(item.Text.Length,160)].Replace('\r',' ').Replace('\n',' ');
             var time=new TextBlock{Text=item.Stamp==0?"":DateTimeOffset.FromUnixTimeMilliseconds(item.Stamp).ToLocalTime().ToString("HH:mm"),
@@ -663,21 +672,36 @@ public sealed class ClipboardPanel : UserControl, IDisposable
             try
             {
                 string? text=null;
+                string[] paths=[];
+                BitmapSource? picture=null;
                 if(cfg.Send && !skip && !BaiduAccess.LoginPending)
                 {
                     var obj=ClipOS.GetDataObject();
                     if(obj!=null && !obj.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing")
                         && !obj.GetDataPresent("CanIncludeInClipboardHistory") && !obj.GetDataPresent("CanUploadToCloudClipboard")
-                        && !obj.GetDataPresent(DataFormats.FileDrop) && obj.GetDataPresent(DataFormats.UnicodeText,false))
-                        text=obj.GetData(DataFormats.UnicodeText,false) as string;
+                        && !obj.GetDataPresent("SuperAssist.Library",false))
+                    {
+                        if(obj.GetDataPresent(DataFormats.FileDrop)){
+                            if(cfg.AutoArchive && obj.GetData(DataFormats.FileDrop) is string[] files)
+                                paths=files.Take(4).ToArray();
+                        }else if(cfg.AutoArchive && ClipOS.ContainsImage()){
+                            var image=ClipOS.GetImage();
+                            if(image!=null && (long)image.PixelWidth*image.PixelHeight<=16000000 && image.CanFreeze){
+                                image.Freeze();picture=image;
+                            }
+                        }else if(obj.GetDataPresent(DataFormats.UnicodeText,false))
+                            text=obj.GetData(DataFormats.UnicodeText,false) as string;
+                    }
                 }
                 if(ct.IsCancellationRequested || expected!=GetClipboardSequenceNumber())return;
                 sequence=expected;
+                if(paths.Length!=0||picture!=null)CaptureAttachment?.Invoke(paths,picture);
                 var local=order.Local(text);
                 if(local!=null)
                 {
                     Remember(local);
                     Volatile.Write(ref outbound,local);
+                    if(service is {} lanService)_=Task.Run(()=>lanService.Push(local,ct),ct);
                     cloud?.Changed(local);
                     status.Text="文字已就绪，手机打开键盘时可同步。";
                 }

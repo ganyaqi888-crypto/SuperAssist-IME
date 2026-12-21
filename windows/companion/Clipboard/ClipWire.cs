@@ -94,7 +94,7 @@ internal sealed class ClipOrder
     }
 }
 
-internal sealed record ClipGrant(Guid Device, Guid Client, string Name, string TokenHash);
+internal sealed record ClipGrant(Guid Device, Guid Client, string Name, string TokenHash, string? PushOrigin=null, string? PushPin=null, string? PushToken=null);
 internal sealed record ClipOffer(Guid Id, string Secret, DateTimeOffset Until);
 internal static class ClipWire
 {

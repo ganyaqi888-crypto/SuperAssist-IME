@@ -17,6 +17,7 @@ static void Require(bool ok, string test)
 // Report a failed check to the runner, without a Windows unhandled-exception dialog.
 try
 {
+    await VoicePreviewTests.Run();
     var watch=Stopwatch.StartNew();
     int cases=0;
     foreach(var count in Enumerable.Range(1,1000))

@@ -20,10 +20,15 @@ public sealed partial class LibraryPanel
     private volatile bool useBaidu;
     private int refreshInbox;
 
+    private readonly CheckBox automaticCapture=new(){Content="自动保存复制的图片和文件并同步",Visibility=Visibility.Collapsed};
+    private readonly CheckBox automaticDownload=new(){Content="自动下载资料和附件",Visibility=Visibility.Collapsed};
     private FrameworkElement BaiduOptions()
     {
         var options=new StackPanel();
-        options.Children.Add(Label("仅在点击授权后通过安卓同款授权服务换取网盘令牌。本次会话有效。授权服务不接收资料和附件。"));
+        options.Children.Add(Label("沿用已迁移的本机授权。主动断开后需重新授权。新授权仅本次运行有效。"));
+        options.Children.Add(automaticCapture);options.Children.Add(automaticDownload);
+        automaticCapture.Click+=(_,_)=>SaveSchedules();
+        automaticDownload.Click+=(_,_)=>SaveSchedules();
         options.Children.Add(Label(BaiduAccess.Origin));
         options.Children.Add(Row(Button("打开百度授权页",StartLogin),Label("一次性授权码"),code,
             Button("完成授权",FinishLogin),Button("断开授权",SignOut),baiduName));
@@ -31,7 +36,7 @@ public sealed partial class LibraryPanel
             useBaidu=provider.SelectedIndex==1;
             StopHabits();
             Array.Clear(scheduled);auto.IsChecked=false;
-            status.Text="已切换网盘，自动同步已暂停。";
+            SaveSchedules();status.Text="已切换网盘，自动同步已暂停。";
         };
         return new Expander{Header="百度网盘授权",Content=options};
     }
@@ -75,6 +80,12 @@ public sealed partial class LibraryPanel
     {
         StopHabits();
         var access=baidu;
+        if(access?.Persistent==true){
+            try{File.Delete(BaiduAccess.SessionFile);}
+            catch(Exception){status.Text="本机授权文件无法移除，请检查权限。";return;}
+            imported=null;
+            automaticCapture.Visibility=automaticDownload.Visibility=Visibility.Collapsed;
+        }
         baidu=null;pending=null;code.Clear();BaiduAccess.EndLogin();BaiduAccess.Deactivate();
         Array.Clear(scheduled);auto.IsChecked=false;baiduName.Text="未授权";
         if(access!=null)_=Run(ct=>access.LogoutAsync(ct),false,()=>status.Text="已断开百度授权。");

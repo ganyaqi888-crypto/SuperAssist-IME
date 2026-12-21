@@ -90,7 +90,15 @@ internal sealed partial class BaiduLibrary(LibraryStore library,BaiduAccess acco
             var result=await Send(link,ct);
             if((int)result.StatusCode is >=300 and <400)
             {
-                using(result){link=new Uri(link,result.Headers.Location??throw new InvalidDataException("百度未返回跳转目标。"));}
+                using(result){
+                    // Parse the original signed redirect once. The typed Location parser can
+                    // decode escaped delimiters inside the CDN URL before validation.
+                    if(!result.Headers.NonValidated.TryGetValues("Location",out var locations)||
+                        locations.Count!=1||string.IsNullOrWhiteSpace(locations.First())||
+                        !Uri.TryCreate(link,locations.First(),out var target)||!Trusted(target))
+                        throw new InvalidDataException("百度下载跳转未通过验证。");
+                    link=target;
+                }
                 continue;
             }
             if(!result.IsSuccessStatusCode||result.Content.Headers.ContentLength is long n && n!=entry.Size)
