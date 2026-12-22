@@ -6,6 +6,28 @@
 #include "intel_input.h"
 #include "utf8_strict.h"
 namespace superassist::recovery {
+// Preserve the original five-slot scoring budget. A wider native page must
+// not consume slots reserved for spelling recovery and learned phrases.
+struct NativeTail {
+  std::vector<std::string> extra;
+  NativeTail(std::vector<std::string>& raw,bool first){
+    if(first && raw.size()>5){
+      extra.assign(raw.begin()+5,raw.end());
+      raw.resize(5);
+    }
+  }
+  void Append(std::vector<std::wstring>& display,std::vector<size_t>& slots)const{
+    if(extra.empty() || display.size()!=slots.size())return;
+    auto at=std::find(slots.begin(),slots.end(),intel::kSynEnglish)-slots.begin();
+    for(size_t i=0;i<extra.size();++i){
+      auto text=StrictUtf8ToWide(extra[i]);
+      if(text.empty() || std::find(display.begin(),display.end(),text)!=display.end())continue;
+      display.insert(display.begin()+at,std::move(text));
+      slots.insert(slots.begin()+at,5+i);
+      ++at;
+    }
+  }
+};
 inline void RankPage(const std::string& input,std::vector<std::string>& raw,
               bool firstPage,unsigned previous,bool nativePage,bool privateLead,
               std::vector<size_t>& slots,bool& remotePromoted,bool& recall,const std::wstring& preedit){

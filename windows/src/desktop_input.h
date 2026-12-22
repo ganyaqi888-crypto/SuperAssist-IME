@@ -3,6 +3,7 @@
 #include <msctf.h>
 #include <inputscope.h>
 #include <atomic>
+#include "tsf_selection.h"
 
 namespace superassist::recovery {
 inline bool ScopeValueAllowed(ITfReadOnlyProperty* prop,TfEditCookie cookie,ITfRange* range,bool voice=false,
@@ -35,14 +36,16 @@ inline bool ScopeValueAllowed(ITfReadOnlyProperty* prop,TfEditCookie cookie,ITfR
   VariantClear(&value);
   return ok;
 }
-// Query only context flags and input scope. Do not fetch document text.
+// Query only flags, scope and optional selection endpoints. No document text.
 class ReadScope final : public ITfEditSession {
   std::atomic<ULONG> refs_{1};
   ITfContext* ctx_;
   ITfReadOnlyProperty* prop_;
+  bool capture_;
 public:
-  ReadScope(ITfContext* ctx, ITfReadOnlyProperty* prop):ctx_(ctx),prop_(prop){ctx_->AddRef();}
-  ~ReadScope(){ctx_->Release();prop_->Release();}
+  SelectionTarget target;
+  ReadScope(ITfContext* ctx, ITfReadOnlyProperty* prop,bool capture):ctx_(ctx),prop_(prop),capture_(capture){ctx_->AddRef();}
+  ~ReadScope(){ctx_->Release();if(prop_)prop_->Release();}
   STDMETHODIMP QueryInterface(REFIID iid,void** out) override {
     if(!out)return E_POINTER;
     *out=nullptr;
@@ -58,7 +61,8 @@ public:
       if(selection.range)selection.range->Release();
       return E_ACCESSDENIED;
     }
-    const bool ok=ScopeValueAllowed(prop_,cookie,selection.range);
+    const bool ok=(!prop_ || ScopeValueAllowed(prop_,cookie,selection.range)) &&
+                  (!capture_ || (hr==S_OK && target.Capture(cookie,selection)));
     selection.range->Release();
     return ok?S_OK:E_ACCESSDENIED;
   }
@@ -107,21 +111,26 @@ inline bool AllowedInEdit(ITfContext* ctx,TfEditCookie cookie){
   prop->Release();
   return ok;
 }
-inline bool CanType(ITfContext* ctx,TfClientId id){
+inline bool CanType(ITfContext* ctx,TfClientId id,SelectionTarget* capture=nullptr){
   if(!TypeableFlags(ctx))return false;
   ITfReadOnlyProperty* p=nullptr;
   const auto result=ctx->GetAppProperty(scopeId,&p);
-  if(result==E_NOTIMPL||result==S_FALSE){if(p)p->Release();return true;}
-  if(FAILED(result)||!p){if(p)p->Release();return false;}
-  auto* read=new(std::nothrow) ReadScope(ctx,p);
-  if(!read){p->Release();return false;}
+  if(result==E_NOTIMPL||result==S_FALSE){
+    if(p)p->Release();
+    if(!capture)return true;
+    p=nullptr;
+  }else if(FAILED(result)||!p){if(p)p->Release();return false;}
+  auto* read=new(std::nothrow) ReadScope(ctx,p,capture!=nullptr);
+  if(!read){if(p)p->Release();return false;}
   HRESULT allowed=E_FAIL;
   auto hr=ctx->RequestEditSession(id,read,TF_ES_SYNC|TF_ES_READ,&allowed);
 #ifdef SUPERASSIST_ISOLATED_TEST
   std::fprintf(stderr,"READ HRESULT=%08lx allowed=%08lx\n",static_cast<unsigned long>(hr),static_cast<unsigned long>(allowed));
 #endif
+  const bool ok=SUCCEEDED(hr) && allowed==S_OK && (!capture || read->target.range);
+  if(ok && capture)*capture=std::move(read->target);
   read->Release();
-  return SUCCEEDED(hr)&&allowed==S_OK;
+  return ok;
 }
 inline bool ShiftKey(WPARAM key){return key==VK_SHIFT||key==VK_LSHIFT||key==VK_RSHIFT;}
 inline wchar_t ChinesePunctuation(WPARAM key){
@@ -135,6 +144,8 @@ inline wchar_t ChinesePunctuation(WPARAM key){
   if(key==VK_OEM_PERIOD)return L'。';
   if(key==VK_OEM_1)return L'；';
   if(key==VK_OEM_5)return L'、';
+  // Chinese mode uses the name separator even with ASCII punctuation.
+  if(key==VK_OEM_3)return L'\u00b7';
   return 0;
 }
 }

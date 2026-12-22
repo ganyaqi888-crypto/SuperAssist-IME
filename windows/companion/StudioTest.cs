@@ -18,6 +18,15 @@ internal static class StudioTest
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             var preview=Environment.GetEnvironmentVariable("SUPERASSIST_PREVIEW")=="1";
             Appearance.Init(true);
+            // Odd stride and asymmetric colors catch both padding and upside-down DIBs.
+            for(int width=1;width<=256;width++){
+                var pixels=new byte[width*6];
+                pixels[0]=99;pixels[width*3]=42;
+                var pic=BitmapSource.Create(width,2,96,96,PixelFormats.Bgr24,null,pixels,width*3);
+                var dib=PhoneClipboardWriter.Encode(pic);
+                if(BitConverter.ToInt32(dib,8)!=2 || dib[40]!=42 || dib[40+((width*3+3)&~3)]!=99)
+                    throw new InvalidDataException("DIB orientation");
+            }
             if(preview&&Environment.GetEnvironmentVariable("SUPERASSIST_DARK")=="1")Appearance.Set(2,false);
             string temp=Path.Combine(Path.GetTempPath(),Path.GetRandomFileName());
             Directory.CreateDirectory(temp);
@@ -40,6 +49,13 @@ internal static class StudioTest
             using var clip=new ClipboardPanel(true);clip.StressBoard();
             using var bar=new FloatingBar(_=>{},true);
             if(preview){
+                var panel=new SymbolPalette(true,(_,_)=>{});
+                var box=new Border{Child=panel,Background=Brushes.White,Padding=new Thickness(10)};
+                box.Measure(new Size(340,520));box.Arrange(new Rect(new Point(),box.DesiredSize));box.UpdateLayout();
+                var bmp=new RenderTargetBitmap(340,(int)Math.Ceiling(box.ActualHeight),96,96,PixelFormats.Pbgra32);
+                bmp.Render(box);
+                var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
+                using(var stream=File.Create(Path.Combine(temp,"symbols.png")))encoder.Save(stream);
                 var toolbar=(FrameworkElement)bar.Content;
                 toolbar.Measure(new Size(1600,300));toolbar.Arrange(new Rect(new Point(),toolbar.DesiredSize));toolbar.UpdateLayout();
                 var image=new RenderTargetBitmap((int)Math.Ceiling(toolbar.ActualWidth),(int)Math.Ceiling(toolbar.ActualHeight),96,96,PixelFormats.Pbgra32);
@@ -55,6 +71,16 @@ internal static class StudioTest
             {
                 var window=new Window();
                 var root=Studio.Frame(window,name,glyph,caption,element,width,height);
+                if(id=="ink"){
+                    var header=(DockPanel)((DockPanel)root).Children[0];
+                    var pin=(System.Windows.Controls.Primitives.ToggleButton)header.Children[0];
+                    for(int i=0;i<1000;i++){
+                        window.Topmost=false;
+                        if(pin.IsChecked!=false)throw new InvalidOperationException("Ink unpin");
+                        DeskWindow.PrepareInkWindow(window);
+                        if(!window.Topmost||pin.IsChecked!=true)throw new InvalidOperationException("Ink repin");
+                    }
+                }
                 TextElement.SetFontFamily(root,window.FontFamily);
                 TextElement.SetFontSize(root,window.FontSize);
                 TextElement.SetForeground(root,window.Foreground);
@@ -80,6 +106,12 @@ internal static class StudioTest
                     Render(id+"-wide",scale,940,670,preview&&scale==1);
                     Render(id+"-"+(int)(scale*100),scale,width,height,preview&&scale!=1);
                 }
+                if(element is ClipboardPanel board)board.CheckViews(mode=>{
+                    foreach(double scale in new[]{1.0,1.25,1.5,1.75,2.0}){
+                        Render(id+mode+"-small",scale,width,height,preview&&scale==1);
+                        Render(id+mode+"-wide",scale,940,670,preview&&scale==1);
+                    }
+                });
                 Render(id,1,width,height,preview);
                 if(preview&&id=="voice"){
                     voice.PreviewState("data");
@@ -114,13 +146,13 @@ internal static class StudioTest
                 }
             }
             CheckPanel("translate","翻译","\uE8C1","离线中英互译  /  AI 多语言校译",translator,410,430);
-            CheckPanel("clip","剪贴板","\uE77F","文字历史 · 双击或回车复制",clip,364,360);
+            CheckPanel("clip","剪贴板","\uE77F","文字、图片、视频与文件",clip,364,360);
             CheckPanel("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
             if(Environment.GetEnvironmentVariable("SUPERASSIST_MEMO_VIDEO") is string video)
                 MemoPanel.TestMedia(temp,video);
             using var memo=new MemoPanel(library,()=>null,true);memo.StressCaret(temp);
             CheckPanel("memo","记事本","\uE70B","自动保存到常用资料库",memo,384,418);
-            CheckPanel("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,410,380);
+            CheckPanel("voice","语音听写","\uE720","本机听写  ·  实时中英互译",voice,480,480);
             CheckPanel("ink","鼠标手写","\uEDC6","简体中文  ·  本机识别",Studio.InkHost(ink,new TextBlock{Text="点「上屏」写入原输入框。切换后请重开手写。",TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(8,0,8,4)}.Tone(TextBlock.ForegroundProperty,"Secondary")),370,422);
             CheckPanel("settings","输入法设置","\uE713","超级助手输入法  ·  SuperAssist IME",navigation,894,684);
             if(preview)Console.WriteLine(temp);

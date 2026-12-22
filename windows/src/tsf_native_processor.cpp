@@ -12,6 +12,7 @@
 #endif
 #ifdef _WIN32
 #include <new>
+#include <utility>
 #include <filesystem>
 #include <cstring>
 #if defined(SUPERASSIST_DESKTOP) && (defined(SUPERASSIST_ENABLE_CONFIRMED_HABITS) || defined(SUPERASSIST_HABIT_TEST_ONLY))
@@ -62,17 +63,17 @@ class CommitEdit final : public ITfEditSession {
   CommitEdit(NativeProcessor* owner, ITfContext* context, std::shared_ptr<const unsigned long long> generation,
              std::wstring text, const std::string& code, const std::string& chosen,unsigned token,
              const correction::Proof& proof,unsigned long long ticket,const std::string& repairCode,
-             const std::string& phraseCode,bool fromPrediction)
+             const std::string& phraseCode,bool fromPrediction,SelectionTarget target)
       : owner_(owner), context_(context), generation_(generation), text_(std::move(text)),
          code_(code), chosen_(chosen),repair_code_(repairCode),phrase_code_(phraseCode),token_(token),proof_(proof),
-         ticket_(ticket),from_prediction_(fromPrediction) {owner_->AddRef();context_->AddRef();}
+         ticket_(ticket),from_prediction_(fromPrediction),target_(std::move(target)) {owner_->AddRef();context_->AddRef();}
   STDMETHODIMP QueryInterface(REFIID iid,void** out) override {if(!out)return E_POINTER;*out=nullptr;if(iid==IID_IUnknown||iid==IID_ITfEditSession){*out=static_cast<ITfEditSession*>(this);AddRef();return S_OK;}return E_NOINTERFACE;}
   STDMETHODIMP_(ULONG) AddRef() override {return ++refs_;}
   STDMETHODIMP_(ULONG) Release() override {ULONG n=--refs_;if(!n)delete this;return n;}
   STDMETHODIMP DoEditSession(TfEditCookie cookie) override {
     const auto generation=std::move(generation_);
     if(!generation)return TF_E_DISCONNECTED;
-    const HRESULT hr=owner_->ApplyCommit(context_,cookie,*generation,text_,ticket_);
+    const HRESULT hr=owner_->ApplyCommit(context_,cookie,*generation,text_,ticket_,std::move(target_));
 #if defined(SUPERASSIST_DESKTOP) && (defined(SUPERASSIST_ENABLE_CONFIRMED_HABITS) || defined(SUPERASSIST_HABIT_TEST_ONLY))
     // RequestEditSession can merely queue the write. Only this callback knows
     // its result. Keep the captured selection independent of later Core views.
@@ -124,6 +125,7 @@ class CommitEdit final : public ITfEditSession {
   const correction::Proof proof_;
   const unsigned long long ticket_;
   const bool from_prediction_;
+  SelectionTarget target_;
   bool recorded_=false;
 };
 class PredictionEdit final : public ITfEditSession {
@@ -140,8 +142,8 @@ class PredictionEdit final : public ITfEditSession {
 };
 class PreeditEdit final : public ITfEditSession {
  public:
-  PreeditEdit(NativeProcessor* owner,ITfContext* context,unsigned long long generation,std::wstring text,unsigned long long ticket,bool startup=false)
-    :owner_(owner),context_(context),generation_(generation),text_(std::move(text)),ticket_(ticket),startup_(startup){owner_->AddRef();context_->AddRef();}
+  PreeditEdit(NativeProcessor* owner,ITfContext* context,unsigned long long generation,std::wstring text,unsigned long long ticket,bool startup=false,SelectionTarget target={})
+    :owner_(owner),context_(context),generation_(generation),text_(std::move(text)),ticket_(ticket),startup_(startup),target_(std::move(target)){owner_->AddRef();context_->AddRef();}
   STDMETHODIMP QueryInterface(REFIID iid,void** out) override{if(!out)return E_POINTER;*out=nullptr;if(iid==IID_IUnknown||iid==IID_ITfEditSession){*out=static_cast<ITfEditSession*>(this);AddRef();return S_OK;}return E_NOINTERFACE;}
   STDMETHODIMP_(ULONG) AddRef() override{return ++refs_;}
   STDMETHODIMP_(ULONG) Release() override{ULONG n=--refs_;if(!n)delete this;return n;}
@@ -149,13 +151,14 @@ class PreeditEdit final : public ITfEditSession {
   STDMETHODIMP DoEditSession(TfEditCookie cookie) override{
     if(attempted_)return S_FALSE;
     attempted_=true;
-    return owner_->ApplyPreedit(context_,cookie,generation_,text_,ticket_,startup_);
+    return owner_->ApplyPreedit(context_,cookie,generation_,text_,ticket_,startup_,std::move(target_));
   }
  private:
   ~PreeditEdit(){context_->Release();owner_->Release();}
   std::atomic<ULONG> refs_{1};NativeProcessor* owner_;ITfContext* context_;unsigned long long generation_;std::wstring text_;
   const unsigned long long ticket_;
   const bool startup_;
+  SelectionTarget target_;
   bool attempted_=false;
 };
 // Never clear an arbitrary application selection. Read only the range of
@@ -231,6 +234,7 @@ class ReadAnchorEdit final : public ITfEditSession {
 };
 }
 STDMETHODIMP NativeProcessor::QueryInterface(REFIID iid,void** out){if(!out)return E_POINTER;*out=nullptr;if(iid==IID_IUnknown||iid==IID_ITfTextInputProcessor)*out=static_cast<ITfTextInputProcessor*>(this);else if(iid==IID_ITfKeyEventSink)*out=static_cast<ITfKeyEventSink*>(this);else if(iid==IID_ITfCompositionSink)*out=static_cast<ITfCompositionSink*>(this);else if(iid==IID_ITfThreadMgrEventSink)*out=static_cast<ITfThreadMgrEventSink*>(this);
+  else if(iid==IID_ITfTextEditSink)*out=static_cast<ITfTextEditSink*>(this);
 #ifdef _MSC_VER
   else if(iid==IID_ITfTextLayoutSink)*out=static_cast<ITfTextLayoutSink*>(this);
 #else
@@ -873,7 +877,8 @@ void NativeProcessor::HandleCoreFailure(){
   }
   auto* old_composition=queued?nullptr:composition_;
   auto* old_context=queued?nullptr:composition_context_;
-  if(!queued){composition_=nullptr;composition_context_=nullptr;++generation_;pending_commits_.reset();}
+  target_={};
+  if(!queued){composition_=nullptr;composition_context_=nullptr;++generation_;pending_commits_.reset();watched_selection_.reset();}
   preedit_.clear();candidates_.clear();has_more_=false;nonce_=0;session_=0;retired_session_=0;has_anchor_=false;
   core_=nullptr;owned_client_.reset();owned_transport_.reset();last_restart_ms_=failed_version_.empty()?GetTickCount64():0;
   if(old_composition&&old_context)RequestCleanup(old_composition,old_context,client_id_,std::move(inline_preedit_));
@@ -964,6 +969,8 @@ void NativeProcessor::LoseFocus(){
   // must never act on pending edits of the document being left.
   ++generation_;
   pending_commits_.reset();
+  watched_selection_.reset();
+  target_={};
   auto* old_focus=focus_;focus_=nullptr;
 #ifdef SUPERASSIST_DESKTOP
   auto* old_document=focus_document_;focus_document_=nullptr;input_window_=nullptr;
@@ -972,6 +979,7 @@ void NativeProcessor::LoseFocus(){
   auto* old_context=composition_context_;composition_context_=nullptr;
   auto expected=std::move(inline_preedit_);inline_preedit_.clear();
   auto* source=layout_source_;const DWORD cookie=layout_cookie_;
+  const DWORD edit_cookie=std::exchange(edit_cookie_,TF_INVALID_COOKIE);
   layout_source_=nullptr;layout_cookie_=0;
   const auto session=session_;session_=0;
   const bool composing=nonce_!=0 || !preedit_.empty();
@@ -984,7 +992,11 @@ void NativeProcessor::LoseFocus(){
   }
   if(old_composition && old_context)RequestCleanup(old_composition,old_context,client_id_,std::move(expected));
   EndCandidateUi();
-  if(source){source->UnadviseSink(cookie);source->Release();}
+  if(source){
+    if(edit_cookie!=TF_INVALID_COOKIE)source->UnadviseSink(edit_cookie);
+    if(cookie!=TF_INVALID_COOKIE)source->UnadviseSink(cookie);
+    source->Release();
+  }
   if(old_composition)old_composition->Release();
   if(old_context)old_context->Release();
   if(old_focus)old_focus->Release();
@@ -993,11 +1005,91 @@ void NativeProcessor::LoseFocus(){
 #endif
 }
 void NativeProcessor::BindUiManager(ITfUIElementMgr* manager){HidePrediction();EndCandidateUi();if(ui_manager_)ui_manager_->Release();ui_manager_=manager;if(ui_manager_)ui_manager_->AddRef();}
-void NativeProcessor::BindCandidateWindow(CandidateWindow* window){HidePrediction();if(candidate_window_){candidate_window_->Hide();candidate_window_->SetSelectionCallback({});}candidate_window_=window;self_draw_allowed_=false;}
-void NativeProcessor::SetCandidateAnchor(RECT caret,RECT work_area,UINT dpi){candidate_caret_=caret;candidate_work_area_=work_area;candidate_dpi_=dpi?dpi:96;has_anchor_=true;if(candidate_window_&&self_draw_allowed_&&ui_active_){InstallCandidateClick();candidate_window_->Update(candidates_,highlighted_>=0?static_cast<unsigned>(highlighted_):0,candidate_caret_,candidate_work_area_,candidate_dpi_);}}
-void NativeProcessor::InstallCandidateClick(){if(!candidate_window_)return;const auto gen=generation_;const auto snapshot=nonce_;const auto page=core_page_;candidate_window_->SetSelectionCallback([this,gen,snapshot,page](unsigned index){if(generation_==gen&&nonce_==snapshot&&core_page_==page&&ui_active_&&focus_)SelectCandidate(focus_,index);});}
-void NativeProcessor::EndCandidateUi(){const bool active=ui_active_;const DWORD id=ui_id_;auto* manager=ui_manager_;auto* element=candidate_ui_;ui_active_=false;ui_id_=0;candidate_ui_=nullptr;self_draw_allowed_=false;if(candidate_window_){candidate_window_->Hide();candidate_window_->SetSelectionCallback({});}if(element)element->Invalidate();if(active&&manager){manager->AddRef();manager->EndUIElement(id);manager->Release();}if(element)element->Release();}
-void NativeProcessor::RefreshCandidateUi(){if(!ui_manager_||candidates_.empty()){EndCandidateUi();return;}if(!candidate_ui_)candidate_ui_=new(std::nothrow) CandidateUi;if(!candidate_ui_)return;if(focus_){ITfDocumentMgr* doc=nullptr;if(SUCCEEDED(focus_->GetDocumentMgr(&doc))&&doc){candidate_ui_->SetDocumentMgr(doc);doc->Release();}}candidate_ui_->Update(candidates_,core_page_,highlighted_>=0?static_cast<UINT>(highlighted_):0);if(!ui_active_){BOOL show=FALSE;DWORD id=0;auto* begin=ui_manager_;auto* element=candidate_ui_;begin->AddRef();element->AddRef();const HRESULT hr=begin->BeginUIElement(element,&show,&id);if(SUCCEEDED(hr)&&ui_manager_==begin&&candidate_ui_==element){ui_active_=true;ui_id_=id;self_draw_allowed_=show!=FALSE;}else if(SUCCEEDED(hr))begin->EndUIElement(id);element->Release();begin->Release();}else{auto* update=ui_manager_;update->AddRef();const DWORD id=ui_id_;update->UpdateUIElement(id);update->Release();}if(self_draw_allowed_&&ui_active_&&!candidate_window_){owned_candidate_window_=std::make_unique<CandidateWindow>();if(owned_candidate_window_->Create(GetModuleHandleW(nullptr),{}))candidate_window_=owned_candidate_window_.get();else owned_candidate_window_.reset();}if(self_draw_allowed_&&ui_active_&&focus_&&candidate_window_){auto* edit=new(std::nothrow) ReadAnchorEdit(this,focus_,generation_);if(edit){HRESULT session=E_FAIL;(void)focus_->RequestEditSession(client_id_,edit,TF_ES_ASYNCDONTCARE|TF_ES_READ,&session);edit->Release();}}if(candidate_window_){if(self_draw_allowed_&&ui_active_&&has_anchor_&&candidate_work_area_.right>candidate_work_area_.left){InstallCandidateClick();candidate_window_->Update(candidates_,highlighted_>=0?static_cast<unsigned>(highlighted_):0,candidate_caret_,candidate_work_area_,candidate_dpi_);}else candidate_window_->Hide();}}
+void NativeProcessor::BindCandidateWindow(CandidateWindow* window){
+  HidePrediction();
+  if(candidate_window_){
+    candidate_window_->Hide();candidate_window_->SetSelectionCallback({});candidate_window_->SetPageCallback({});
+  }
+  candidate_window_=window;self_draw_allowed_=false;
+}
+void NativeProcessor::SetCandidateAnchor(RECT caret,RECT work_area,UINT dpi){
+  candidate_caret_=caret;candidate_work_area_=work_area;candidate_dpi_=dpi?dpi:96;has_anchor_=true;
+  if(candidate_window_ && self_draw_allowed_ && ui_active_)UpdateCandidateWindow();
+}
+void NativeProcessor::UpdateCandidateWindow(){
+  InstallCandidateClick();
+  candidate_window_->Update(candidates_,highlighted_>=0?static_cast<unsigned>(highlighted_):0,
+                            candidate_caret_,candidate_work_area_,candidate_dpi_,
+                            target_.selected?preedit_:std::wstring{},core_page_,has_more_);
+}
+void NativeProcessor::InstallCandidateClick(){
+  if(!candidate_window_)return;
+  const auto current=[this,gen=generation_,revision=preedit_revision_,snapshot=nonce_,page=core_page_]{
+    return generation_==gen && preedit_revision_==revision && nonce_==snapshot && core_page_==page && ui_active_ && focus_;
+  };
+  candidate_window_->SetSelectionCallback([this,current](unsigned index){
+    if(current())SelectCandidate(focus_,index);
+  });
+  candidate_window_->SetPageCallback([this,current](bool next){
+    if(!current() || preedit_.empty() || predicting_ || !(next?has_more_:core_page_>0))return;
+    // Reuse the processor's checked page operation. No keyboard events
+    // leave this object and the candidate window never takes input focus.
+    auto* context=focus_;context->AddRef();
+    BOOL handled=FALSE;
+    if(current())(void)OnKeyDown(context,next?VK_NEXT:VK_PRIOR,0,&handled);
+    context->Release();
+  });
+}
+void NativeProcessor::EndCandidateUi(){
+  const bool active=ui_active_;const DWORD id=ui_id_;
+  auto* manager=ui_manager_;auto* element=candidate_ui_;
+  ui_active_=false;ui_id_=0;candidate_ui_=nullptr;self_draw_allowed_=false;
+  if(candidate_window_){
+    candidate_window_->Hide();candidate_window_->SetSelectionCallback({});candidate_window_->SetPageCallback({});
+  }
+  if(element)element->Invalidate();
+  if(active&&manager){manager->AddRef();manager->EndUIElement(id);manager->Release();}
+  if(element)element->Release();
+}
+void NativeProcessor::RefreshCandidateUi(){
+  const bool show_spelling=target_.selected && !preedit_.empty();
+  if(!ui_manager_ || (candidates_.empty() && !show_spelling)){EndCandidateUi();return;}
+  if(!candidate_ui_)candidate_ui_=new(std::nothrow) CandidateUi;
+  if(!candidate_ui_)return;
+  const auto generation=generation_,revision=preedit_revision_;
+  auto* element=candidate_ui_;element->AddRef();
+  struct Hold {CandidateUi* p;~Hold(){p->Release();}} hold{element};
+  const auto current=[&]{return generation==generation_ && revision==preedit_revision_ &&
+                                candidate_ui_==element && ui_manager_;};
+  if(focus_){
+    ITfDocumentMgr* doc=nullptr;
+    const auto hr=focus_->GetDocumentMgr(&doc);
+    if(SUCCEEDED(hr) && doc && current())element->SetDocumentMgr(doc);
+    if(doc)doc->Release();
+    if(!current())return;
+  }
+  element->Update(candidates_,core_page_,highlighted_>=0?static_cast<UINT>(highlighted_):0);
+  auto* manager=ui_manager_;manager->AddRef();
+  if(!ui_active_){
+    BOOL show=FALSE;DWORD id=0;
+    const HRESULT hr=manager->BeginUIElement(element,&show,&id);
+    if(SUCCEEDED(hr) && current() && ui_manager_==manager){
+      ui_active_=true;ui_id_=id;self_draw_allowed_=show!=FALSE;
+    }else if(SUCCEEDED(hr))manager->EndUIElement(id);
+  }else manager->UpdateUIElement(ui_id_);
+  manager->Release();
+  if(!current())return;
+  if(self_draw_allowed_ && ui_active_ && !candidate_window_){
+    owned_candidate_window_=std::make_unique<CandidateWindow>();
+    if(owned_candidate_window_->Create(GetModuleHandleW(nullptr),{}))candidate_window_=owned_candidate_window_.get();
+    else owned_candidate_window_.reset();
+  }
+  RequestCandidateAnchor();
+  if(!current() || !candidate_window_)return;
+  if(self_draw_allowed_ && ui_active_ && has_anchor_ && candidate_work_area_.right>candidate_work_area_.left)
+    UpdateCandidateWindow();
+  else candidate_window_->Hide();
+}
 void NativeProcessor::RefreshFocus(){if(!manager_){LoseFocus();return;}ITfDocumentMgr* doc=nullptr;if(FAILED(manager_->GetFocus(&doc)))doc=nullptr;RefreshFocusForDocument(doc);if(doc)doc->Release();}
 void NativeProcessor::RefreshFocusForDocument(ITfDocumentMgr* doc,bool confirm_same){
 #ifdef SUPERASSIST_DESKTOP
@@ -1040,7 +1132,12 @@ void NativeProcessor::RefreshFocusForDocument(ITfDocumentMgr* doc,bool confirm_s
 #else
     const GUID& sink_iid=kTextLayoutSinkIid;
 #endif
-    if(SUCCEEDED(source->AdviseSink(sink_iid,static_cast<ITfTextLayoutSink*>(this),&cookie))){layout_source_=source;layout_cookie_=cookie;}else source->Release();}}
+    if(FAILED(source->AdviseSink(sink_iid,static_cast<ITfTextLayoutSink*>(this),&cookie)))cookie=TF_INVALID_COOKIE;
+    DWORD edit_cookie=TF_INVALID_COOKIE;
+    if(FAILED(source->AdviseSink(IID_ITfTextEditSink,static_cast<ITfTextEditSink*>(this),&edit_cookie)))edit_cookie=TF_INVALID_COOKIE;
+    if(cookie!=TF_INVALID_COOKIE || edit_cookie!=TF_INVALID_COOKIE){
+      layout_source_=source;layout_cookie_=cookie;edit_cookie_=edit_cookie;
+    }else source->Release();}}
   if(!focus_ || !core_)return;
   if(retired_session_){session_=retired_session_;retired_session_=0;return;}
   try{
@@ -1057,6 +1154,22 @@ void NativeProcessor::RefreshFocusForDocument(ITfDocumentMgr* doc,bool confirm_s
   }catch(...){core_=nullptr;session_=0;}
 }
 STDMETHODIMP NativeProcessor::OnLayoutChange(ITfContext* context,TfLayoutCode code,ITfContextView*){if(!SameComObject(context,focus_))return S_OK;if(code==TF_LC_DESTROY){has_anchor_=false;if(candidate_window_)candidate_window_->Hide();return S_OK;}RequestCandidateAnchor();return S_OK;}
+STDMETHODIMP NativeProcessor::OnEndEdit(ITfContext* context,TfEditCookie,ITfEditRecord* record){
+  // A range moves with its store. Even a replacement of the same length or
+  // a selection moved away and back must invalidate an outstanding pick.
+  if(watched_selection_.expired() || !SameComObject(context,focus_))return S_OK;
+  const auto generation=generation_;
+  BOOL changed=FALSE;
+  bool cancel=!record || record->GetSelectionStatus(&changed)!=S_OK || changed;
+  if(!cancel){
+    IEnumTfRanges* updates=nullptr;
+    cancel=record->GetTextAndPropertyUpdates(TF_GTP_INCL_TEXT,nullptr,0,&updates)!=S_OK ||
+           !updates || updates->Skip(1)!=S_FALSE;
+    if(updates)updates->Release();
+  }
+  if(cancel && generation==generation_ && !watched_selection_.expired())InvalidatePreedit();
+  return S_OK;
+}
 STDMETHODIMP NativeProcessor::OnInitDocumentMgr(ITfDocumentMgr*){return S_OK;}
 STDMETHODIMP NativeProcessor::OnUninitDocumentMgr(ITfDocumentMgr* doc){
 #ifdef SUPERASSIST_DESKTOP
@@ -1103,7 +1216,9 @@ STDMETHODIMP NativeProcessor::OnTestKeyDown(ITfContext* context,WPARAM key,LPARA
     return S_OK;
   }
   shift_tap_=false;
-  if(ShortcutModifierDown()||(GetKeyState(VK_CAPITAL)&1)){HidePrediction();ForgetToken();correction_.Clear();return S_OK;}
+  // Pass the Caps Lock key itself to Windows. Its toggle state only affects
+  // direct text, never the lowercase spelling sent to the pinyin core.
+  if(ShortcutModifierDown()||key==VK_CAPITAL){HidePrediction();ForgetToken();correction_.Clear();return S_OK;}
   if(predicting_ && preedit_.empty() && !composition_){
     const bool unshifted=(GetKeyState(VK_SHIFT)&0x8000)==0;
     if(!english_ && unshifted && (key==VK_ESCAPE || (key>=L'1'&&key<=L'9') ||
@@ -1125,7 +1240,9 @@ STDMETHODIMP NativeProcessor::OnTestKeyDown(ITfContext* context,WPARAM key,LPARA
     else{ForgetToken();correction_.Clear();return S_OK;}
   }else if(local_kind_!=kLocalNone){
     localKey=true;
-    *eaten=LocalAcceptsKey(key,(GetKeyState(VK_SHIFT)&0x8000)!=0);
+    const bool shifted=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+    if(local_kind_==kLocalDict)key=SymbolPageKey(key,shifted);
+    *eaten=LocalAcceptsKey(key,shifted);
   }else{
     if(!preedit_.empty())key=PagingKey(key,true,ReadDesktopOptions());
     *eaten=AcceptsKey(key,!preedit_.empty(),ShortcutModifierDown());
@@ -1208,16 +1325,31 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
     return S_OK;
   }
   shift_tap_=false;
-  if(ShortcutModifierDown()||(GetKeyState(VK_CAPITAL)&1)){HidePrediction();ForgetToken();correction_.Clear();return S_OK;}
+  if(ShortcutModifierDown()||key==VK_CAPITAL){HidePrediction();ForgetToken();correction_.Clear();return S_OK;}
   const bool shifted=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+  const auto focus_generation=generation_,key_revision=preedit_revision_;
+  const auto checkTarget=[&]{
+    const auto window=InputWindow();
+    const bool starting=preedit_.empty() && !composition_ && pending_commits_.use_count()<=1;
+    SelectionTarget initial;
+    if((!starting && input_window_!=window) ||
+       !CanType(context,client_id_,starting?&initial:nullptr) || window!=InputWindow()){
+      RejectSensitiveEdit(context,focus_generation);return false;
+    }
+    if(!SameComObject(context,focus_) || focus_generation!=generation_ || key_revision!=preedit_revision_)return false;
+    if(starting){
+      // Bind before candidate UI callbacks or a deferred one-letter preedit
+      // can observe a different application selection.
+      input_window_=window;
+      target_=std::move(initial);
+      if(target_.selected)watched_selection_=target_.range;
+    }
+    return true;
+  };
   if(english_){HidePrediction();
     const auto fw=(fullwidth_&&preedit_.empty())?FullwidthDirectKey(key):0;
     if(!fw){ForgetToken();correction_.Clear();return S_OK;}
-    const auto focus_generation=generation_;
-    if(((!preedit_.empty() || composition_ || pending_commits_.use_count()>1) && input_window_!=InputWindow()) ||
-       !CanType(context,client_id_)){RejectSensitiveEdit(context,focus_generation);return S_OK;}
-    if(focus_generation!=generation_ || !SameComObject(context,focus_))return S_OK;
-    if(preedit_.empty() && !composition_ && pending_commits_.use_count()<=1)input_window_=InputWindow();
+    if(!checkTarget())return S_OK;
     ForgetToken();correction_.Clear();
     *eaten=SUCCEEDED(QueueCommit(context,std::wstring(1,fw)));
     return S_OK;
@@ -1252,14 +1384,13 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
     const auto shiftMark=PunctuationMark(key,ascii_punctuation_,fullwidth_);
     if(!shiftMark && !(fullwidth_&&!pinyinLetter&&FullwidthDirectKey(key)!=0)){ForgetToken();correction_.Clear();return S_OK;}
   }
-  const auto focus_generation=generation_;
-  if(((!preedit_.empty() || composition_ || pending_commits_.use_count()>1) && input_window_!=InputWindow()) ||
-     !CanType(context,client_id_)){RejectSensitiveEdit(context,focus_generation);return S_OK;}
-  if(focus_generation!=generation_ || !SameComObject(context,focus_))return S_OK;
+  if(!checkTarget())return S_OK;
   if(key==VK_ESCAPE || key==VK_RETURN || (preedit_.empty() && (key<L'A'||key>L'Z')))ForgetToken();
-  if(preedit_.empty() && !composition_ && pending_commits_.use_count()<=1)input_window_=InputWindow();
   voice_generation_=dictation::NextGeneration();
-  if(local_kind_!=kLocalNone){ *eaten=FALSE; LocalKeyDown(context,key,eaten); return S_OK; }
+  if(local_kind_!=kLocalNone){
+    if(local_kind_==kLocalDict)key=SymbolPageKey(key,shifted);
+    *eaten=FALSE; LocalKeyDown(context,key,eaten); return S_OK;
+  }
   if(!preedit_.empty()) key=PagingKey(key,true,ReadDesktopOptions());
   if(key==VK_ESCAPE || key==VK_RETURN || key==VK_BACK || key==VK_DELETE ||
      key==VK_NEXT || key==VK_PRIOR || (preedit_.empty() && (key<L'A' || key>L'Z')) ||
@@ -1271,7 +1402,7 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
       if(key==VK_OEM_PLUS && intel::Store::Get().features().numeric)startKind=kLocalCalc;
       else if(key>=L'A'&&key<=L'Z' && intel::IsDictScheme(intel::Store::Get().settings().scheme))startKind=kLocalDict;
     }catch(...){}
-    if(startKind!=kLocalNone && CanType(context,client_id_)){
+    if(startKind!=kLocalNone){
       local_kind_=startKind;local_code_.clear();local_all_.clear();local_page_=0;local_highlight_=0;
       if(local_kind_==kLocalCalc){local_code_.push_back('=');}
       else{local_code_.push_back(static_cast<char>('a'+key-L'A'));}
@@ -1282,7 +1413,18 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
       return S_OK;
     }
   }
-  if(const auto mark=PunctuationMark(key,ascii_punctuation_,fullwidth_)){
+  const auto mark=PunctuationMark(key,ascii_punctuation_,fullwidth_);
+  // With no candidate, keep the spelling and the separator in one edit.
+  const bool rawSeparator=key==VK_OEM_3 && mark;
+  if(!preedit_.empty() && (key==VK_RETURN || (candidates_.empty() && (key==VK_SPACE || rawSeparator)))){
+    auto raw=raw_input_.empty()?preedit_:raw_input_;
+    if(rawSeparator)raw+=mark;
+    // Keep earlier accepted edits in this focus generation.
+    CancelActiveInput();
+    if(focus_generation!=generation_ || key_revision+1!=preedit_revision_){*eaten=TRUE;return S_OK;}
+    *eaten=SUCCEEDED(QueueCommit(context,raw));return S_OK;
+  }
+  if(mark){
     if(preedit_.empty())*eaten=SUCCEEDED(QueueCommit(context,std::wstring(1,mark)));
     else if(!candidates_.empty()){
       punctuation_=mark;
@@ -1290,12 +1432,6 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
       punctuation_=0;
     }
     return S_OK;
-  }
-  if(!preedit_.empty() && (key==VK_RETURN || (key==VK_SPACE && candidates_.empty()))){
-    auto raw=raw_input_.empty()?preedit_:raw_input_;
-    // Keep earlier accepted edits in this focus generation.
-    CancelActiveInput();
-    *eaten=SUCCEEDED(QueueCommit(context,raw));return S_OK;
   }
   if(preedit_.empty() && fullwidth_ && !pinyinLetter){
     if(const auto fw=FullwidthDirectKey(key)){
@@ -1313,6 +1449,9 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
 #endif
   RecoverPrivateCoreIfDue();
   if(!core_||!session_||!SameComObject(context,focus_))return S_OK;
+#ifdef SUPERASSIST_DESKTOP
+  if(focus_generation!=generation_ || key_revision!=preedit_revision_)return S_OK;
+#endif
   if(!preedit_.empty()){
     // Keep the active preedit intact when a key has no target on this page.
     if((key==VK_PRIOR && !core_page_) || (key==VK_NEXT && !has_more_)){
@@ -1380,6 +1519,9 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
     }
     if(core_!=sender)return S_OK;
 #endif
+#ifdef SUPERASSIST_DESKTOP
+    auto firstTarget=std::exchange(target_,{});
+#endif
     HandleCoreFailure();
 #ifdef SUPERASSIST_DESKTOP
     // A failed exchange poisons the transport. It is already discarded.
@@ -1389,9 +1531,11 @@ STDMETHODIMP NativeProcessor::OnKeyDown(ITfContext* context,WPARAM key,LPARAM,BO
        english_ || input_window_!=InputWindow() || !SameComObject(context,focus_) ||
        !CanType(context,client_id_) || !SameComObject(context,focus_) ||
        input_window_!=InputWindow() || before+1!=generation_ || revision!=preedit_revision_ ||
-       ShortcutModifierDown() || (GetKeyState(VK_CAPITAL)&1) || (GetKeyState(VK_SHIFT)&0x8000))return S_OK;
+       ShortcutModifierDown() || (GetKeyState(VK_SHIFT)&0x8000))return S_OK;
     StartPrivateCore();
     if(!core_ || core_!=quick_client_.get() || !session_)return S_OK;
+    target_=std::move(firstTarget);
+    if(target_.selected)watched_selection_=target_.range;
     try{reply=core_->Call(op,session_,payload);}
     catch(...){HandleCoreFailure();return S_OK;}
 #else
@@ -1611,12 +1755,14 @@ HRESULT NativeProcessor::ApplyCoreReply(ITfContext* context,const std::vector<ui
           if(private_lead_ || GetTickCount64()>=previous_until_)ForgetToken();
           std::vector<size_t> slots;
           bool promoted=false,recall=false;
+          NativeTail tail(raw,!core_page_ && !private_lead_);
           RankPage(selection_code_,raw,!core_page_,previous_token_,core_!=quick_client_.get(),private_lead_,slots,promoted,recall,preedit_);
           std::vector<std::wstring> display;
           for(const auto& word:raw)display.push_back(StrictUtf8ToWide(word));
           if(!core_page_ && !private_lead_)SupplementPage(selection_code_,preedit_,display,slots,raw,previous_token_,
               promoted,recall,intel_prev_.size()==1 && GetTickCount64()<=intel_prev_until_?learned_next_:0,
               repair_keys_ && !selection && pending_commits_.use_count()<=1 && !punctuation_,&correction_);
+          tail.Append(display,slots);
           if(slots.size()==display.size()){
             remote_promoted_=promoted;
             if(display!=candidates_){
@@ -1644,12 +1790,14 @@ HRESULT NativeProcessor::ApplyCoreReply(ITfContext* context,const std::vector<ui
     }
     if(!commit.empty()){preedit_.clear();candidates_.clear();has_more_=false;}
     if(preedit_.empty() && candidates_.empty())nonce_=0;
+    const bool replacing=target_.selected;
+    if(commit.empty() && preedit_.empty())target_={};
 #if defined(SUPERASSIST_ENABLE_CONFIRMED_HABITS) || defined(SUPERASSIST_HABIT_TEST_ONLY)
     CloudSyncReply(selection,has_view,commit.empty(),status==corewire::Status::Ok);
 #endif
     RefreshCandidateUi();
     if(!commit.empty()){
-      if(generation_!=write_generation)return TF_E_DISCONNECTED;
+      if(generation_!=write_generation || revision!=preedit_revision_)return TF_E_DISCONNECTED;
       const HRESULT hr=QueueEdit(context,wide,chosen_code,chosen_code.empty()?std::string{}:commit,token,proof,{},phraseCode);
       if(FAILED(hr))return hr;
     }
@@ -1657,7 +1805,7 @@ HRESULT NativeProcessor::ApplyCoreReply(ITfContext* context,const std::vector<ui
 #ifdef SUPERASSIST_ISOLATED_TEST
       if(!suppress_inline_for_real_document_test_)
 #endif
-      if(generation_==write_generation && revision==preedit_revision_){
+      if(generation_==write_generation && revision==preedit_revision_ && !replacing){
         ITfContextComposition* api=nullptr;
         if(SUCCEEDED(context->QueryInterface(IID_ITfContextComposition,reinterpret_cast<void**>(&api))) && api){
           api->Release();
@@ -1671,7 +1819,7 @@ HRESULT NativeProcessor::ApplyCoreReply(ITfContext* context,const std::vector<ui
           if(!preedit_.empty())first_inline_=false;
 #endif
           if(generation_==write_generation && revision==preedit_revision_){
-            auto* edit=new(std::nothrow) PreeditEdit(this,context,write_generation,preedit_,revision,defer);
+            auto* edit=new(std::nothrow) PreeditEdit(this,context,write_generation,preedit_,revision,defer,target_);
             if(edit){
               HRESULT result=E_FAIL;
               const bool ordered=QueueAfterPending(context);
@@ -1715,7 +1863,9 @@ HRESULT NativeProcessor::CommitActiveForShift(ITfContext* context){
   }
   const std::wstring raw=raw_input_.empty()?preedit_:raw_input_;
   if(raw.empty()){if(!preedit_.empty())CancelActiveInput();return S_OK;}
+  const auto generation=generation_,revision=preedit_revision_;
   CancelActiveInput();
+  if(generation!=generation_ || revision+1!=preedit_revision_)return TF_E_DISCONNECTED;
   return QueueCommit(context,raw);
 }
 #endif
@@ -1798,6 +1948,8 @@ HRESULT NativeProcessor::EndLocalComposition(TfEditCookie cookie){
 void NativeProcessor::InvalidatePreedit(){
   ++generation_;
   pending_commits_.reset();
+  watched_selection_.reset();
+  target_={};
   CancelActiveInput();
 }
 void NativeProcessor::RejectSensitiveEdit(ITfContext* context,unsigned long long generation,TfEditCookie cookie){
@@ -1811,7 +1963,7 @@ void NativeProcessor::RejectSensitiveEdit(ITfContext* context,unsigned long long
   CancelVoice();
   shift_tap_=false;shift_claimed_=false;punctuation_=0;
 #endif
-  if(!composition_ && preedit_.empty() && !nonce_ && pending_commits_.use_count()<=1)return;
+  if(!composition_ && !target_.range && preedit_.empty() && !nonce_ && pending_commits_.use_count()<=1)return;
   // A field can switch to a private or read-only scope without TSF moving
   // focus. Invalidate delayed callbacks before calling the host. Only our own
   // previously acknowledged composition may be relinquished, with the same
@@ -1927,6 +2079,7 @@ void NativeProcessor::AfterCommitIntel(const std::wstring& text,bool delegated){
 }
 
 bool NativeProcessor::LocalAcceptsKey(WPARAM key,bool shifted) const{
+  if(key==VK_OEM_3 && !shifted)return true;
   if(local_kind_==kLocalCalc){
     if(key==VK_BACK||key==VK_ESCAPE||key==VK_RETURN||key==VK_SPACE||key==VK_UP||key==VK_DOWN||
        key==VK_NEXT||key==VK_PRIOR)return true;
@@ -1936,7 +2089,6 @@ bool NativeProcessor::LocalAcceptsKey(WPARAM key,bool shifted) const{
     return false;
   }
   if(local_kind_==kLocalDict){
-    (void)shifted;
     if((key>=L'A'&&key<=L'Z')||(key>=L'0'&&key<=L'9'))return true;
     if(key==VK_BACK||key==VK_ESCAPE||key==VK_RETURN||key==VK_SPACE||key==VK_UP||key==VK_DOWN||
        key==VK_NEXT||key==VK_PRIOR)return true;
@@ -1990,14 +2142,14 @@ void NativeProcessor::LocalPresent(ITfContext* context){
   const auto write_generation=generation_,revision=preedit_revision_;
   const std::wstring text=preedit_;
   RefreshCandidateUi();
-  if(generation_!=write_generation || revision!=preedit_revision_)return;
+  if(generation_!=write_generation || revision!=preedit_revision_ || target_.selected)return;
   ITfContextComposition* api=nullptr;
   if(FAILED(context->QueryInterface(IID_ITfContextComposition,reinterpret_cast<void**>(&api)))||!api){
     if(api)api->Release();
     return;
   }
   api->Release();
-  auto* edit=new(std::nothrow) PreeditEdit(this,context,write_generation,text,revision,false);
+  auto* edit=new(std::nothrow) PreeditEdit(this,context,write_generation,text,revision,false,target_);
   if(!edit)return;
   HRESULT result=E_FAIL;
   const bool ordered=QueueAfterPending(context);
@@ -2009,11 +2161,14 @@ void NativeProcessor::LocalPresent(ITfContext* context){
 
 void NativeProcessor::CancelLocal(ITfContext* context){
   if(local_kind_==kLocalNone)return;
+  const bool replacing=target_.selected;
+  target_={};
   local_kind_=kLocalNone;local_code_.clear();local_all_.clear();local_page_=0;local_highlight_=0;
   ++preedit_revision_;
   preedit_.clear();candidates_.clear();display_order_.clear();highlighted_=-1;has_more_=false;core_page_=0;
-  EndCandidateUi();
   const auto write_generation=generation_,revision=preedit_revision_;
+  EndCandidateUi();
+  if(replacing || generation_!=write_generation || revision!=preedit_revision_)return;
   auto* edit=new(std::nothrow) PreeditEdit(this,context,write_generation,std::wstring(),revision,false);
   if(edit){
     HRESULT result=E_FAIL;
@@ -2026,12 +2181,14 @@ void NativeProcessor::CancelLocal(ITfContext* context){
   }
 }
 
-HRESULT NativeProcessor::CommitLocal(ITfContext* context,const std::wstring& text){
+HRESULT NativeProcessor::CommitLocal(ITfContext* context,std::wstring text){
   if(local_kind_==kLocalNone)return E_UNEXPECTED;
+  if(text.empty())return E_INVALIDARG;
+  const auto generation=generation_,revision=++preedit_revision_;
   local_kind_=kLocalNone;local_code_.clear();local_all_.clear();local_page_=0;local_highlight_=0;
   preedit_.clear();candidates_.clear();display_order_.clear();highlighted_=-1;has_more_=false;core_page_=0;
-  ++preedit_revision_;
   EndCandidateUi();
+  if(generation!=generation_ || revision!=preedit_revision_)return TF_E_DISCONNECTED;
   return QueueEdit(context,text,{},{});
 }
 
@@ -2071,7 +2228,8 @@ void NativeProcessor::LocalKeyDown(ITfContext* context,WPARAM key,BOOL* eaten){
     RefreshCandidateUi();
     return;
   }
-  if(key==VK_RETURN||key==VK_SPACE){
+  const auto separator=key==VK_OEM_3?ChinesePunctuation(key):0;
+  if(key==VK_RETURN||key==VK_SPACE||separator){
     std::wstring text;
     if(!candidates_.empty()){
       int idx=local_highlight_;
@@ -2079,7 +2237,8 @@ void NativeProcessor::LocalKeyDown(ITfContext* context,WPARAM key,BOOL* eaten){
       text=candidates_[static_cast<size_t>(idx)];
     }else text=preedit_;
     if(text.empty()){CancelLocal(context);return;}
-    *eaten=SUCCEEDED(CommitLocal(context,text));
+    if(separator)text+=static_cast<wchar_t>(separator);
+    *eaten=SUCCEEDED(CommitLocal(context,std::move(text)));
     return;
   }
   if(local_kind_==kLocalDict){
@@ -2134,6 +2293,8 @@ HRESULT NativeProcessor::QueueEdit(ITfContext* context,const std::wstring& text,
                                    const std::string& phraseCode,bool fromPrediction){
   if(!proof.epoch)correction_.Clear();
   if(!context||!SameComObject(context,focus_))return E_FAIL;
+  if(text.empty())return E_INVALIDARG;
+  const bool replacing=target_.selected;
   const auto generation=generation_,revision=++preedit_revision_;
   ForgetToken();
   const bool ordered=QueueAfterPending(context);
@@ -2143,7 +2304,8 @@ HRESULT NativeProcessor::QueueEdit(ITfContext* context,const std::wstring& text,
     catch(const std::bad_alloc&){return E_OUTOFMEMORY;}
   }
   CommitEdit* edit=nullptr;
-  try{edit=new CommitEdit(this,context,pending_commits_,text,code,chosen,token,proof,revision,repairCode,phraseCode,fromPrediction);}
+  try{edit=new CommitEdit(this,context,pending_commits_,text,code,chosen,token,proof,revision,repairCode,phraseCode,
+                          fromPrediction,std::exchange(target_,{}));}
   catch(...){return E_OUTOFMEMORY;}
   if(!edit)return E_OUTOFMEMORY;
   HRESULT session=E_FAIL;
@@ -2151,7 +2313,12 @@ HRESULT NativeProcessor::QueueEdit(ITfContext* context,const std::wstring& text,
   const auto flags=(ordered?TF_ES_ASYNC:TF_ES_ASYNCDONTCARE)|TF_ES_READWRITE;
   HRESULT hr=context->RequestEditSession(client_id_,edit,flags,&session);
   edit->Release();
-  if(FAILED(hr) || FAILED(session))correction_.Clear();
+  if(FAILED(hr) || FAILED(session)){
+    correction_.Clear();
+    // No fallback keystroke into the host if it rejected a replacement.
+    // The edit callback still reports failure and cannot trigger learning.
+    if(replacing)return S_FALSE;
+  }
   return FAILED(hr)?hr:session;
 }
 correction::Proof NativeProcessor::StageCorrection(unsigned index,bool explicitAlternative) noexcept {
@@ -2275,9 +2442,12 @@ HRESULT NativeProcessor::SelectFromPage(ITfContext* context,unsigned int page_in
 #ifdef SUPERASSIST_DESKTOP
   if(local_kind_!=kLocalNone){
     if(!context||!SameComObject(context,focus_))return E_FAIL;
+    const auto generation=generation_,revision=preedit_revision_;
     if(input_window_!=InputWindow() || !CanType(context,client_id_)){
-      RejectSensitiveEdit(context,generation_);return E_ACCESSDENIED;
+      RejectSensitiveEdit(context,generation);return E_ACCESSDENIED;
     }
+    if(!SameComObject(context,focus_) || generation!=generation_ || revision!=preedit_revision_ ||
+       page_index>=candidates_.size() || input_window_!=InputWindow())return TF_E_DISCONNECTED;
     const std::wstring text=candidates_[page_index];
     return CommitLocal(context,text);
   }
@@ -2339,7 +2509,7 @@ HRESULT NativeProcessor::SelectFromPage(ITfContext* context,unsigned int page_in
       raw_input_.clear();preedit_.clear();candidates_.clear();
       nonce_=0;has_more_=false;highlighted_=-1;core_page_=0;
       EndCandidateUi();
-      if(generation!=generation_ || !SameComObject(context,focus_))return TF_E_DISCONNECTED;
+      if(!SameComObject(context,focus_) || generation!=generation_ || revision!=preedit_revision_)return TF_E_DISCONNECTED;
       return QueueEdit(context,text,code,learn?word:std::string{},token,proof,repairCode,phraseCode);
     }
 #endif
@@ -2365,9 +2535,11 @@ HRESULT NativeProcessor::SelectFromPage(ITfContext* context,unsigned int page_in
   }
 }
 HRESULT NativeProcessor::ApplyCommit(ITfContext* context,TfEditCookie cookie,unsigned long long generation,
-                                    const std::wstring& text,unsigned long long ticket){
-  auto valid=[&]{return SameComObject(context,focus_) && generation==generation_;};
+                                    const std::wstring& text,unsigned long long ticket,SelectionTarget target){
+  auto valid=[&]{return SameComObject(context,focus_) && generation==generation_ &&
+                        (!ticket || ticket>=last_edit_);};
   if(!valid())return TF_E_DISCONNECTED;
+  if(!ticket)target=std::exchange(target_,{});
   last_edit_=std::max(last_edit_,ticket);
   const auto edit=last_edit_;
 #ifdef SUPERASSIST_DESKTOP
@@ -2378,6 +2550,7 @@ HRESULT NativeProcessor::ApplyCommit(ITfContext* context,TfEditCookie cookie,uns
   if(!valid())return TF_E_DISCONNECTED;
 #endif
   if(composition_ && SameComObject(composition_context_,context)){
+    if(target.selected)return TF_E_DISCONNECTED;
     auto* current=composition_;
     current->AddRef();
     ITfRange* range=nullptr;
@@ -2413,16 +2586,27 @@ HRESULT NativeProcessor::ApplyCommit(ITfContext* context,TfEditCookie cookie,uns
     insert->Release();RejectSensitiveEdit(context,generation,cookie);return E_ACCESSDENIED;
   }
 #endif
+  // Use the host's normal replacement/undo path exactly once. Never fall
+  // back to inserting at the new caret or passing the pick key through.
+  const bool same=valid() && target.MatchesCurrent(context,cookie);
+  if(!same || !valid() || composition_
+#ifdef SUPERASSIST_DESKTOP
+     || input_window_!=InputWindow()
+#endif
+     ){
+    insert->Release();
+    if(valid() && !composition_)InvalidatePreedit();
+    return S_FALSE;
+  }
   ITfRange* range=nullptr;
-  hr=valid()?insert->InsertTextAtSelection(cookie,0,text.c_str(),static_cast<LONG>(text.size()),&range)
-            :TF_E_DISCONNECTED;
+  hr=insert->InsertTextAtSelection(cookie,0,text.c_str(),static_cast<LONG>(text.size()),&range);
   if(hr==S_OK)PlaceCaretAfterWrite(context,cookie,range,nullptr,generation,edit);
   if(range)range->Release();
   insert->Release();
   return hr;
 }
 HRESULT NativeProcessor::ApplyPreedit(ITfContext* context,TfEditCookie cookie,unsigned long long generation,
-                                     const std::wstring& text,unsigned long long ticket,bool startup){
+                                     const std::wstring& text,unsigned long long ticket,bool startup,SelectionTarget target){
   if(!SameComObject(context,focus_)||generation!=generation_)return TF_E_DISCONNECTED;
   // Do not revive a spelling when a later edit (including cancellation)
   // has already run. Ordinary FIFO edits stay intact across consecutive
@@ -2441,36 +2625,39 @@ HRESULT NativeProcessor::ApplyPreedit(ITfContext* context,TfEditCookie cookie,un
   if(stale())return S_OK;
   last_edit_=std::max(last_edit_,ticket);
   if(!composition_){
-    if(text.empty())return S_OK;
+    if(text.empty()){
+      if(!ticket)target_={};
+      return S_OK;
+    }
+    if(!ticket)target=target_;
+    TF_SELECTION selection{};ULONG fetched=0;
+    HRESULT hr=context->GetSelection(cookie,TF_DEFAULT_SELECTION,1,&selection,&fetched);
+    struct SelectionRef {ITfRange* p;~SelectionRef(){if(p)p->Release();}} pos{selection.range};
+    // A direct edit can bind its target in the current lock. A deferred
+    // edit must never acquire a new replacement target here.
+    const bool match=hr==S_OK && fetched==1 &&
+        (!ticket && !target.range ? target.Capture(cookie,selection) : target.Matches(cookie,selection));
+    auto current=[&]{return SameComObject(context,focus_) && generation==generation_ && !composition_ && !stale();};
+    if(!current())return TF_E_DISCONNECTED;
+    if(!match){InvalidatePreedit();return S_FALSE;}
+    if(target.selected){
+      target_=std::move(target);
+      watched_selection_=target_.range;
+      return S_OK;
+    }
     ITfContextComposition* api=nullptr;
-    HRESULT hr=context->QueryInterface(IID_ITfContextComposition,reinterpret_cast<void**>(&api));
+    hr=context->QueryInterface(IID_ITfContextComposition,reinterpret_cast<void**>(&api));
     if(FAILED(hr)||!api){
       if(api)api->Release();
       if(generation==generation_ && !stale() && !composition_)InvalidatePreedit();
       return FAILED(hr)?hr:E_NOINTERFACE;
     }
     ITfComposition* created=nullptr;
-    TF_SELECTION selection{};
-    ULONG fetched=0;
-    hr=context->GetSelection(cookie,TF_DEFAULT_SELECTION,1,&selection,&fetched);
-    if(SUCCEEDED(hr)){
-      if(fetched!=1 || !selection.range)hr=E_FAIL;
-      else {
-        BOOL empty=FALSE;
-        hr=selection.range->IsEmpty(cookie,&empty);
-        if(SUCCEEDED(hr)){
-          if(!empty)hr=E_ACCESSDENIED;
-          else if(generation!=generation_ || stale() || composition_)hr=TF_E_DISCONNECTED;
-          else hr=api->StartComposition(cookie,selection.range,this,&created);
-        }
-      }
-    }
-    if(selection.range)selection.range->Release();
+    hr=current()?api->StartComposition(cookie,selection.range,this,&created):TF_E_DISCONNECTED;
     api->Release();
     // The host can call back into TSF and focus a different document while
     // StartComposition is running. Publish the local handle only after
     // checking the original generation and edit ticket again.
-    auto current=[&]{return SameComObject(context,focus_) && generation==generation_ && !composition_ && !stale();};
     auto discard=[&]{
       if(!created)return;
       if(created!=composition_)(void)created->EndComposition(cookie);
@@ -2484,6 +2671,7 @@ HRESULT NativeProcessor::ApplyPreedit(ITfContext* context,TfEditCookie cookie,un
     }
     composition_=created;
     composition_context_=context;context->AddRef();
+    if(target_.range==target.range)target_={};
   }
   auto* current=composition_;
   current->AddRef();
@@ -2519,6 +2707,9 @@ HRESULT NativeProcessor::ResolveCandidateAnchor(ITfContext* context,TfEditCookie
   if(FAILED(hr)||fetched!=1||!selection.range)return FAILED(hr)?hr:E_FAIL;
   ITfContextView* view=nullptr;hr=context->GetActiveView(&view);
   if(FAILED(hr)||!view){selection.range->Release();return FAILED(hr)?hr:E_FAIL;}
+  // Multi-line selections can be larger than the viewport. Only collapse
+  // our local range, leaving the selected text and active end untouched.
+  if(target_.selected)selection.range->Collapse(cookie,selection.style.ase==TF_AE_START?TF_ANCHOR_START:TF_ANCHOR_END);
   RECT caret{};BOOL clipped=FALSE;hr=view->GetTextExt(cookie,selection.range,&caret,&clipped);
   selection.range->Release();
   HWND host=nullptr;(void)view->GetWnd(&host);view->Release();

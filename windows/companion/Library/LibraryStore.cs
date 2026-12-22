@@ -81,6 +81,15 @@ internal sealed record LibraryIndex(string Binding, LibraryItem[] History, strin
 
 internal sealed class LibraryStore(string root,bool archive)
 {
+    // Read-only observers reload committed heads. Imported paths let the
+    // session match an existing capture without re-reading the original file.
+    internal static event Action<string,LibraryItem?,string?>? ArchiveChanged;
+    private void NotifyArchive(LibraryItem? item=null,string? importedPath=null)
+    {
+        if(!archive)return;
+        try{ArchiveChanged?.Invoke(root,item,importedPath);}
+        catch(Exception){ /* An observer cannot fail an already committed transfer. */ }
+    }
     internal static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){MaxDepth=16};
     internal bool Archive => archive;
     internal string Cloud {
@@ -93,12 +102,24 @@ internal sealed class LibraryStore(string root,bool archive)
         }
     }
     private string IndexPath => Path.Combine(root,File.Exists(Path.Combine(root,"index.dat"))?"index.dat":"index.json");
+    // Timeline and library use separate store instances. Windows can still
+    // reject MoveFileEx over an open destination even with FileShare.Delete.
+    // Serialize only the snapshot handle and the final rename, not JSON,
+    // encryption, data transfer, observers or user actions.
+    private static readonly object indexAccess=new();
     internal LibraryIndex Read()
     {
-        if(!File.Exists(IndexPath)) return LibraryIndex.Empty;
-        if(new FileInfo(IndexPath).Length>64<<20) throw new InvalidDataException("索引过大。");
-        var data=File.ReadAllBytes(IndexPath);
-        if(IndexPath.EndsWith(".dat",StringComparison.Ordinal))data=DP.Unprotect(data,null,Scope.CurrentUser);
+        string path;
+        byte[] data;
+        lock(indexAccess){
+            path=IndexPath;
+            if(!File.Exists(path))return LibraryIndex.Empty;
+            using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
+            if(input.Length>64<<20)throw new InvalidDataException("索引过大。");
+            data=new byte[(int)input.Length];
+            input.ReadExactly(data);
+        }
+        if(path.EndsWith(".dat",StringComparison.Ordinal))data=DP.Unprotect(data,null,Scope.CurrentUser);
         var state=JsonSerializer.Deserialize<LibraryIndex>(data,Json) ?? throw new InvalidDataException();
         foreach(var item in state.History) item.Check();
         return state;
@@ -113,7 +134,8 @@ internal sealed class LibraryStore(string root,bool archive)
         try
         {
             File.WriteAllBytes(temp,IndexPath.EndsWith(".dat",StringComparison.Ordinal)?DP.Protect(bytes,null,Scope.CurrentUser):bytes);
-            File.Move(temp,IndexPath,true);
+            lock(indexAccess)File.Move(temp,IndexPath,true);
+            NotifyArchive();
         }
         finally {File.Delete(temp);}
     }
@@ -153,7 +175,9 @@ internal sealed class LibraryStore(string root,bool archive)
             if(size==0||expected!=null&&(expected.Hash!=hash||expected.Bytes!=size)) throw new InvalidDataException("附件校验失败，请重新同步。");
             ct.ThrowIfCancellationRequested();
             string destination=Path.Combine(folder,hash);
+            bool arrived=archive && expected!=null && !File.Exists(destination);
             File.Move(temp,destination,true);
+            if(arrived)NotifyArchive(expected);
             return destination;
         }
         finally {File.Delete(temp);}
@@ -172,13 +196,14 @@ internal sealed class LibraryStore(string root,bool archive)
         var r=LibraryItem.New(kind,name[..Math.Min(200,name.Length)],category) with
             {Mime=mime,Filename=name,Bytes=new FileInfo(path).Length,Hash=Path.GetFileName(path)};
         Append(r);
+        if(archive && input is FileStream original)NotifyArchive(r,original.Name);
         return r;
     }
     internal async Task<bool> ValidAsync(LibraryItem item,CancellationToken ct)
     {
         string path=Blob(item);
         if(!File.Exists(path)||new FileInfo(path).Length!=item.Bytes)return false;
-        await using var f=File.OpenRead(path);
+        await using var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(f,ct))==item.Hash;
     }
 }

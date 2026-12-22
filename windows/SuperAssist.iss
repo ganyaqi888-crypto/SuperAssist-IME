@@ -1,11 +1,11 @@
 [Setup]
 AppId=SuperAssist.IME.Public.x64
 AppName=超级助手输入法
-AppVerName=超级助手输入法 1.5.4
-AppVersion=1.5.4
+AppVerName=超级助手输入法 1.6.3
+AppVersion=1.6.3
 AppPublisher=SuperAssist IME
 AppPublisherURL=https://github.com/ganyaqi888-crypto/SuperAssist-IME
-VersionInfoVersion=1.5.4.0
+VersionInfoVersion=1.6.3.0
 VersionInfoDescription=SuperAssist IME
 DefaultDirName={autopf}\SuperAssist
 DefaultGroupName=超级助手输入法
@@ -23,7 +23,7 @@ RestartApplications=no
 UninstallDisplayIcon={app}\ime\SuperAssist.Setup.exe
 SetupIconFile=SuperAssist.ico
 OutputDir=distribution
-OutputBaseFilename=SuperAssist-IME-1.5.4-windows-x64
+OutputBaseFilename=SuperAssist-IME-1.6.3-windows-x64
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
@@ -94,6 +94,21 @@ var
 begin
   Result := True;
   Dest := ExpandConstant('{app}\ime\') + RelName;
+  if FileExists(Dest) then
+    try
+      Result := CompareText(GetSHA256OfFile(Dest), Expected) <> 0;
+    except
+      Result := True;
+    end;
+end;
+
+// Do not replace mapped runtime components when the bytes already match.
+function NeedsDesktopFile(const RelName, Expected: String): Boolean;
+var
+  Dest: String;
+begin
+  Result := True;
+  Dest := ExpandConstant('{app}\') + RelName;
   if FileExists(Dest) then
     try
       Result := CompareText(GetSHA256OfFile(Dest), Expected) <> 0;

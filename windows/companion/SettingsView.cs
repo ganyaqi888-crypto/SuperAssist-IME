@@ -33,11 +33,16 @@ internal static class Fluent
         pin.SetResourceReference(FrameworkElement.StyleProperty,"Pin");
         pin.SetResourceReference(Control.FontFamilyProperty,"SymbolFont");
         void Sync(){
-            window.Topmost=pin.IsChecked==true;
+            pin.IsChecked=window.Topmost;
             pin.Content=window.Topmost?"\uE77A":"\uE718";
             Name(pin,window.Topmost?"取消置顶":"窗口置顶");
         }
-        Name(pin,"窗口置顶");pin.Click+=(_,_)=>Sync();
+        var property=System.ComponentModel.DependencyPropertyDescriptor.FromProperty(Window.TopmostProperty,typeof(Window));
+        EventHandler changed=(_,_)=>Sync();
+        property.AddValueChanged(window,changed);
+        window.Closed+=(_,_)=>property.RemoveValueChanged(window,changed);
+        Sync();
+        pin.Click+=(_,_)=>window.Topmost=pin.IsChecked==true;
         DockPanel.SetDock(pin,Dock.Right);top.Children.Add(pin);
     }
 }
@@ -58,7 +63,7 @@ internal sealed class SettingsView:Grid
         pages=[
             ("输入与学习","\uE765","拼音 联想 数字 模糊音 纠错 习惯 候选 注释 快捷键 记录 导入 词库 词组 英文 Shift 标点",input),
             ("外观与主题","\uE790","浅色 深色 颜色 系统 强调色",ThemePage()),
-            ("悬浮工具栏","\uE8A9","布局 图标 排序 常用文件夹 大小 自定义",layout),
+            ("悬浮工具栏","\uE8A9","布局 图标 排序 常用文件夹 大小 自定义 截图 快捷键",layout),
             ("工具与同步","\uE74C","AI 模型 API DeepSeek 翻译 资料库 剪贴板 配对 同步 网盘 语音 手写",Tools(open)),
             ("帮助与隐私","\uE897","数据 使用 关于 安全 隐私 云",help)
         ];
@@ -144,9 +149,9 @@ internal sealed class SettingsView:Grid
         var body=new StackPanel();
         foreach(var (id,title,detail) in new[]{
             ("api","AI 服务","模型、接口和密钥"),("translate","翻译","离线翻译与 AI 校译"),
-            ("clipboard","文字剪贴板","历史、设备配对与 WebDAV"),("memo","记事本","随手记、日程提醒、AI 摘要和润色"),("library","常用资料库","分类、搜索与百度网盘"),
+            ("clipboard","剪贴板","统一历史、设备配对与百度网盘"),("memo","记事本","随手记、日程提醒、AI 摘要和润色"),("library","常用资料库","分类、搜索与百度网盘"),
             ("archive","剪贴板附件","图片、视频、PDF 和文件"),("ink","鼠标手写","识别笔迹、组合文字"),
-            ("voice","语音听写","本机识别与整段校对")}){
+            ("capture","截图与标注","框选、贴图、文字识别与翻译"),("voice","语音听写","本地转写、录音与实时中英互译")}){
             var row=new DockPanel();
             var button=Fluent.Button("打开",()=>open(id));Fluent.Name(button,"打开"+title);
             DockPanel.SetDock(button,Dock.Right);row.Children.Add(button);

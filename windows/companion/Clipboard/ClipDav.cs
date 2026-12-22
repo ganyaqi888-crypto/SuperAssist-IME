@@ -32,7 +32,14 @@ internal sealed record ClipGroup(Guid Id,string Key,string Binding)
         return new(group,key,account.Binding);
     }
     public string Code()=>$"cyime://relay?v=1&g={Id}&k={Key}&u=";
-    public override string ToString()=>"WebDAV";
+    public string BaiduCode()
+    {
+        if(Binding.Length!=70 || !Binding.StartsWith("baidu-",StringComparison.Ordinal)
+            || !Binding[6..].All(char.IsAsciiHexDigitLower) || !ClipWire.IsSecret(Key))
+            throw new InvalidDataException();
+        return Code()+Binding;
+    }
+    public override string ToString()=>"加密文字同步组";
     private byte[] Header(Guid device)=>Encoding.UTF8.GetBytes($"CYR1\n{Id}\n{device}");
     private AesGcm Cipher()=>new(Convert.FromBase64String(Key.Replace('-','+').Replace('_','/')+"="),16);
     public byte[] Seal(Guid device,ClipText item)

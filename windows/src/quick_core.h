@@ -10,6 +10,10 @@ namespace superassist::recovery {
 // opens. The ordinary TSF selection/acknowledgment code handles its edits.
 // No external IPC endpoints or changes to installed Rime assets.
 class QuickCore final {
+  static constexpr size_t width=9;
+  unsigned page_=0;
+  size_t readingBytes_=0;
+  bool More()const{return (page_+1)*width*3<readingBytes_;}
   unsigned nonce_=0;
   std::string code_;
   std::vector<std::string> words_;
@@ -18,20 +22,25 @@ class QuickCore final {
     return std::lower_bound(std::begin(list),std::end(list),code,[](const auto& row,auto key){return row.code<key;});
   }
   void Add(std::string_view word){
-    if(word.empty() || words_.size()>=5 || std::find(words_.begin(),words_.end(),word)!=words_.end())return;
+    if(word.empty() || words_.size()>=width || std::find(words_.begin(),words_.end(),word)!=words_.end())return;
     words_.emplace_back(word);
   }
   template<class List> void Append(const List& list){
-    for(auto* row=Find(list,code_);row!=std::end(list) && row->code==code_ && words_.size()<5;++row)
+    for(auto* row=Find(list,code_);row!=std::end(list) && row->code==code_ && words_.size()<width;++row)
       Add(row->word);
   }
-  void Compose(bool supplement=true){
+  void Compose(bool supplement=true,unsigned page=0){
+    page_=page;readingBytes_=0;
     using namespace phrase_detail;
     words_.clear();
     if(code_.empty())return;
     auto* row=Find(quickReadings,code_);
-    if(row!=std::end(quickReadings) && row->code==code_)
-      for(size_t j=0;j+3<=row->word.size();j+=3)Add(row->word.substr(j,3));
+    if(row!=std::end(quickReadings) && row->code==code_){
+      readingBytes_=row->word.size();
+      for(size_t j=page_*width*3;j+3<=readingBytes_ && words_.size()<width;j+=3)
+        Add(row->word.substr(j,3));
+    }
+    if(page_)return;
     Append(approved);Append(extra);
     if(supplement && words_.empty() && ReadDesktopOptions().smart)Add(smart::Builtin().Decode(code_).text);
   }
@@ -56,19 +65,25 @@ class QuickCore final {
         if(!code_.empty())code_.pop_back();
         Compose();break;
       case Op::Delete:break;
+      case Op::NextPage:
+        if(More())Compose(false,page_+1);else handled=false;
+        break;
+      case Op::PrevPage:
+        if(page_)Compose(false,page_-1);else handled=false;
+        break;
       case Op::Select:{
         const auto nonce=Get32(request,pos),slot=Get32(request,pos);
         if(nonce!=nonce_ || slot>=words_.size()){
           status=Status::StaleSnapshot;handled=false;break;
         }
         result=words_[slot];
-        code_.clear();words_.clear();break;
+        code_.clear();Compose(false);break;
       }
       case Op::Commit:
         result=words_.empty()?code_:words_.front();
-        code_.clear();words_.clear();break;
+        code_.clear();Compose(false);break;
       case Op::Create:case Op::Cancel:case Op::Destroy:
-        code_.clear();words_.clear();break;
+        code_.clear();Compose(false);break;
       default:return false;
     }
     if(pos!=request.size())return false;
@@ -79,8 +94,8 @@ class QuickCore final {
     Put32(reply,1);Put32(reply,nonce_);
     PutString(reply,result);Put8(reply,1);
     PutString(reply,code_);PutString(reply,code_);Put32(reply,unsigned(code_.size()));
-    Put32(reply,0);Put32(reply,5);Put32(reply,words_.empty()?UINT32_MAX:0);
-    Put8(reply,0);Put8(reply,static_cast<uint8_t>(words_.size()));
+    Put32(reply,page_);Put32(reply,width);Put32(reply,words_.empty()?UINT32_MAX:0);
+    Put8(reply,More()?1:0);Put8(reply,static_cast<uint8_t>(words_.size()));
     for(const auto& word:words_){PutString(reply,word);PutString(reply,"");}
     return true;
   }
@@ -88,12 +103,12 @@ class QuickCore final {
   // Initialize the current unpublished spelling directly. Never submit a
   // historical event or query user files while the document is locked.
   static std::unique_ptr<corewire::Client> Resume(std::string code,unsigned nonce,
-                                                  std::vector<std::string>& words){
+                                                  std::vector<std::string>& words,bool& more){
     QuickCore snapshot;
     snapshot.code_=std::move(code);
     snapshot.nonce_=nonce;
     snapshot.Compose(false);
-    words=snapshot.words_;
+    words=snapshot.words_;more=snapshot.More();
     return std::make_unique<corewire::Client>(
         [state=std::move(snapshot)](const auto& q,auto& r) mutable {return state.Exchange(q,r);});
   }

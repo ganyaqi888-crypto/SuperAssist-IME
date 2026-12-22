@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../*.cs;../../DraftTranslator.cs;../../Language.cs;../../OpusModel.cs"/>
+    <Page Include="../../../Studio.xaml;../../../Fluent.xaml" Link="%(Filename)%(Extension)" />
+    <Reference Include="Microsoft.ML.OnnxRuntime" HintPath="$(Inputs)/Microsoft.ML.OnnxRuntime.dll"/>
+    <Reference Include="System.Numerics.Tensors" HintPath="$(Inputs)/System.Numerics.Tensors.dll"/>
+    <Content Include="$(Inputs)/onnxruntime.dll;$(Inputs)/onnxruntime_providers_shared.dll"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <Reference Include="NAudio.Core" HintPath="$(Inputs)/NAudio.Core.dll"/>
+    <Reference Include="NAudio.WinMM" HintPath="$(Inputs)/NAudio.WinMM.dll"/>
+    <Reference Include="sherpa-onnx" HintPath="$(Inputs)/sherpa-onnx.dll"/>
+  </ItemGroup>
+</Project>

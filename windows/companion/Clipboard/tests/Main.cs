@@ -22,6 +22,11 @@ static void Check(bool value, string name)
 // Report a failed check to the runner, without a Windows unhandled-exception dialog.
 try
 {
+    await BaiduClipStoreTests.Run();
+    await BaiduClipRelayTests.Run();
+    var cloudOnly=ClipSettings.Off with{BaiduBinding="test",AutoArchive=true};
+    Check(ClipboardPanel.CaptureScope(cloudOnly,true,false,false)==(true,true,false),"Baidu text never grants attachments");
+    if(args is ["--baidu-only"])return;
     var guard = new ClipOrder();
     var off=ClipSettings.Off;
     var enabled=off with{Enabled=true,AutoArchive=true};
@@ -75,6 +80,20 @@ try
             Check(root.GetProperty("Version").GetInt32()==3 && root.GetProperty("Entries")[0].GetProperty("Extra").GetInt32()==1,"preserve unknown metadata");
         }
         Console.WriteLine("Encrypted history reload passed");
+        var shotAccount=new string('a',64);
+        foreach(var overwrite in new[]{false,true}){
+            store.SetShots(shotAccount,overwrite);
+            Check(new ClipStore(folder.FullName).Shots(shotAccount)==overwrite,"shots restart");
+            Check(store.Shots(new string('b',64))==null,"shots shotAccount guard");
+        }
+        store.SetShots("",false);
+        Check(store.Shots(shotAccount)==null,"shots revoke");
+        for(uint n=1;n<=100000;n++){
+            Check(!PhoneClipboardWriter.CanReplace(n,n+1,n,true,true,true),"sequence guard");
+            Check(!PhoneClipboardWriter.CanReplace(n,n,0,false,false),"default guard");
+            Check(PhoneClipboardWriter.CanReplace(n,n,0,false,false,true),"explicit replace");
+        }
+        Console.WriteLine("100000 screenshot sequence cycles + restart and shotAccount guards passed");
         var settings=ClipSettings.Off with {Enabled=true};
         store.Save(settings);
         using var cert=store.Certificate();

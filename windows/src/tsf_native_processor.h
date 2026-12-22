@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "tsf_candidate_ui.h"
+#include "tsf_selection.h"
 #include "candidate_window.h"
 #ifdef SUPERASSIST_DESKTOP
 #include "desktop_options.h"
@@ -26,7 +27,7 @@ namespace superassist::recovery {
 namespace dictation {struct Live;}
 class CoreStartup;
 // Constructed only by an isolated host. No registration or activation export.
-class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSink, public ITfCompositionSink, public ITfTextLayoutSink, public ITfThreadMgrEventSink {
+class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSink, public ITfCompositionSink, public ITfTextLayoutSink, public ITfThreadMgrEventSink, public ITfTextEditSink {
  public:
   NativeProcessor() = default;
   STDMETHODIMP QueryInterface(REFIID, void**) override;
@@ -45,6 +46,7 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   STDMETHODIMP OnPreservedKey(ITfContext*, REFGUID, BOOL*) override;
   STDMETHODIMP OnCompositionTerminated(TfEditCookie, ITfComposition*) override;
   STDMETHODIMP OnLayoutChange(ITfContext*, TfLayoutCode, ITfContextView*) override;
+  STDMETHODIMP OnEndEdit(ITfContext*, TfEditCookie, ITfEditRecord*) override;
   STDMETHODIMP OnInitDocumentMgr(ITfDocumentMgr*) override;
   STDMETHODIMP OnUninitDocumentMgr(ITfDocumentMgr*) override;
   STDMETHODIMP OnSetFocus(ITfDocumentMgr*, ITfDocumentMgr*) override;
@@ -68,7 +70,7 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   void SetCandidateAnchor(RECT caret,RECT work_area,UINT dpi);
   void BindCore(superassist::corewire::Client* client, unsigned int session) { core_=client; session_=session; }
   HRESULT ApplyCommit(ITfContext*, TfEditCookie, unsigned long long, const std::wstring&,
-                      unsigned long long ticket=0);
+                      unsigned long long ticket=0,SelectionTarget target={});
   bool CommitSucceeded(ITfContext*, unsigned long long, unsigned int,bool scope_ok=true,
                        TfEditCookie cookie=TF_INVALID_COOKIE) noexcept;
   void FinishCorrection(const correction::Proof&,bool) noexcept;
@@ -79,7 +81,7 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   bool ConfirmInEngine(const std::wstring&,const std::string&,const std::string&) noexcept;
 #endif
   HRESULT ApplyPreedit(ITfContext*, TfEditCookie, unsigned long long, const std::wstring&,
-                       unsigned long long ticket=0,bool startup=false);
+                       unsigned long long ticket=0,bool startup=false,SelectionTarget target={});
   HRESULT ResolveCandidateAnchor(ITfContext*, TfEditCookie, unsigned long long);
  private:
   ~NativeProcessor() = default;
@@ -95,6 +97,9 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   bool repair_keys_=false;
 #endif
   ITfSource* layout_source_=nullptr;DWORD layout_cookie_=0;
+  DWORD edit_cookie_=TF_INVALID_COOKIE;
+  SelectionTarget target_;
+  std::weak_ptr<ITfRange> watched_selection_;
   ITfSource* thread_source_=nullptr;DWORD thread_cookie_=0;
   TfClientId client_id_=0;
   bool key_sink_advised_=false;
@@ -199,7 +204,7 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   void LocalPresent(ITfContext*);
   void LocalKeyDown(ITfContext*,WPARAM,BOOL*);
   void CancelLocal(ITfContext*);
-  HRESULT CommitLocal(ITfContext*,const std::wstring&);
+  HRESULT CommitLocal(ITfContext*,std::wstring);
 #if defined(SUPERASSIST_ENABLE_CONFIRMED_HABITS) || defined(SUPERASSIST_HABIT_TEST_ONLY)
   // ---- optional cloud candidates (cloud_client.h / cloud_endpoint.h) ----
   // Worker threads only hold a shared_ptr<cloud::State>; the window and the
@@ -255,6 +260,7 @@ class NativeProcessor final : public ITfTextInputProcessor, public ITfKeyEventSi
   void CancelActiveInput();
   HRESULT EndLocalComposition(TfEditCookie cookie);
   void RefreshCandidateUi();
+  void UpdateCandidateWindow();
   HRESULT SelectFromPage(ITfContext*, unsigned int page_index, bool explicit_pick, bool keyboard=false);
   HRESULT ApplyCoreReply(ITfContext*, const std::vector<uint8_t>&, bool selection, BOOL* eaten,
                          unsigned int explicit_index=UINT32_MAX);

@@ -20,11 +20,12 @@ using Microsoft.Extensions.Logging;
 
 namespace SuperAssist;
 
-internal sealed record ClipSettings(Guid ServerId, bool Enabled, string Address, string? DavBinding,
+// A legacy DavBinding is intentionally ignored. Only a fresh Baidu opt-in enables this transport.
+internal sealed record ClipSettings(Guid ServerId, bool Enabled, string Address, string? BaiduBinding,
     bool Send, bool Receive, ClipGrant[] Devices, ClipGroup? Group=null, int Port=48592,bool AutoArchive=false)
 {
     public static ClipSettings Off => new(Guid.NewGuid(),false,"",null,true,true,[]);
-    public bool Active => Enabled || DavBinding != null;
+    public bool Active => Enabled || BaiduBinding != null;
 }
 internal sealed record ClipRecord(ClipText Clip, bool Imported=false, bool Pinned=false)
 {
@@ -51,6 +52,18 @@ internal sealed class ClipStore(string directory)
             File.Move(temp,target,true);
         }
         finally { File.Delete(temp); }
+    }
+    internal void SetShots(string identity,bool replace)
+    {
+        if(identity.Length==0){File.Delete(FileName("shots.dat"));return;}
+        if(identity.Length!=64)throw new InvalidDataException();
+        Write("shots.dat",System.Text.Encoding.UTF8.GetBytes(identity+(replace?"1":"0")));
+    }
+    internal bool? Shots(string identity)
+    {
+        if(identity.Length!=64 || !File.Exists(FileName("shots.dat")))return null;
+        var value=System.Text.Encoding.UTF8.GetString(Read("shots.dat"));
+        return value==identity+"1"?true:value==identity+"0"?false:null;
     }
     private sealed record HistoryEntry(string Text,DateTimeOffset CopiedAt,bool Pinned);
     private sealed record History(HistoryEntry[] Entries);

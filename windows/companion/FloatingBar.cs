@@ -69,6 +69,16 @@ internal sealed class FloatingBar: Window, IDisposable
         panel.SetResourceReference(Border.BorderBrushProperty,"Edge");
         panel.SetResourceReference(Border.CornerRadiusProperty,"CardRadius");
     }
+    readonly ShotShortcut shot=new();
+    internal string ShortcutProblem {get;private set;}="";
+    internal bool BindShortcut(string value){
+        if(test)return true;
+        if(stopped)return false;
+        var ok=shot.Bind(new WindowInteropHelper(this).EnsureHandle(),value);
+        ShortcutProblem=ok?"":"截图快捷键不可用或已被占用，请更换组合键。";
+        return ok;
+    }
+    bool compact;
     readonly bool test;
     public FloatingBar(Action<string> open,bool previewOnly=false)
     {
@@ -93,11 +103,19 @@ internal sealed class FloatingBar: Window, IDisposable
             if(cancelClick){cancelClick=false;e.Handled=true;return;}
             if(!e.Handled){More();e.Handled=true;}
         };
+        Closing+=(_,e)=>{
+            // A host may close its descendant windows before it exits. Keep
+            // the original HWND (including its hotkey) until our own shutdown.
+            if(stopped || Dispatcher.HasShutdownStarted)return;
+            e.Cancel=true;
+        };
+        Closed+=(_,_)=>Stop();
         timer.Tick+=(_,_)=>Poll();
-        Apply(test?new():BarLayout.Load());if(!test)timer.Start();
+        Apply(test?new():BarLayout.Load());if(!test){BindShortcut(Layout.CaptureKey);timer.Start();}
     }
     nint WindowEvent(nint hwnd,int message,nint w,nint l,ref bool handled)
     {
+        if(message==0x0312 && !stopped && shot.Matches(w)){handled=true;Run("capture");return 0;}
         if(message==0x007e || message==0x001a || message==0x031a)QueuePlace();
         return 0;
     }
@@ -159,7 +177,8 @@ internal sealed class FloatingBar: Window, IDisposable
         ToolTipService.SetInitialShowDelay(b,280);
         row.Children.Add(b);return b;
     }
-    internal void Apply(BarLayout layout)
+    internal void Apply(BarLayout layout){Rebuild(layout);Poll();}
+    void Rebuild(BarLayout layout)
     {
         Layout=layout;keys.Clear();row.Children.Clear();ApplyAppearance();
         hint.Visibility=Visibility.Collapsed;
@@ -187,6 +206,7 @@ internal sealed class FloatingBar: Window, IDisposable
         foreach(var id in Layout.Order)
         {
             if(folded && id!="translate")continue;
+            if(compact && id is "mode" or "punct" or "width" or "gloss" or "english")continue;
             var item=BarLayout.Tools.Single(t=>t.Id==id);
             bool mode=id is "width" or "mode" or "punct";
             if(previousMode.HasValue && previousMode!=mode && Layout.Order.Length<=12)Rule();
@@ -207,7 +227,7 @@ internal sealed class FloatingBar: Window, IDisposable
         var fold=Key(folded?"\uE76C":"\uE76B",folded?"展开工具栏":"折叠工具栏",true);fold.Width=24;fold.FontSize=12;
         fold.SetResourceReference(ForegroundProperty,"Secondary");
         fold.Click+=(_,_)=>{folded=!folded;Apply(Layout);};
-        Place();Poll();
+        Place();
     }
     void More()
     {
@@ -231,19 +251,31 @@ internal sealed class FloatingBar: Window, IDisposable
     {
         if(stopped||test)return;
         var target=BarTarget.Poll(out int mode);
+        RefreshTarget(target,mode);
+    }
+    internal void RefreshTarget(BarTarget target,int mode)
+    {
+        if(stopped || Dispatcher.HasShutdownStarted)return;
         if(discard!=null && (target!=recording || !Layout.Enabled || !keys.ContainsKey("mic")))discard.Cancel();
         if(!ShouldShow(Layout,target.Active)){
             if(IsVisible)Hide();return;
         }
+        if(compact==target.Active && !dragging && !busy && !row.IsMouseCaptureWithin){
+            compact=!target.Active;
+            Rebuild(Layout);
+        }
         if(!IsVisible){Place();Show();}
         if(until<Environment.TickCount64 && hint.Visibility==Visibility.Visible && discard==null){hint.Visibility=Visibility.Collapsed;Place();}
-        Set("mode",(mode&1)!=0?"中":"英",(mode&1)!=0?"中文输入，切换为英文":"英文输入，切换为中文");
+        var chinese=(mode&1)!=0;
+        var caps=target.Active && Keyboard.IsKeyToggled(System.Windows.Input.Key.CapsLock);
+        Set("mode",chinese?"中":caps?"大":"英",chinese?"中文输入，切换为英文":
+            caps?"英文大写锁定，按 Caps Lock 解除。点击切回中文":"英文输入，切换为中文");
         Set("width",(mode&4)!=0?"全":"半",(mode&4)!=0?"全角，切换为半角":"半角，切换为全角");
         Set("punct",(mode&2)!=0?"。，":". ,",(mode&2)!=0?"中文标点，切换为英文标点":"英文标点，切换为中文标点");
         void Set(string name,string text,string title){
             if(!keys.TryGetValue(name,out var b))return;
             b.IsEnabled=target.Active&&!busy&&discard==null;
-            b.Content=target.Active?text:"–";
+            b.Content=text;
             string help=target.Active?title:"请先切回输入框";
             if(!Equals(b.ToolTip,help)){b.ToolTip=help;AutomationProperties.SetName(b,help);}
             ToolTipService.SetShowOnDisabled(b,true);
@@ -256,6 +288,7 @@ internal sealed class FloatingBar: Window, IDisposable
             switch(id){
             case "mode":case "width":case "punct":Toggle(id=="mode"?1u:id=="punct"?2u:3u);break;
             case "mic":Record();break;
+            case "symbols":Symbols();break;
             case "emoji":Emoji();break;
             case "folder":
                 if(!Directory.Exists(Layout.Folder)){open("layout");return;}
@@ -274,6 +307,29 @@ internal sealed class FloatingBar: Window, IDisposable
         try{var t=BarTarget.Poll(out _);if(await Task.Run(()=>t.Toggle(command))<0)Tip("请先切回输入框");}
         catch{Tip("未能切换");}
         finally{busy=false;Poll();}
+    }
+    void Symbols()
+    {
+        var target=BarTarget.Poll(out _);
+        var surface=new Border{Padding=new Thickness(10),BorderThickness=new Thickness(1)};
+        Surface(surface);
+        var pop=new Popup{Child=surface,StaysOpen=false,AllowsTransparency=true,VerticalOffset=-4,PlacementTarget=frame,Placement=PlacementMode.Top};
+        var probe=Task.Run(()=>target.Active?target.Probe():0u);
+        surface.Child=new SymbolPalette(target.Active,async (symbol,copy)=>{
+            pop.IsOpen=false;
+            try{
+                if(copy || !target.Active){
+                    Clipboard.SetText(symbol);Tip("已复制 "+symbol);return;
+                }
+                uint token=await probe;
+                if(token==0 || target!=BarTarget.Poll(out _)){
+                    Tip("未连接原输入框，右键符号可复制");return;
+                }
+                bool ok=await Task.Run(()=>target.Commit(token,symbol,CancellationToken.None));
+                if(!ok)Tip("未确认写入，请检查输入框");
+            }catch{Tip("操作未完成，请检查输入框或剪贴板");}
+        });
+        pop.IsOpen=true;
     }
     void Emoji()
     {
@@ -384,7 +440,9 @@ internal sealed class FloatingBar: Window, IDisposable
     }
     internal static bool Check()
     {
-        if(!InputOptions.CheckToggles())return false;
+        if(!SymbolPalette.Check()||!InputOptions.CheckToggles())return false;
+        if(!ShotShortcut.Parse("Ctrl+Shift+F3",out var mods,out var vk)||mods!=6||vk!=114 ||
+            ShotShortcut.Parse("A",out _,out _) || ShotShortcut.Parse("Ctrl+F25",out _,out _))return false;
         var previous=new BarLayout{Order=["ink","ocr","translate","voice"]}.Clean();
         if(!previous.Order.SequenceEqual(new[]{"ink","translate","voice"}))return false;
         for(int i=0;i<10000;i++){
@@ -408,11 +466,30 @@ internal sealed class FloatingBar: Window, IDisposable
                 bar.keys[name].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if(clicked!=name)return false;
             }
+            bar.compact=true;bar.Apply(config);
+            if(bar.keys.Keys.Any(id=>id is "width" or "punct" or "mode") ||
+                !bar.keys.ContainsKey("symbols") || !bar.keys.ContainsKey("capture") || !bar.keys.ContainsKey("library"))return false;
+            bar.compact=false;
             bar.folded=true;bar.Apply(config);
             if(bar.keys.Count!=1||!bar.keys.ContainsKey("translate"))return false;
             bar.folded=false;
         }
         return true;
     }
-    public void Dispose(){stopped=true;timer.Stop();discard?.Cancel();if(caption!=null)caption.IsOpen=false;Close();}
+    private void Stop()
+    {
+        if(stopped)return;
+        stopped=true;
+        timer.Stop();
+        var hwnd=new WindowInteropHelper(this).Handle;
+        if(!test && hwnd!=0)shot.Bind(hwnd,"");
+        discard?.Cancel();
+        if(caption!=null)caption.IsOpen=false;
+    }
+    public void Dispose()
+    {
+        if(stopped)return;
+        Stop();
+        Close();
+    }
 }

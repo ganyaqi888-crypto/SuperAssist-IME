@@ -10,6 +10,10 @@ namespace superassist::recovery {
 namespace {
 constexpr UINT_PTR appearanceTimer=7;
 constexpr UINT reflow=WM_APP+0x34a;
+// Numbered choices keep their original zero-based indices. -1 is no hit.
+constexpr int previousTarget=-2,nextTarget=-3;
+constexpr auto previousLabel=L"- 上页",nextLabel=L"= 下页";
+std::wstring PageLabel(unsigned page){return L"第 "+std::to_wstring(uint64_t(page)+1)+L" 页";}
 int Scale(int n,UINT dpi) { return MulDiv(n,static_cast<int>(dpi?std::clamp(dpi,48u,768u):96),96); }
 int Width(const RECT& box) { return static_cast<int>(box.right-box.left); }
 int Height(const RECT& box) { return static_cast<int>(box.bottom-box.top); }
@@ -82,9 +86,10 @@ void FitSingleLine(std::vector<Metrics>& sizes,int available) {
 }
 
 CandidateGeometry Layout(RECT caret,RECT work,UINT dpi,const DesktopOptions& opt,int font,
-                         const std::vector<std::wstring>& words,std::vector<std::wstring>& notes) {
+                         const std::vector<std::wstring>& words,std::vector<std::wstring>& notes,
+                         const std::wstring& spelling,unsigned page,bool hasMore) {
   CandidateGeometry result;
-  if (words.empty()||work.right<=work.left||work.bottom<=work.top) return result;
+  if ((words.empty()&&spelling.empty())||work.right<=work.left||work.bottom<=work.top) return result;
   const auto dp=[dpi](int px){return Scale(px,dpi);};
   const bool wrap=opt.layout=="wrap",vertical=!wrap&&opt.layout!="horizontal";
   const bool below=opt.below&&opt.follow&&!vertical;
@@ -97,6 +102,11 @@ CandidateGeometry Layout(RECT caret,RECT work,UINT dpi,const DesktopOptions& opt
     if (opt.comments!="hide") notes[i]=CandidateNote(words[i],opt);
   Fonts fonts(font,dpi);
   HDC dc=CreateCompatibleDC(nullptr);
+  const int spellingWidth=Measure(dc,fonts.word,spelling,dp(font));
+  const bool paging=!words.empty() && (page>0 || hasMore);
+  const int button=paging?std::max(Measure(dc,fonts.note,previousLabel,dp(12)),
+                                   Measure(dc,fonts.note,nextLabel,dp(12)))+dp(20):0;
+  const int pagerWidth=paging?2*button+Measure(dc,fonts.note,PageLabel(page),dp(12))+2*(gap+pad):0;
   for (size_t i=0;i<words.size();++i) {
     auto& m=sizes[i];
     m.prefix=Measure(dc,fonts.number,std::to_wstring(i+1),dp(12))+gap;
@@ -121,11 +131,16 @@ CandidateGeometry Layout(RECT caret,RECT work,UINT dpi,const DesktopOptions& opt
     notes.assign(words.size(),{});
     width=measureWidth();
   }
+  if(!spelling.empty())width=std::max(width,std::min(limit,spellingWidth+2*(pad+inset)));
+  if(paging)width=std::max(width,std::min(Width(work),pagerWidth));
   bool secondLine=below&&std::any_of(sizes.begin(),sizes.end(),[](const Metrics& m){return m.note>0;});
   int inner=width-2*pad;
   if (!vertical&&!wrap) FitSingleLine(sizes,inner);
   const int yPad=std::min(dp(4),Height(work)/6);
   const int single=dp(std::max(32,font+16));
+  const int maxLine=(Height(work)-2*yPad)/(int(!words.empty())+int(!spelling.empty())+int(paging));
+  const int header=spelling.empty()?0:std::min(dp(font+12),maxLine);
+  const int footer=paging?std::min(dp(std::max(24,Fonts::Note(font)+10)),maxLine):0;
   int row=secondLine?dp(font+Fonts::Note(font)+18):single;
   // A compact work area or text scaling can leave too little space above
   // and below the caret. Flow the same ordered list into columns before
@@ -138,7 +153,8 @@ CandidateGeometry Layout(RECT caret,RECT work,UINT dpi,const DesktopOptions& opt
   int room=Height(work);
   if(opt.follow && caret.top>=work.top && caret.bottom<=work.bottom)
     room=std::max<int>(caret.top-work.top,work.bottom-caret.bottom)-dp(4);
-  if(room<single+2*yPad)room=Height(work);
+  if(room<header+footer+single+2*yPad)room=Height(work);
+  room-=header+footer;
   int columns=0;
   if(rows*row+2*yPad>room){
     secondLine=false;
@@ -152,8 +168,12 @@ CandidateGeometry Layout(RECT caret,RECT work,UINT dpi,const DesktopOptions& opt
     }
     row=std::min(row,std::max(1,room-2*yPad));
   }
-  int x=pad,y=yPad;
+  int x=pad,y=yPad+header;
   result.row_height=row;
+  if(header){
+    const int margin=pad+std::min(inset,inner/8);
+    result.spelling={margin,yPad,width-margin,y};
+  }
   result.cells.reserve(words.size());
   for (const auto& m:sizes) {
     const int span=columns?inner/columns:(vertical?inner:m.width);
@@ -182,7 +202,15 @@ CandidateGeometry Layout(RECT caret,RECT work,UINT dpi,const DesktopOptions& opt
     result.cells.push_back(c);
     x+=span;
   }
-  result.bounds=PlacePopup(caret,work,dpi,width,y+row+yPad,opt.follow);
+  if(!words.empty())y+=row;
+  if(footer){
+    const int side=std::min(button,inner/3);
+    result.previousPage={pad,y,pad+side,y+footer};
+    result.currentPage={pad+side,y,width-pad-side,y+footer};
+    result.nextPage={width-pad-side,y,width-pad,y+footer};
+    y+=footer;
+  }
+  result.bounds=PlacePopup(caret,work,dpi,width,y+yPad,opt.follow);
   return result;
 }
 
@@ -194,12 +222,12 @@ void Rounded(HDC dc,RECT r,COLORREF fill,COLORREF line,int diameter) {
   SetDCPenColor(dc,line);
   RoundRect(dc,r.left,r.top,r.right,r.bottom,diameter,diameter);
 }
-void Text(HDC dc,RECT r,HFONT font,COLORREF color,const std::wstring& text) {
+void Text(HDC dc,RECT r,HFONT font,COLORREF color,const std::wstring& text,UINT align=DT_LEFT) {
   if (text.empty()||IsRectEmpty(&r)) return;
   if (font) SelectObject(dc,font);
   SetTextColor(dc,color);
   DrawTextW(dc,text.c_str(),static_cast<int>(text.size()),&r,
-            DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX|DT_END_ELLIPSIS);
+            align|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX|DT_END_ELLIPSIS);
 }
 }  // namespace
 
@@ -214,6 +242,7 @@ int CandidateGeometry::HitTest(POINT point,size_t count)const {
   if (!PtInRect(&bounds,point)||row_height<=0) return -1;
   point.x-=bounds.left;
   point.y-=bounds.top;
+  if(PtInRect(&spelling,point))return -1;
   if (!cells.empty()) {
     for (size_t i=0;i<std::min(count,cells.size());++i)
       if (PtInRect(&cells[i].hit,point)) return static_cast<int>(i);
@@ -250,7 +279,7 @@ void CandidateWindow::Reposition(UINT dpi){
   MONITORINFO m{};m.cbSize=sizeof(m);
   auto monitor=MonitorFromRect(&caret_,MONITOR_DEFAULTTONEAREST);
   if(!monitor || !GetMonitorInfoW(monitor,&m)){Hide();return;}
-  UpdateWithOptions(candidates_,highlighted_,caret_,m.rcWork,dpi?dpi:dpi_,options_);
+  UpdateWithOptions(candidates_,highlighted_,caret_,m.rcWork,dpi?dpi:dpi_,options_,spelling_,page_,has_more_);
 }
 bool CandidateWindow::Create(HINSTANCE instance,std::function<void(unsigned)> select) {
   if (hwnd_) return false;
@@ -273,19 +302,22 @@ bool CandidateWindow::Create(HINSTANCE instance,std::function<void(unsigned)> se
   if(hwnd_){theme_.SystemColors();ScheduleAppearance();}
   return hwnd_!=nullptr;
 }
-void CandidateWindow::Update(std::vector<std::wstring> candidates,unsigned highlighted,RECT caret,RECT work,UINT dpi) {
-  UpdateWithOptions(std::move(candidates),highlighted,caret,work,dpi,ReadDesktopOptions());
+void CandidateWindow::Update(std::vector<std::wstring> candidates,unsigned highlighted,RECT caret,RECT work,UINT dpi,
+                             std::wstring spelling,unsigned page,bool hasMore) {
+  UpdateWithOptions(std::move(candidates),highlighted,caret,work,dpi,ReadDesktopOptions(),std::move(spelling),page,hasMore);
 }
 void CandidateWindow::UpdateWithOptions(std::vector<std::wstring> candidates,unsigned highlighted,RECT caret,
-                                        RECT work,UINT dpi,const DesktopOptions& options) {
-  if (candidates.empty()||work.right<=work.left||work.bottom<=work.top) { Hide();return; }
+                                        RECT work,UINT dpi,const DesktopOptions& options,std::wstring spelling,
+                                        unsigned page,bool hasMore) {
+  if ((candidates.empty()&&spelling.empty())||work.right<=work.left||work.bottom<=work.top) { Hide();return; }
   ++revision_;
   pressed_index_=-1;
   const auto old=geometry_.bounds;
   dpi=dpi?std::clamp(dpi,48u,768u):96;
   const bool dpiChanged=dpi_!=dpi;
   const int font=MulDiv(std::clamp(options.font,12,24),theme_.textScale,100);
-  const bool reuse=shown_ && !dpiChanged && font_==font && candidates==candidates_ &&
+  const bool samePage=page==page_ && hasMore==has_more_ && candidates==candidates_ && spelling==spelling_;
+  const bool reuse=shown_ && !dpiChanged && font_==font && samePage &&
       EqualRect(&work_,&work) && EqualRect(&caret_,&caret) && options.width==options_.width &&
       options.layout==options_.layout && options.comments==options_.comments && options.content==options_.content &&
       options.below==options_.below && options.follow==options_.follow;
@@ -294,10 +326,14 @@ void CandidateWindow::UpdateWithOptions(std::vector<std::wstring> candidates,uns
   options_=options;
   caret_=caret;work_=work;
   highlighted_=highlighted;
+  if(!samePage)wheel_delta_=0;
+  page_=page;
+  has_more_=hasMore;
   if(!reuse){
     hover_=-1;
     std::vector<std::wstring> notes;
-    geometry_=Layout(caret,work,dpi,options,font_,candidates,notes);
+    geometry_=Layout(caret,work,dpi,options,font_,candidates,notes,spelling,page,hasMore);
+    spelling_=std::move(spelling);
     candidates_=std::move(candidates);
     notes_=std::move(notes);
   }
@@ -319,35 +355,75 @@ void CandidateWindow::Hide() {
   shown_=false;
   candidates_.clear();
   notes_.clear();
+  spelling_.clear();
+  wheel_delta_=0;
   if (hwnd_) ShowWindow(hwnd_,SW_HIDE);
+}
+int CandidateWindow::TargetAt(POINT point) const {
+  if(!shown_ || !PtInRect(&geometry_.bounds,point))return -1;
+  if(page_callback_){
+    const POINT local{point.x-geometry_.bounds.left,point.y-geometry_.bounds.top};
+    if(page_ && PtInRect(&geometry_.previousPage,local))return previousTarget;
+    if(has_more_ && PtInRect(&geometry_.nextPage,local))return nextTarget;
+  }
+  return geometry_.HitTest(point,candidates_.size());
+}
+void CandidateWindow::InvalidateTarget(int index){
+  if(!hwnd_ || index==-1)return;
+  if(index==previousTarget)InvalidateRect(hwnd_,&geometry_.previousPage,FALSE);
+  else if(index==nextTarget)InvalidateRect(hwnd_,&geometry_.nextPage,FALSE);
+  else if(index>=0 && size_t(index)<geometry_.cells.size())InvalidateRect(hwnd_,&geometry_.cells[index].hit,FALSE);
 }
 void CandidateWindow::Pointer(int index){
   if(index==hover_)return;
-  if(hwnd_)for(int i:{hover_,index})
-    if(i>=0 && size_t(i)<geometry_.cells.size())InvalidateRect(hwnd_,&geometry_.cells[i].hit,FALSE);
+  InvalidateTarget(hover_);
+  InvalidateTarget(index);
   hover_=index;
 }
 bool CandidateWindow::PressAt(POINT point) {
   pressed_index_=-1;
-  if (!shown_||!select_) return false;
-  const int index=geometry_.HitTest(point,candidates_.size());
-  if (index<0) return false;
+  const int index=TargetAt(point);
+  if (index==-1 || (index>=0 && !select_)) return false;
   pressed_index_=index;
   pressed_revision_=revision_;
-  if(hwnd_)InvalidateRect(hwnd_,&geometry_.cells[index].hit,FALSE);
+  InvalidateTarget(index);
   return true;
 }
 bool CandidateWindow::ReleaseAt(POINT point) {
   const int pressed=pressed_index_;
   pressed_index_=-1;
-  if (pressed<0||!shown_||revision_!=pressed_revision_||!select_) return false;
-  if(hwnd_)InvalidateRect(hwnd_,&geometry_.cells[pressed].hit,FALSE);
-  if (geometry_.HitTest(point,candidates_.size())!=pressed) return false;
+  if (pressed==-1 || !shown_ || revision_!=pressed_revision_) return false;
+  InvalidateTarget(pressed);
+  if (TargetAt(point)!=pressed) return false;
+  if(pressed==previousTarget || pressed==nextTarget){
+    auto turn=page_callback_;
+    turn(pressed==nextTarget);
+    return true;
+  }
+  if(!select_)return false;
   auto select=select_;  // Selection can dismiss the window and clear the stored callback.
   select(static_cast<unsigned>(pressed));
   return true;
 }
 bool CandidateWindow::ActivateAt(POINT point) { return PressAt(point)&&ReleaseAt(point); }
+bool CandidateWindow::WheelAt(POINT point,int delta){
+  if(!shown_ || candidates_.empty() || !page_callback_ || !PtInRect(&geometry_.bounds,point) ||
+     !delta || (delta<0?!has_more_:!page_)){
+    wheel_delta_=0;
+    return false;
+  }
+  // Precision wheels can split a detent into smaller messages. A page
+  // callback can replace the entire list or close this window synchronously.
+  if((delta<0)!=(wheel_delta_<0))wheel_delta_=0;
+  wheel_delta_+=std::clamp(delta,-WHEEL_DELTA,WHEEL_DELTA);
+  if(wheel_delta_>-WHEEL_DELTA && wheel_delta_<WHEEL_DELTA)return true;
+  wheel_delta_=0;
+  InvalidateTarget(pressed_index_);
+  pressed_index_=-1;
+  auto turn=page_callback_;
+  turn(delta<0);
+  return true;
+}
 void CandidateWindow::PaintTo(HDC dc) const {
   if (!dc||!shown_||geometry_.row_height<=0) return;
   const int saved=SaveDC(dc);
@@ -359,6 +435,7 @@ void CandidateWindow::PaintTo(HDC dc) const {
   SetBkMode(dc,TRANSPARENT);
   Rounded(dc,box,palette.surface,palette.line,dp(2*candidate_theme::surfaceRadius));
   Fonts fonts(font_,dpi_);
+  Text(dc,geometry_.spelling,fonts.word,palette.text,spelling_);
   for (size_t i=0;i<candidates_.size();++i) {
     const auto& c=geometry_.cells[i];
     if (c.hit.top>=box.bottom) break;
@@ -381,6 +458,22 @@ void CandidateWindow::PaintTo(HDC dc) const {
     Text(dc,c.number,fonts.number,selected?palette.selected:palette.muted,std::to_wstring(i+1));
     Text(dc,c.word,fonts.word,color,candidates_[i]);
     Text(dc,c.note,fonts.note,selected?palette.selectedNote:palette.muted,notes_[i]);
+  }
+  if(!IsRectEmpty(&geometry_.currentPage)){
+    auto button=[&](RECT r,int target,bool enabled,const wchar_t* label){
+      const bool pressed=pressed_index_==target;
+      if(enabled){
+        auto area=r;
+        InflateRect(&area,-dp(1),-dp(1));
+        const auto fill=pressed?palette.pressed:hover_==target?palette.highlight:palette.hover;
+        Rounded(dc,area,fill,theme_.contrast?palette.text:fill,dp(2*candidate_theme::fieldRadius));
+      }
+      const auto disabled=theme_.contrast?GetSysColor(COLOR_GRAYTEXT):candidate_theme::Mix(palette.surface,palette.text,45);
+      Text(dc,r,fonts.note,enabled?palette.text:disabled,label,DT_CENTER);
+    };
+    button(geometry_.previousPage,previousTarget,page_>0,previousLabel);
+    Text(dc,geometry_.currentPage,fonts.note,palette.muted,PageLabel(page_),DT_CENTER);
+    button(geometry_.nextPage,nextTarget,has_more_,nextLabel);
   }
   RestoreDC(dc,saved);
 }
@@ -427,8 +520,13 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd,UINT msg,WPARAM w,LPARAM 
   }
   if(self && (msg==WM_MOUSELEAVE || msg==WM_CANCELMODE || msg==WM_CAPTURECHANGED)){
     self->tracking_=false;
-    if(self->pressed_index_>=0)InvalidateRect(hwnd,nullptr,FALSE);
+    self->wheel_delta_=0;
+    self->InvalidateTarget(self->pressed_index_);
     self->pressed_index_=-1;self->Pointer(-1);
+  }
+  if(self && msg==WM_MOUSEWHEEL && !(GET_KEYSTATE_WPARAM(w)&(MK_CONTROL|MK_SHIFT))){
+    // Unlike button messages WM_MOUSEWHEEL already supplies screen coordinates.
+    if(self->WheelAt({GET_X_LPARAM(l),GET_Y_LPARAM(l)},GET_WHEEL_DELTA_WPARAM(w)))return 0;
   }
   if (self&&(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONUP||msg==WM_MOUSEMOVE)) {
     POINT p{GET_X_LPARAM(l)+self->geometry_.bounds.left,GET_Y_LPARAM(l)+self->geometry_.bounds.top};
@@ -437,7 +535,7 @@ LRESULT CALLBACK CandidateWindow::WindowProc(HWND hwnd,UINT msg,WPARAM w,LPARAM 
         TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,hwnd,0};
         self->tracking_=TrackMouseEvent(&track)!=FALSE;
       }
-      self->Pointer(self->geometry_.HitTest(p,self->candidates_.size()));
+      self->Pointer(self->TargetAt(p));
     }
     else if (msg==WM_LBUTTONDOWN) self->PressAt(p);
     else self->ReleaseAt(p);

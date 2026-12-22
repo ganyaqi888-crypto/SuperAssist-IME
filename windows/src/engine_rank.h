@@ -25,10 +25,12 @@ struct RankRequest {
     const auto preedit=StrictUtf8ToWide(view.preedit);
     bool promoted=false,recall=false;
     std::vector<size_t> slots;
+    NativeTail tail(raw,true);
     RankPage(code,raw,true,previous,true,false,slots,promoted,recall,preedit);
     std::vector<std::wstring> display;
     for(const auto& word:raw)display.push_back(StrictUtf8ToWide(word));
     SupplementPage(code,preedit,display,slots,raw,previous,promoted,recall,learned,repair,nullptr);
+    tail.Append(display,slots);
     if(display.empty() || display.size()>64 || display.size()!=slots.size())return false;
     page=view;
     page.candidates.clear();

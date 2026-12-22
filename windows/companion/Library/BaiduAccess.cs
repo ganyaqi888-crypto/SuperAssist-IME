@@ -26,10 +26,23 @@ internal sealed partial class BaiduAccess
     private long validUntil;
     internal static bool LoginPending => Volatile.Read(ref pendingUntil)>Now;
     private static long pendingUntil;
-    private static volatile string activeIdentity="";
-    internal static string ActiveIdentity=>activeIdentity;
-    internal void Activate() => activeIdentity=Binding["baidu-".Length..];
-    internal static void Deactivate() => activeIdentity="";
+    // Bind a transfer to this exact login, including reauthorization of the same user.
+    private sealed record Login(BaiduAccess Account,string Identity,CancellationTokenSource Lifetime);
+    private static Login? active;
+    internal static string ActiveIdentity=>Volatile.Read(ref active)?.Identity??"";
+    internal static BaiduAccess? ActiveAccount=>Volatile.Read(ref active)?.Account;
+    internal static event Action? ActiveChanged;
+    internal CancellationToken ActiveLifetime=>Volatile.Read(ref active) is {} session && session.Account==this
+        ?session.Lifetime.Token:throw new InvalidDataException("百度账号已变更，请重新连接。");
+    internal void Activate()=>Change(new(this,Binding["baidu-".Length..],new()));
+    internal static void Deactivate()=>Change(null);
+    private static void Change(Login? next)
+    {
+        var previous=Interlocked.Exchange(ref active,next);
+        if(previous==null && next==null)return;
+        previous?.Lifetime.Cancel();
+        ActiveChanged?.Invoke();
+    }
     internal static void EndLogin()=>Volatile.Write(ref pendingUntil,0);
     private string token="";
     private long expires;

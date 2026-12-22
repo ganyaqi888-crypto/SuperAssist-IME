@@ -64,10 +64,10 @@ internal sealed class DictationReview : IDisposable
         return prev[y.Length]<=allowed;
     }
     internal static async Task<ReviewedText> Finish(string raw,Permission permission,CancellationToken cancel,
-        int timeoutMs=12000,HttpClient? client=null)
+        int timeoutMs=12000,HttpClient? client=null,bool preserveLines=false)
     {
         cancel.ThrowIfCancellationRequested();
-        var original=Format(raw);
+        var original=preserveLines?raw.Trim():Format(raw);
         if(original.Length==0||permission.Service==null||permission.Revoked.IsCancellationRequested)return new(original);
         if(original.Length>12000)return new(original,Warning:"超出校对长度，已保留听写");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(cancel,permission.Revoked);
@@ -77,6 +77,17 @@ internal sealed class DictationReview : IDisposable
             var review=await DraftTranslator.Assist(permission.Service,original,1,Language.Detect,Language.Chinese,limit.Token,client).ConfigureAwait(false);
             limit.Token.ThrowIfCancellationRequested();
             if(review.Warning.Length>0)return new(original,Warning:"AI 结果未通过校验，已保留原文");
+            if (preserveLines)
+            {
+                static string Label(string s)
+                {
+                    int end = s.IndexOf('　');
+                    return end >= 0 && s.StartsWith("说话人",StringComparison.Ordinal) ? s[..end] : "";
+                }
+                if (!original.ReplaceLineEndings("\n").Split('\n').Select(Label)
+                    .SequenceEqual(review.Text.ReplaceLineEndings("\n").Split('\n').Select(Label)))
+                    return new(original,Warning:"分段或说话人有变化，已保留原文");
+            }
             if(!hardFacts.Matches(original).Select(x=>x.Value).SequenceEqual(hardFacts.Matches(review.Text).Select(x=>x.Value),StringComparer.OrdinalIgnoreCase))
                 return new(original,Warning:"数字、否定词或关键字有变化，已保留原文");
             if(!Conservative(original,review.Text))return new(original,Warning:"AI 改写幅度过大或原句过短，已保留原文");

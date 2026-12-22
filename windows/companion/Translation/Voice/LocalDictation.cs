@@ -12,7 +12,7 @@ namespace SuperAssist;
 
 internal sealed class LocalDictation : IDisposable
 {
-    private const int Rate = 16000;
+    internal const int Rate = 16000;
     private readonly OnlineRecognizer recognizer;
 
     private static string Model(string directory, string name, string expected)
@@ -53,11 +53,21 @@ internal sealed class LocalDictation : IDisposable
         return samples;
     }
 
-    // Consume a bounded queue on a background worker. No audio or transcript is written to disk.
+    // Inline typing and notebook callers still receive full, unpunctuated
+    // snapshots. They never create a recording session or an archive.
     internal async Task<string> Decode(ChannelReader<float[]> samples, IProgress<string> partial, CancellationToken cancel)
     {
-        using var stream = recognizer.CreateStream();
         var complete = new StringBuilder();
+        await DecodeSegments(samples, s => partial.Report(complete.ToString() + s),
+            (s, _) => complete.AppendLine(s), null, cancel).ConfigureAwait(false);
+        return complete.ToString().Trim();
+    }
+
+    // Audio passed to commit is a borrowed view valid only during the call.
+    internal async Task DecodeSegments(ChannelReader<float[]> samples, Action<string> partial,
+        Action<string,ReadOnlyMemory<float>> commit, Action<float[]>? audio, CancellationToken cancel)
+    {
+        using var stream = recognizer.CreateStream();
         string previous = "";
         // Keep at most one endpoint in memory. Recheck the boundary once with a
         // different frame alignment; accept only a short, strictly additive suffix.
@@ -99,6 +109,7 @@ internal sealed class LocalDictation : IDisposable
         await foreach (var block in samples.ReadAllAsync(cancel).ConfigureAwait(false))
         {
             cancel.ThrowIfCancellationRequested();
+            audio?.Invoke(block);
             int count=Math.Min(block.Length,tail.Length-length);
             Array.Copy(block,0,tail,length,count);length+=count;
             stream.AcceptWaveform(Rate, block);
@@ -107,11 +118,11 @@ internal sealed class LocalDictation : IDisposable
             if (sentence.Length != 0 && sentence != previous)
             {
                 previous = sentence;
-                partial.Report(complete.ToString() + sentence);
+                partial(sentence);
             }
             if (recognizer.IsEndpoint(stream))
             {
-                if (sentence.Length != 0) complete.AppendLine(Complete(sentence));
+                if (sentence.Length != 0) commit(Complete(sentence),tail.AsMemory(0,length));
                 length=0;
                 recognizer.Reset(stream);
                 previous = "";
@@ -120,19 +131,36 @@ internal sealed class LocalDictation : IDisposable
         stream.AcceptWaveform(Rate, new float[Rate / 2]);
         stream.InputFinished();
         Process();
-        return complete.Append(Complete(recognizer.GetResult(stream).Text.Trim())).ToString().Trim();
+        string last = Complete(recognizer.GetResult(stream).Text.Trim());
+        if (last.Length != 0) commit(last,tail.AsMemory(0,length));
     }
 
     private static int capturing;
     public async Task<string> Record(int device,IProgress<string> partial,Action started,CancellationToken stop,CancellationToken cancel)
     {
+        string result = "";
+        await Capture(device, async reader =>
+        {
+            result = await Decode(reader,partial,cancel).ConfigureAwait(false);
+        }, started,stop,cancel).ConfigureAwait(false);
+        return result;
+    }
+
+    internal Task RecordSession(int device,VoiceSession session,Action started,CancellationToken stop,CancellationToken cancel)
+        => Capture(device, reader => DecodeSegments(reader,session.Preview,session.Commit,session.Audio,cancel),
+            started,stop,cancel);
+
+    private async Task Capture(int device, Func<ChannelReader<float[]>,Task> decode,
+        Action started, CancellationToken stop, CancellationToken cancel)
+    {
         if (Interlocked.CompareExchange(ref capturing,1,0)!=0)
             throw new InvalidDataException("麦克风正在听写，请先结束另一个录音。");
-        try { return await Capture(device,partial,started,stop,cancel).ConfigureAwait(false); }
+        try { await CaptureCore(device,decode,started,stop,cancel).ConfigureAwait(false); }
         finally { Interlocked.Exchange(ref capturing,0); }
     }
 
-    private async Task<string> Capture(int device, IProgress<string> partial, Action started, CancellationToken stop, CancellationToken cancel)
+    private static async Task CaptureCore(int device, Func<ChannelReader<float[]>,Task> decode,
+        Action started, CancellationToken stop, CancellationToken cancel)
     {
         var samples = Channel.CreateBounded<float[]>(new BoundedChannelOptions(64) { SingleReader = true });
         using var input = new WaveInEvent { DeviceNumber = device, WaveFormat = new WaveFormat(Rate, 16, 1),
@@ -154,7 +182,7 @@ internal sealed class LocalDictation : IDisposable
                 try { input.StopRecording(); }
                 catch (Exception error) { samples.Writer.TryComplete(error); }
             });
-            return await Decode(samples.Reader, partial, cancel).ConfigureAwait(false);
+            await decode(samples.Reader).ConfigureAwait(false);
         }
         finally
         {

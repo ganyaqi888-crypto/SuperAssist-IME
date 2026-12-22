@@ -28,7 +28,12 @@ EXPORTS
         $cpps = @('tsf_dll.cpp','core_pipe_transport.cpp','tsf_native_processor.cpp','tsf_candidate_ui.cpp','candidate_window.cpp','habit_engine.cpp') | ForEach-Object { Join-Path $src $_ }
         & cl.exe /nologo /c /std:c++17 /O1 /MT /EHsc /DNOMINMAX /DWINBOOL=BOOL /DSUPERASSIST_DESKTOP /DSUPERASSIST_ENABLE_CONFIRMED_HABITS ("/I$src") @cpps *> compile.log
         if ($LASTEXITCODE -ne 0) { Get-Content compile.log -Tail 30; throw 'x86 compile failed' }
-        & rc.exe /nologo /fo notes_x86.res (Join-Path $PSScriptRoot 'notes.rc') *> rc.log
+        $rc = (Get-Command rc.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if (!$rc) {
+            $rc = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if (!$rc) { throw 'Windows SDK resource compiler missing' }
+        }
+        & $rc /nologo /fo notes_x86.res (Join-Path $PSScriptRoot 'notes.rc') *> rc.log
         if ($LASTEXITCODE -ne 0) { Get-Content rc.log -Tail 20; throw 'x86 resource failed' }
         $out = Join-Path $build $target
         & link.exe /nologo /DLL ("/DEF:" + (Join-Path $build 'exports.def')) ("/OUT:$out") /MACHINE:X86 /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT tsf_dll.obj core_pipe_transport.obj tsf_native_processor.obj tsf_candidate_ui.obj candidate_window.obj habit_engine.obj notes_x86.res user32.lib gdi32.lib ole32.lib oleaut32.lib advapi32.lib uuid.lib shell32.lib *> link.log

@@ -29,7 +29,7 @@ class NativeProcessor::SpellingRecovery final : public ITfEditSession {
            p.nonce_==nonce && session && p.session_==session && (p.plain_keys_ || p.partial_spelling_) && !p.core_page_ && !p.highlight_moved_ &&
            !p.private_lead_ && !p.remote_promoted_ && !p.english_ && !p.punctuation_ &&
            p.input_window_ && p.input_window_==InputWindow() && !ShortcutModifierDown() &&
-           !(GetKeyState(VK_SHIFT)&0x8000) && !(GetKeyState(VK_CAPITAL)&1);
+           !(GetKeyState(VK_SHIFT)&0x8000);
   }
   bool Verified(TfEditCookie cookie,ITfRange* range) const {
     if(!Current() || !TypeableFlags(ctx,true))return false;
@@ -104,7 +104,8 @@ class NativeProcessor::SpellingRecovery final : public ITfEditSession {
       code.pop_back();input.pop_back();
     }
     std::vector<std::string> candidates;
-    auto local=QuickCore::Resume(std::move(code),nonce+1,candidates);
+    bool more=false;
+    auto local=QuickCore::Resume(std::move(code),nonce+1,candidates,more);
     std::vector<std::wstring> display;
     for(auto& word:candidates)display.push_back(StrictUtf8ToWide(word));
     // On a failed pick, Delete at the end, or PageDown, keep the exact
@@ -132,7 +133,7 @@ class NativeProcessor::SpellingRecovery final : public ITfEditSession {
     p.quick_client_=std::move(local);p.core_=p.quick_client_.get();p.session_=1;p.retired_session_=0;
     p.raw_input_=std::move(input);p.preedit_=std::move(shown);p.candidates_=std::move(display);
     p.selection_code_.clear();p.display_order_.clear();p.highlighted_=p.candidates_.empty()?-1:0;
-    p.nonce_=nonce+1;p.has_more_=false;p.last_edit_=++p.preedit_revision_;
+    p.nonce_=nonce+1;p.core_page_=0;p.has_more_=more;p.last_edit_=++p.preedit_revision_;
     p.ForgetToken();p.correction_.Clear();p.private_lead_=true;
     return S_OK;
   }

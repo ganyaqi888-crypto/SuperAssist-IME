@@ -38,7 +38,7 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     private readonly DispatcherTimer monitor=new(){Interval=TimeSpan.FromSeconds(2)};
     private ClipPending? shown;
     private ClipLan? service;
-    private ClipDav? cloud;
+    private ClipBaidu? cloud;
     private HwndSource? listener;
     private uint sequence;
     private bool disposed, localHistory, syncSession, loading, historyError, removing, lanFailed, archiveFailed, startupFailed;
@@ -51,20 +51,22 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
         BuildViews();
         if(demo){PreviewState("");return;}
 
+        WatchArchive();
         IsVisibleChanged+=(_,_)=>{
-            if(IsVisible){UpdateConnection();monitor.Start();}
-            else {monitor.Stop();Dismiss();CancelOffer();code.Clear();}
+            if(IsVisible){UpdateConnection();monitor.Start();ReadArchive();}
+            else {monitor.Stop();Dismiss();CancelOffer();CloseMedia();CancelCopy();code.Clear();}
         };
         approve.Click+=(_,_)=>{if(shown!=null){service?.Approve(shown);approve.Visibility=Visibility.Collapsed;}};
         clock.Tick+=(_,_)=>RefreshPairing();
         monitor.Tick+=(_,_)=>UpdateConnection();
-        DavAccount.Changed+=AccountChanged;
+        BaiduAccess.ActiveChanged+=AccountChanged;
         try {cfg=store.Load();}
         catch {startupFailed=true;Notice="无法读取同步设置，已暂停。请检查后重试。";}
         RefreshNetworks();
         Populate();
         Start();
         if(cfg.AutoArchive && BaiduAccess.ActiveIdentity.Length==64)StartArchive();
+        RestoreShots();
         _=LoadHistory();
     }
 
@@ -132,7 +134,7 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     private void Populate()
     {
         lan.IsChecked=cfg.Enabled;
-        dav.IsChecked=cfg.DavBinding!=null;
+        baidu.IsChecked=cfg.BaiduBinding!=null;
         send.IsChecked=cfg.Send;
         receive.IsChecked=cfg.Receive;
         PopulateDevices();
@@ -160,39 +162,44 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     }
     private void AccountChanged()
     {
-        if(cfg.Group==null || disposed)return;
-        Save(cfg with{DavBinding=null,Group=null});
-        Notice="WebDAV 账号变更，已暂停文字网盘同步，请重新启用。";
+        if(!disposed && phoneGate!=null)StopPhone("账号已变化，手机截图写入已停止。");
+        CancelCopy();
+        if(disposed || cfg.BaiduBinding==null)return;
+        Save(cfg with{BaiduBinding=null});
+        Notice="百度授权变化，文字网盘同步已暂停，请核对账号后重新启用。";
     }
     private void Apply()
     {
-        var account=dav.IsChecked==true?DavAccount.Load():null;
-        if(dav.IsChecked==true && account==null){Notice="请先在资料库设置 WebDAV 账号。";return;}
+        var account=baidu.IsChecked==true?BaiduAccess.ActiveAccount:null;
+        if(baidu.IsChecked==true && account==null){Notice="请先在资料库授权百度网盘。";return;}
         if(lan.IsChecked==true && network.SelectedItem==null){Notice="请先连接局域网并刷新网络。";return;}
-        if((lan.IsChecked==true || dav.IsChecked==true) && send.IsChecked!=true && receive.IsChecked!=true)
+        if((lan.IsChecked==true || baidu.IsChecked==true) && send.IsChecked!=true && receive.IsChecked!=true)
         {Notice="请至少选择一个同步方向。";return;}
         var group=cfg.Group;
         if(account!=null)
         {
             try
             {
-                if(code.Password.Length>0)group=ClipGroup.Parse(code.Password,account);
+                if(code.Password.Length>0)group=ClipBaidu.Join(code.Password,account.Binding);
                 else if(group?.Binding!=account.Binding)group=new ClipGroup(Guid.NewGuid(),ClipWire.NewSecret(),account.Binding);
                 code.Clear();
             }
-            catch {Notice="请核对同步码与网盘地址。";return;}
+            catch {Notice="请核对百度同步码，两端须授权同一百度账号。";return;}
         }
-        Save(cfg with {Enabled=lan.IsChecked==true,Address=(string?)network.SelectedItem??"",DavBinding=account?.Binding,Group=group,
+        Save(cfg with {Enabled=lan.IsChecked==true,Address=(string?)network.SelectedItem??"",BaiduBinding=account?.Binding,Group=group,
             Send=send.IsChecked==true,Receive=receive.IsChecked==true});
     }
     private void Pause()
     {
         ClearMedia();localHistory=false;
+        StopPhone("手机截图写入已停止。");
+        phoneBitmaps.Clear();
+        CancelCopy();
         local.IsChecked=false;
         StopArchive();
-        if(cfg.Active || cfg.AutoArchive)Save(cfg with{Enabled=false,DavBinding=null,AutoArchive=false});
+        if(cfg.Active || cfg.AutoArchive)Save(cfg with{Enabled=false,BaiduBinding=null,AutoArchive=false});
         else Stop();
-        if(!startupFailed)Notice="已暂停本次记录、文字同步和附件直传。";
+        if(!startupFailed)Notice="已暂停本次记录、文字同步、截图写入和附件直传。";
     }
 
     private void CreateArchivePair()
@@ -275,11 +282,12 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     private void Start()
     {
         if(!cfg.Active&&!localHistory){UpdateConnection();return;}
-        if(cfg.DavBinding!=null && (DavAccount.Load()?.Binding!=cfg.DavBinding || cfg.Group?.Binding!=cfg.DavBinding))
+        if(cfg.BaiduBinding!=null && (BaiduAccess.ActiveAccount?.Binding!=cfg.BaiduBinding || cfg.Group?.Binding!=cfg.BaiduBinding ||
+            cfg.Group.Id==Guid.Empty || !ClipWire.IsSecret(cfg.Group.Key) || cfg.ServerId==Guid.Empty))
         {
-            cfg=cfg with{DavBinding=null};
-            dav.IsChecked=false;
-            Notice="WebDAV 未连接，请在资料库配置后重新启用。";
+            cfg=cfg with{BaiduBinding=null};
+            baidu.IsChecked=false;
+            Notice="百度账号未连接或不匹配，请在资料库授权后重新启用。";
             if(!cfg.Active&&!localHistory){UpdateConnection();return;}
         }
         if(listener==null && !Listen()){startupFailed=true;Notice="无法监听剪贴板，请重新应用设置。";UpdateConnection();return;}
@@ -309,12 +317,14 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
             return ok;
         },DispatcherPriority.Background,ct).Task;
         Notice="已开始监听新复制的文字。";
-        if(snapshot.DavBinding!=null && DavAccount.Load() is {} account && account.Binding==snapshot.DavBinding)
+        if(snapshot.BaiduBinding!=null && BaiduAccess.ActiveAccount is {} account && account.Binding==snapshot.BaiduBinding)
         {
-            var davClient=cloud=new ClipDav(account,snapshot.Group!,snapshot.ServerId,()=>snapshot.Send && !BaiduAccess.LoginPending,()=>snapshot.Receive,ApplyRemote,Report);
+            bool Active()=>!ct.IsCancellationRequested && !BaiduAccess.LoginPending && BaiduAccess.ActiveAccount==account;
+            var client=cloud=new ClipBaidu(new BaiduClipStore(account,snapshot.Group!.Id),snapshot.Group,snapshot.ServerId,
+                ()=>snapshot.Send && Active(),()=>snapshot.Receive && Active(),ApplyRemote,Report);
             _=Task.Run(async()=>
             {
-                try {await davClient.Run(ct);}
+                try {await client.Run(ct);}
                 catch(OperationCanceledException) when(ct.IsCancellationRequested){}
                 catch {Post(()=>{startupFailed=true;Notice="网盘同步发生异常，请重新应用设置。";UpdateConnection();});}
             });
@@ -364,14 +374,14 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     private void LeaveGroup()
     {
         code.Clear();
-        Save(cfg with{Group=null,DavBinding=null});
+        Save(cfg with{Group=null,BaiduBinding=null});
     }
     private void ShowGroup()
     {
-        if(cfg.Group==null || cfg.DavBinding==null){Notice="请先开启 WebDAV 并应用设置。";return;}
+        if(cfg.Group==null || cfg.BaiduBinding==null){Notice="请先开启百度网盘文字同步并应用设置。";return;}
         CancelOffer();
         showingGroup=DateTime.UtcNow.AddSeconds(45);
-        ShowQr(cfg.Group.Code());
+        ShowQr(cfg.Group.BaiduCode());
         connection.Text="网盘同步码含长期密钥，45 秒后隐藏。请勿分享或截图。手机请使用相同网盘账号。";
     }
     private void ShowQr(string uri)
@@ -425,8 +435,12 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
         lanFailed=syncSession=false;
         order=new();
         Volatile.Write(ref outbound,null);
-        if(listener!=null){RemoveClipboardFormatListener(listener.Handle);listener.Dispose();listener=null;}
+        if(phoneGate==null)StopListening();
         UpdateConnection();
+    }
+    private void StopListening()
+    {
+        if(listener!=null){RemoveClipboardFormatListener(listener.Handle);listener.Dispose();listener=null;}
     }
     public void Dispose()
     {
@@ -435,8 +449,14 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
         monitor.Stop();
         searchDelay.Stop();
         feedbackTimer.Stop();
+        inboxDelay.Stop();
+        LibraryStore.ArchiveChanged-=OnArchiveChanged;
+        Volatile.Write(ref phoneGate,null);
+        CancelCopy();CloseMedia();
+        boardLifetime.Cancel();boardLifetime.Dispose();
+        mediaItems.Clear();archiveRows=[];thumbnails.Clear();phoneBitmaps.Clear();
         if(demo){lifetime.Dispose();return;}
-        DavAccount.Changed-=AccountChanged;
+        BaiduAccess.ActiveChanged-=AccountChanged;
         StopArchive();Stop();lifetime.Dispose();
         entries.Clear();imported=[];history.ItemsSource=null;
     }
@@ -469,7 +489,14 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
 
     private void DeleteSelected()
     {
-        if(demo || removing || !history.IsEnabled || history.SelectedItem is not ClipRecord row)return;
+        if(demo || removing || !history.IsEnabled || history.SelectedItem is not TimelineRow selected)return;
+        if(selected.Media is {} media){
+            Confirm("移除这条本次记录？","仅从本次会话移除，保留原文件和同步附件。","移除",()=>{
+                mediaItems.Remove(media);DisplayHistory();
+            });
+            return;
+        }
+        if(selected.Record is not {} row){Notice="请在「管理附件」中整理同步记录。";return;}
         string scope=row.Imported ? "将永久删除本机导入历史中的这一条文字" : "仅删除本次运行中的这一条文字";
         Confirm(row.Pinned?"删除此置顶记录？":"删除这条记录？",scope+"。不影响系统剪贴板、附件和其他设备。","删除",()=>_=RemoveRecord(row));
     }
@@ -504,8 +531,7 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     }
     private void CopySelection()
     {
-        if(!demo && history.IsEnabled && history.SelectedItem is ClipRecord row)
-            Notice=TryCopy(row.Clip.Text)?"已复制。":"剪贴板被占用，请稍后重试。";
+        if(!demo && history.IsEnabled && history.SelectedItem is TimelineRow row)CopyRow(row);
     }
     [DllImport("user32.dll")]private static extern bool AddClipboardFormatListener(IntPtr handle);
     [DllImport("user32.dll")]private static extern bool RemoveClipboardFormatListener(IntPtr handle);
@@ -524,13 +550,18 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
     }
     private IntPtr OnWindow(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled)
     {
-        if(msg==0x031D && !disposed) _=Capture(GetClipboardSequenceNumber(),lifetime.Token,BaiduAccess.LoginPending,localHistory);
+        if(msg==0x031D && !disposed){
+            uint current=GetClipboardSequenceNumber();
+            if(current!=lastPhoneWrite)phoneGate?.Invalidate(ClipText.Now);
+            if(syncSession || localHistory)_=Capture(current,lifetime.Token,BaiduAccess.LoginPending,localHistory);
+            else sequence=current;
+        }
         return IntPtr.Zero;
     }
     internal static (bool ReadText,bool ShareText,bool ReadFiles) CaptureScope(ClipSettings config,bool session,bool local,bool skip)
     {
         bool share=!skip && session && config.Active && config.Send;
-        return (share || (!skip && local),share,share && config.AutoArchive);
+        return (share || (!skip && local),share,share && config.Enabled && config.AutoArchive);
     }
     private async Task Capture(uint expected,CancellationToken ct,bool skip,bool wasLocal)
     {
@@ -558,7 +589,7 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
                     {
                         if(obj.GetDataPresent(DataFormats.FileDrop)){
                             if(mediaAllowed && obj.GetData(DataFormats.FileDrop) is string[] files)
-                                paths=files.Take(256).ToArray();
+                                paths=files.Where(p=>!string.IsNullOrWhiteSpace(p)).Take(256).ToArray();
                         }else if(mediaAllowed && ClipOS.ContainsImage()){
                             var image=ClipOS.GetImage();
                             if(image!=null && (long)image.PixelWidth*image.PixelHeight<=16000000 && image.CanFreeze){
@@ -572,27 +603,32 @@ public sealed partial class ClipboardPanel : UserControl, IDisposable
                         }
                     }
                 }
+                if(picture!=null && await phoneBitmaps.Contains(picture,ct))picture=null;
                 if(ct.IsCancellationRequested || expected!=GetClipboardSequenceNumber())return;
                 sequence=expected;
                 if(mediaAllowed&&(paths.Length!=0||picture!=null||rich!=null))RememberMedia(paths,picture,rich,plain);
                 if(scope.ReadFiles&&(paths.Length!=0||picture!=null))CaptureAttachment?.Invoke(paths,picture);
                 if(!scope.ShareText){
                     order.Invalidate();
-                    if(scope.ReadText && localHistory && ClipText.Create(text,ClipText.Now) is {Sensitive:false} sessionClip)
+                    if(rich==null && scope.ReadText && localHistory && ClipText.Create(text,ClipText.Now) is {Sensitive:false} sessionClip)
                         Remember(sessionClip);
                     return;
                 }
                 var local=order.Local(text);
                 if(local!=null)
                 {
-                    Remember(local);
+                    if(rich==null)Remember(local);
                     Volatile.Write(ref outbound,local);
                     if(service is {} lanService)_=Task.Run(()=>lanService.Push(local,ct),ct);
                     cloud?.Changed(local);
                     Notice="文字已就绪。";
                     UpdateConnection();
                 }
-                else if(!order.Remote && order.Current!=null)Volatile.Write(ref outbound,order.Current);
+                else if(!order.Remote && order.Current!=null)
+                {
+                    Volatile.Write(ref outbound,order.Current);
+                    cloud?.Changed(order.Current);
+                }
                 return;
             }
             catch { /* Retry ownership changes, never log clipboard text. */ }

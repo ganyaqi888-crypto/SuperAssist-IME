@@ -1,6 +1,6 @@
 # SuperAssist IME for Windows
 
-[下载 Windows 1.5.4 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/1.2.2/SuperAssist-IME-1.5.4-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.5.4.md)
+[下载 Windows 1.6.3 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-1.6.3/SuperAssist-IME-1.6.3-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.6.3.md)
 
 工具栏与独立卡片的布局详见[桌面设计说明](FLUENT.md)。
 
@@ -14,9 +14,29 @@ Windows 10/11 x64 安装包包含 32 位与 64 位 TSF 前端、独立的 x64 �
 | 复制文字到手机或从手机接收 | [剪贴板配对指南](companion/Clipboard/README.md)。文字同步默认关闭 |
 | 保存常用回复、导入产品资料、复制 PDF 单页 | [资料库与附件](companion/Library/README.md)。两个库存储和启用分开，连接网盘前检查资料范围 |
 | 双向翻译、核对报价、朗读英文 | 在翻译与 AI 中写草稿，或在通知区选择翻译剪贴板文字。停顿后本地预览，联网 AI 需要点发送 |
-| 说话转文字 | 语音听写。可将结果转到翻译页，复制后手动粘贴 |
+| 说话转文字 | 打开语音听写，在下方查看实时译文 |
 
 新版在本机学习。可单独开启预设单字和词组偏好同步，详见[同步范围](companion/Library/README.md)。不会自动同步输入历史。可以从用户选定的文件夹导入兼容的 `confirmed-phrases.tsv`、`correction-history.tsv` 和 `personal-history.tsv`。只补入目标目录缺少的文件，跳过无效行、敏感标记和已有文件。导入前请切到其他键盘。请勿在 Issue 上传个人记录、配对码、客户资料或服务令牌。
+
+## 桌面助手 1.6.3
+
+- 悬浮工具栏忽略意外的关闭请求。需要隐藏时使用「更多 → 隐藏工具栏」，需要退出时使用通知区的「退出桌面助手」。
+- 启动异常与运行中断分别处理。运行异常最多自动重启一次。诊断日志只存放在本机，详见[验证记录](../docs/superassist-releases/windows-1.6.3.md)。
+- 1.6.2 起，同一筛选条件下刷新剪贴板会保留选中记录。自动写入新手机截图需要在剪贴板设置中单独授权，允许覆盖后会改变下一次 Ctrl+V 粘贴的内容。设置按本机和账号保存。
+
+## 桌面助手 1.6.1
+
+- 悬浮工具栏「Ω」打开符号大全。选择分类后滚轮翻页。连接原输入框时单击输入，右键复制。无法连接时可复制。最近使用的符号仅本次运行保留，可从自定义工具栏移除按钮。
+- 剪贴板通过「视图」或 Ctrl + 滚轮切换紧凑列表、标准列表、详细卡片、缩略图网格和大图预览。本机记住布局，附件和文字仍按时间混排。空格打开所选内容。
+
+## 桌面助手 1.6.0
+
+- 中文选字时，按数字行的 `-` 和 `=`、Page Up 和 Page Down，或点击候选窗翻页。每页最多 9 个原生候选，另有个人词、纠错和英文补全。临时词表也可翻页。选中文本后直接打拼音，确认才替换，取消保留原文。
+- 中文模式忽略 Caps Lock，Esc 下方的键输入「·」。切换其他输入法后，独立工具仍可用。每次打开手写板都在当前鼠标所在屏幕置顶，可点图钉临时取消。
+- 截图默认为 Ctrl+Shift+F3，可在自定义工具栏修改。先打开右键菜单，再按热键。支持调整选区、画笔、箭头、打码、文字、识字、翻译和贴图。识别依赖 Windows OCR 语言包，受保护的区域可能无法截取。
+- 独立听写支持本机中英实时互译。说话人分组是估计结果。录音保存默认关闭，开启后会在 `%LOCALAPPDATA%\SuperAssist\Dictation` 分卷写入音频、原文和译文。文件未另行加密，不自动清理，录音约每小时 115 MB。请先征得参与者同意。浮栏短听写和记事本不自动录音存档。
+- 剪贴板按时间混排文字和附件。手机截图自动进入系统剪贴板需单独开启，允许覆盖当前剪贴板另有开关。Win+V 是否保留由 Windows 历史设置和大小限制决定。网盘仅有索引的附件先手动下载。
+- 百度跨网文字同步需要两端在资料库授权同一百度账号。在电脑剪贴板设置中开启百度网盘文字同步、应用并显示同步码。手机在剪贴板同步中扫码加入跨网络同步组。仅同步重新复制的普通文字，每台设备只保留最近一条加密内容。附件同步另行设置。
 
 ## 桌面助手 1.5.4
 
@@ -43,7 +63,7 @@ python .\windows\smoke.py
 python .\windows\pressure.py --cycles 1200
 ```
 
-The resulting file is `windows/distribution/SuperAssist-IME-1.5.4-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
+The resulting file is `windows/distribution/SuperAssist-IME-1.6.1-windows-x64.exe`. The build checks offline translation, history import, the registration state model and file inventory without registering anything on the development machine. To test only the native input components, use `Build.ps1 -NativeOnly -Runtime C:\tools\rime\dist\bin`. The backend tests redirect both application data directories to temporary profiles.
 
 [Translation checks](companion/Translation/tests/README.md) · [Clipboard checks](companion/Clipboard/README.md) · [Library checks](companion/Library/README.md) · [Third-party notices](NOTICE.md) · [librime and dependency sources](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/v1.2.0/SuperAssist-Windows-sources.zip)
 

@@ -44,11 +44,23 @@ internal static class DesktopApp
             }
             catch(Exception e) { Console.Error.WriteLine(e);return 1; }
         }
+        if(args is ["--lifecycle-test"])return LifecycleTest.Run();
+        bool retry=args is ["--recover",var _];
+        if(retry){
+            if(!int.TryParse(args[1],out int previous)||previous<=0)return 2;
+            try{using var prior=Process.GetProcessById(previous);if(!prior.WaitForExit(10000))return 2;}
+            catch(ArgumentException){}
+            catch(Exception){return 2;}
+        }
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\SuperAssist.Desktop.Show.130");
         using var translate = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\SuperAssist.Desktop.Translate.140");
         using var guard = new Mutex(true, @"Local\SuperAssist.Desktop.Single", out bool first);
-        if (!first) { if(args.Length==1 && args[0]=="--translate")translate.Set();else signal.Set(); return 0; }
+        if (!first) { if(retry)return 0; if(args.Length==1 && args[0]=="--translate")translate.Set();else signal.Set(); return 0; }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var phase="startup";
+        bool exiting=false;
+        app.SessionEnding+=(_,_)=>exiting=true;
+        app.Exit+=(_,_)=>exiting=true;
         try
         {
             // DeskWindow builds the clipboard and library before Application.Run.
@@ -60,13 +72,26 @@ internal static class DesktopApp
             var tr = ThreadPool.RegisterWaitForSingleObject(translate, (_,_)=>app.Dispatcher.InvokeAsync(()=>window.OpenTool("translate")),null,Timeout.Infinite,false);
             var handle = ThreadPool.RegisterWaitForSingleObject(signal, (_,_)=>app.Dispatcher.InvokeAsync(window.Restore),null,Timeout.Infinite,false);
             if(args.Length==1 && args[0]=="--translate")window.OpenTool("translate");
-            else if (args.Length!=1 || args[0]!="--tray") window.Restore();
-            try { return app.Run(); }
-            finally { tr.Unregister(null); handle.Unregister(null); window.Dispose(); }
+            else if (!retry && (args.Length!=1 || args[0]!="--tray")) window.Restore();
+            phase="running";
+            try { int result=app.Run();phase="shutdown";return result; }
+            finally { tr.Unregister(null); handle.Unregister(null); try{window.Dispose();}catch(Exception cleanup) when(phase=="running"){FailureLog.Record("cleanup",cleanup);} }
         }
         catch (Exception ex)
         {
-            MessageBox.Show("桌面助手启动失败，请检查安装组件。拼音输入仍可独立使用。\n"+ex.GetType().Name,"超级助手输入法",MessageBoxButton.OK,MessageBoxImage.Error);
+            FailureLog.Record(phase,ex);
+            if(exiting || phase=="shutdown")return 1;
+            if(phase=="running" && !retry && Environment.ProcessPath is string exe &&
+                Path.GetFileName(exe).Equals("SuperAssist.Settings.exe",StringComparison.OrdinalIgnoreCase)){
+                try{
+                    using var child=Process.Start(new ProcessStartInfo(exe){
+                        UseShellExecute=false,CreateNoWindow=true,
+                        ArgumentList={"--recover",Environment.ProcessId.ToString()}});
+                    if(child!=null)return 1;
+                }catch(Exception recovery){FailureLog.Record("restart",recovery);}
+            }
+            var reason=phase=="startup"?"桌面助手启动未完成。":"桌面助手运行中断，请重新打开助手。";
+            MessageBox.Show(reason+"拼音输入仍可独立使用。"+Environment.NewLine+ex.GetType().Name,"超级助手输入法",MessageBoxButton.OK,MessageBoxImage.Error);
             return 1;
         }
     }
@@ -165,9 +190,10 @@ internal sealed class DeskWindow : Window, IDisposable
         Register("library","资料库","\uE8B7","常用话术、图片、视频与文件",library,405,420);
         memo=new MemoPanel(library,()=>translation.SavedProfile);
         Register("memo","记事本","\uE70B","自动保存到常用资料库",memo,384,418);
-        Register("voice","语音听写","\uE720","本机实时识别  ·  单次最长 5 分钟",voice,410,380);
+        Register("voice","语音听写","\uE720","本机听写  ·  实时中英互译",voice,480,480);
         var paper=Studio.InkHost(ink,inkNotice);
         clipboard.CaptureAttachment=library.CaptureAttachment;
+        clipboard.DownloadAttachmentAsync=library.DownloadClipboardAttachmentAsync;
         Register("ink","鼠标手写","\uEDC6","简体中文  ·  本机识别",paper,370,422);
         var handwriting=tools["ink"];
         handwriting.SourceInitialized+=(_,_)=>{
@@ -186,7 +212,7 @@ internal sealed class DeskWindow : Window, IDisposable
         voice.SetProfile(translation.SavedProfile);
         bar.Review=voice.Review;
         bar.LongDraft+=s=>{OpenTool("voice");voice.Append(s);};
-        Item("附件剪贴板","archive");Item("翻译剪贴板文字","cliptranslate");
+        Item("截图与标注","capture");Item("附件剪贴板","archive");Item("翻译剪贴板文字","cliptranslate");
         menu.Items.Add(new Forms.ToolStripSeparator());
         Item("输入法设置","settings");Item("自定义工具栏","layout");
         menu.Items.Add("退出桌面助手",null,(_,_)=>Dispatcher.InvokeAsync(Exit));
@@ -224,6 +250,11 @@ internal sealed class DeskWindow : Window, IDisposable
         handled=true;
         return 3; // MA_NOACTIVATE
     }
+    internal static void PrepareInkWindow(Window w)
+    {
+        w.Topmost=true;
+        if(w.WindowState!=WindowState.Normal)w.WindowState=WindowState.Normal;
+    }
     void OpenInk()
     {
         var w=tools["ink"];
@@ -236,16 +267,23 @@ internal sealed class DeskWindow : Window, IDisposable
             inkNotice.Text="正在确认原输入框…";
         }
         int session=inkSession;
-        if(w.WindowState==WindowState.Minimized || (linked&&!w.IsVisible&&w.WindowState==WindowState.Maximized))
-            w.WindowState=WindowState.Normal;
+        var area=Forms.Screen.FromPoint(Forms.Cursor.Position).WorkingArea;
+        PrepareInkWindow(w);
         if(!w.IsVisible){
             w.ShowActivated=!linked;
             w.Show();
         }
-        // Show() alone leaves an inactive or already visible tool behind the editor.
-        // Raise only our own window without changing the user's pin or keyboard focus.
-        const uint noMoveSizeActivate=0x0002|0x0001|0x0010;
-        if(!SetWindowPos(new WindowInteropHelper(w).Handle,w.Topmost?-1:0,0,0,0,0,noMoveSizeActivate)){
+        // Physical screen coordinates keep the pad on the invoking monitor.
+        // Preserve focus so a stroke can still commit into the original editor.
+        const uint noSizeActivate=0x0001|0x0010;
+        var handle=new WindowInteropHelper(w).Handle;
+        bool RaisePad(){
+            var dpi=VisualTreeHelper.GetDpi(w);
+            int x=area.Left+Math.Max(0,(area.Width-(int)Math.Ceiling(w.ActualWidth*dpi.DpiScaleX))/2);
+            int y=area.Top+Math.Max(0,(area.Height-(int)Math.Ceiling(w.ActualHeight*dpi.DpiScaleY))/2);
+            return SetWindowPos(handle,-1,x,y,0,0,noSizeActivate);
+        }
+        if(!RaisePad()){
             ReleaseInkTarget();
             linked=false;
         }
@@ -299,6 +337,7 @@ internal sealed class DeskWindow : Window, IDisposable
     public void OpenTool(string id)
     {
         if(id is "gloss" or "english"){if(!input.Toggle(id))OpenTool("settings");else bar.Tip(input.LastNotice);return;}
+        if(id=="capture"){CaptureTool.Open(Translate);return;}
         if(id=="ink"){OpenInk();return;}
         if(id=="cliptranslate"){TranslateClipboard();return;}
         if(id=="archive"){library.ShowAttachments();id="library";}
@@ -325,7 +364,7 @@ internal sealed class DeskWindow : Window, IDisposable
     {
         var wrap=new StackPanel();
         foreach(var s in new[]{
-            "用 Win + 空格切换输入法。选词使用数字键或鼠标，逗号和句号翻页。切换到其他输入法后仍可单独使用本助手。",
+            "用 Win + 空格切换输入法。选词使用数字键或鼠标，按 - 和 = 翻页。切换到其他输入法后仍可单独使用本助手。",
             "关闭窗口会最小化到通知区。右键通知区图标可直接打开资料库、听写和翻译，退出助手不会停用拼音。后台同步需要保持助手运行。",
             "在自定义工具栏页面选择常用工具，用箭头调序。点击悬浮栏的「译」打开翻译。麦克风在原输入框听写，右键取消。",
             "文字剪贴板、附件和资料库单独开启。只配对自己的设备。开启后复制的内容可能传到其他设备或网盘，包括客户信息。",

@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as temp:
         print(name,hashlib.sha256((out/name).read_bytes()).hexdigest())
 (payload/'licenses/LICENSE.txt').write_bytes((root.parent/'LICENSE').read_bytes())
 (payload/'licenses/NOTICE.md').write_bytes((root/'NOTICE.md').read_bytes())
-(payload/'installed.desktop').write_bytes(b'1.4.0\n')
+(payload/'installed.desktop').write_bytes(b'1.6.0\n')
 freq = collections.defaultdict(collections.Counter)
 for row in (root/'data/pinyin_simp.dict.yaml').read_text(encoding='utf8').splitlines():
     parts = row.split('\t')

@@ -16,6 +16,8 @@ struct CandidateGeometry {
   RECT bounds{};
   int row_height=0;
   std::vector<CandidateCell> cells;
+  RECT spelling{}; // Client coordinates, outside the numbered hit targets.
+  RECT previousPage{},currentPage{},nextPage{};
   static CandidateGeometry Place(RECT caret,RECT work_area,UINT dpi,size_t count);
   int HitTest(POINT screen_point,size_t count) const;
 };
@@ -26,11 +28,14 @@ class CandidateWindow {
   CandidateWindow(const CandidateWindow&)=delete;
   CandidateWindow& operator=(const CandidateWindow&)=delete;
   bool Create(HINSTANCE instance,std::function<void(unsigned)> select);
-  void Update(std::vector<std::wstring> candidates,unsigned highlighted,RECT caret,RECT work_area,UINT dpi);
+  void Update(std::vector<std::wstring> candidates,unsigned highlighted,RECT caret,RECT work_area,UINT dpi,
+              std::wstring spelling={},unsigned page=0,bool hasMore=false);
   void UpdateWithOptions(std::vector<std::wstring> candidates,unsigned highlighted,RECT caret,RECT work_area,
-                         UINT dpi,const DesktopOptions& options);
+                         UINT dpi,const DesktopOptions& options,std::wstring spelling={},unsigned page=0,bool hasMore=false);
   void Hide();
   void SetSelectionCallback(std::function<void(unsigned)> select){select_=std::move(select);}
+  void SetPageCallback(std::function<void(bool)> callback){page_callback_=std::move(callback);}
+  bool WheelAt(POINT screen_point,int delta);
   bool ActivateAt(POINT screen_point);
   bool PressAt(POINT screen_point);
   bool ReleaseAt(POINT screen_point);
@@ -43,6 +48,10 @@ class CandidateWindow {
   HWND hwnd_=nullptr;
   CandidateGeometry geometry_{};
   std::vector<std::wstring> candidates_,notes_;
+  std::wstring spelling_;
+  unsigned page_=0;
+  bool has_more_=false;
+  int wheel_delta_=0;
   unsigned highlighted_=0;
   UINT dpi_=96;
   int font_=18;
@@ -55,8 +64,11 @@ class CandidateWindow {
   void ScheduleAppearance();
   void RefreshAppearance();
   void Reposition(UINT dpi);
+  int TargetAt(POINT screen_point) const;
+  void InvalidateTarget(int index);
   void Pointer(int index);
   std::function<void(unsigned)> select_;
+  std::function<void(bool)> page_callback_;
   bool shown_=false;
   unsigned long long revision_=0,pressed_revision_=0;
   int pressed_index_=-1;

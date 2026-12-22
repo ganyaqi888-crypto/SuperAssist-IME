@@ -75,12 +75,18 @@ inline DesktopOptions ReadDesktopOptions() noexcept {
     return c.opts;
   }catch(...){return {};}
 }
+// Plain - and = are always available during Chinese composition. Preserve
+// the legacy option for profiles that also paged with the shifted keys.
+inline WPARAM SymbolPageKey(WPARAM key,bool shifted,bool legacy=false) noexcept{
+  if((!shifted || legacy) && (key==VK_OEM_MINUS || key==VK_OEM_PLUS))
+    return key==VK_OEM_PLUS?VK_NEXT:VK_PRIOR;
+  return key;
+}
 inline WPARAM PagingKey(WPARAM key,bool composing,const DesktopOptions& o) noexcept{
   if(!composing)return key;
   if(o.punctuation&&(key==VK_OEM_PERIOD||key==VK_OEM_COMMA))return key==VK_OEM_PERIOD?VK_NEXT:VK_PRIOR;
-  if(o.minus&&(key==VK_OEM_MINUS||key==VK_OEM_PLUS))return key==VK_OEM_PLUS?VK_NEXT:VK_PRIOR;
   if(o.brackets&&(key==VK_OEM_4||key==VK_OEM_6))return key==VK_OEM_6?VK_NEXT:VK_PRIOR;
-  return key;
+  return SymbolPageKey(key,(GetKeyState(VK_SHIFT)&0x8000)!=0,o.minus);
 }
 // No document, key or candidate data crosses this boundary. Presence and mode
 // bits live only for the active text processor on this thread. The toolbar
