@@ -15,14 +15,14 @@ class Server:
         except BaseException:
             self.close()
             raise
-    def command(self,op,data=b''):
+    def command(self,op,data=b'',partial=False):
         frame=struct.pack('<4sBBI',b'CIP1',2,op,self.sid)+data
         self.p.stdin.write(struct.pack('<I',len(frame))+frame)
         self.p.stdin.flush()
         length=self.p.stdout.read(4)
         if len(length)!=4: raise RuntimeError(('server stopped',op,self.p.poll()))
         reply=self.p.stdout.read(struct.unpack('<I',length)[0])
-        if reply[:7]!=b'CIP1\x02\0'+bytes([op]): raise RuntimeError((op,reply[:20]))
+        if reply[:7]!=b'CIP1\x02'+bytes([7 if partial else 0,op]): raise RuntimeError((op,reply[:20]))
         self.sid=struct.unpack_from('<I',reply,8)[0]
         return reply
     def learn(self,seq,code,word):

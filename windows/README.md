@@ -1,6 +1,6 @@
 # SuperAssist IME for Windows
 
-[下载 Windows 1.6.3 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-1.6.3/SuperAssist-IME-1.6.3-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.6.3.md)
+[1.6.4 个人学习热更新](../docs/superassist-releases/windows-1.6.4.md) · [下载 Windows 1.6.3 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-1.6.3/SuperAssist-IME-1.6.3-windows-x64.exe) · [安装与升级](../docs/installation.md) · [测试与限制](../docs/superassist-releases/windows-1.6.3.md)
 
 工具栏与独立卡片的布局详见[桌面设计说明](FLUENT.md)。
 

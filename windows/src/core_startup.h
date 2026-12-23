@@ -42,6 +42,12 @@ class CoreStartup final {
       if(checkOnly)return; // failed preflight never evicts a healthy engine
       version.clear();
     }
+    // Installed base and hot engines use the same learning/ranking protocol.
+    // A missing model must still leave the native fallback available.
+    if(std::filesystem::is_regular_file(home/L"installed.desktop")){
+      try{Connect(home,home,temp,true);}catch(...){}
+      if(session || abandoned.load())return;
+    }
     Connect(home,home,temp,false);
   }
   void Connect(const std::filesystem::path& home,const std::filesystem::path& folder,

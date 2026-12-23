@@ -184,6 +184,15 @@ inline void Decorate(const std::string& code,const std::string& rawDouble,unsign
     const std::string* matched=nullptr;
     bool ambiguous=false;
     auto words=history->lookup(code,missing,&matched,&ambiguous);
+    for(const auto& row:st.inFlight){
+      if(row.code!=code)continue;
+      if(missing)words.clear();
+      missing=false;
+      words.erase(std::remove(words.begin(),words.end(),row.text),words.end());
+      words.insert(words.begin(),row.text);
+      if(words.size()>3)words.resize(3);
+      break;
+    }
     if((words.empty() || missing) && !d.empty() && IsCjkWord(d.front()) && !parts.empty()){
       auto composed=history->within(code,parts,d.front());
       if(!composed.empty()){words={Narrow(composed)};missing=false;}

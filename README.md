@@ -11,7 +11,7 @@
 | Android 9 及以上，ARM64 | **[安卓 1.2.2 APK](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/1.2.2/SuperAssist-IME-1.2.2-arm64-v8a.apk)** | 九键、全键盘、语音输入、智能联想、剪贴板与资料库同步、翻译和英语学习 |
 | Windows 10 / 11，x64 | **[Windows 1.6.3 安装程序](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-1.6.3/SuperAssist-IME-1.6.3-windows-x64.exe)** | 全拼、混拼与学习、跨端剪贴板、资料库、离线中英翻译、实时听写和鼠标手写 |
 
-[本次更新和测试范围](docs/superassist-releases/windows-1.6.3.md) · [Android SHA-256](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/1.2.2/SHA256SUMS.txt) · [Windows SHA-256](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-1.6.3/SHA256SUMS.txt) · [历史版本](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases)
+[Windows 1.6.4 个人学习热更新](docs/superassist-releases/windows-1.6.4.md) · [1.6.3 安装程序说明](docs/superassist-releases/windows-1.6.3.md) · [Android SHA-256](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/1.2.2/SHA256SUMS.txt) · [Windows SHA-256](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases/download/windows-1.6.3/SHA256SUMS.txt) · [历史版本](https://github.com/ganyaqi888-crypto/SuperAssist-IME/releases)
 
 Windows 安装程序尚未签名，安装前请核对来源和校验值。旧公开版用户请先切换到其他键盘，并关闭正在使用输入法的应用。升级保留公开版学习目录。
 
@@ -70,6 +70,12 @@ Windows 安装程序尚未签名，安装前请核对来源和校验值。旧公
 基本拼音输入可以离线使用。同步需自行配置设备和存储，AI 校译需单独授权，授权后会将草稿发往你配置的服务，可能产生费用。离线状态下，已下载的本地资源仍可用。[隐私与功能边界](docs/faq.md) · [反馈问题](https://github.com/ganyaqi888-crypto/SuperAssist-IME/issues)
 
 ## 开源、复现和贡献
+
+### 商业合作与授权
+
+**使用「超级助手输入法」官方品牌开展商业合作、以官方名义销售或宣称获得官方认证，须事先取得项目维护者斗笠夜雨的书面授权。** 如需 OEM 合作、商业定制、技术支持或另行取得超出开源许可范围的权利，请通过 [项目联系入口](https://github.com/ganyaqi888-crypto/SuperAssist-IME/issues) 联系维护者。请勿在公开讨论中留下密钥或客户资料。
+
+遵守 [GPLv3](LICENSE) 的商业使用和再分发无需另行获得授权。上述声明不限制开源许可证已经授予的权利。第三方组件、商标及其他权利由各自权利人授权。
 
 超级助手输入法由斗笠夜雨独立维护。项目代码采用 [GPL v3](LICENSE)，保留原作者及各组件的许可与署名。公开仓库包含本次发行的客户端源码和构建脚本。个人数据、签名私钥、第三方托管服务和未确认可再分发的模型不在发行范围内。
 

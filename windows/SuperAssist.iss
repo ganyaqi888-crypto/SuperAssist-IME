@@ -1,11 +1,11 @@
 [Setup]
 AppId=SuperAssist.IME.Public.x64
 AppName=超级助手输入法
-AppVerName=超级助手输入法 1.6.3
-AppVersion=1.6.3
+AppVerName=超级助手输入法 1.6.4
+AppVersion=1.6.4
 AppPublisher=SuperAssist IME
 AppPublisherURL=https://github.com/ganyaqi888-crypto/SuperAssist-IME
-VersionInfoVersion=1.6.3.0
+VersionInfoVersion=1.6.4.0
 VersionInfoDescription=SuperAssist IME
 DefaultDirName={autopf}\SuperAssist
 DefaultGroupName=超级助手输入法
@@ -23,7 +23,7 @@ RestartApplications=no
 UninstallDisplayIcon={app}\ime\SuperAssist.Setup.exe
 SetupIconFile=SuperAssist.ico
 OutputDir=distribution
-OutputBaseFilename=SuperAssist-IME-1.6.3-windows-x64
+OutputBaseFilename=SuperAssist-IME-1.6.4-windows-x64
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern

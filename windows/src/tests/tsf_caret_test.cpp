@@ -533,6 +533,57 @@ void CheckEngine(){
   CHECK(core.Call(Op::Destroy,id)[5]==0);
   std::printf("PASS 200 real engine selections (build %s, 1200 keys, nihao, cancel, space, number, middle dot)\n",core.build_.c_str());
 }
+
+// Two negotiated clients, two actual servers, independent Rime slots.
+// A synthetic edit session has to reach PostLearn without direct injection.
+void CheckShared(const std::filesystem::path& exe){
+  using namespace superassist::corewire;
+  namespace fs=std::filesystem;
+  auto root=fs::temp_directory_path()/(L"shared-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
+  CHECK(fs::create_directory(root));
+  CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA",root.c_str()));
+  CHECK(SetEnvironmentVariableW(L"APPDATA",root.c_str()));
+  PrivatePipeTransport a(exe,root/L"a"),b(exe,root/L"b");
+  CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA",L""));
+  Client writer([&](const auto& q,auto& r){return a.Exchange(q,r,5000);});
+  Client reader([&](const auto& q,auto& r){return b.Exchange(q,r,5000);});
+  auto open=[](Client& client){
+    auto r=client.Call(Op::Create,0);size_t pos=8;
+    auto id=Get32(r,pos);CHECK(id && client.Negotiate(id));return id;
+  };
+  auto x=open(writer),y=open(reader);
+  auto spell=[](Input& i){
+    for(auto key:std::wstring(L"CHUANGKUANG"))CheckKey(i,key);
+    CHECK(!i.p->Candidates().empty());
+  };
+  SetTestModifiers(false);
+  auto expected=L"\u5e8a\u6846";
+  {
+    Input i;i.p->BindCore(&reader,y);spell(i);
+    CHECK(i.p->Candidates().front()!=expected);
+    CheckKey(i,VK_ESCAPE);i.s.Flush();
+  }
+  {
+    Input i;i.p->BindCore(&writer,x);spell(i);
+    for(auto word:{L"\u5e8a",L"\u6846"}){
+      const auto& c=i.p->Candidates();
+      auto it=std::find(c.begin(),c.end(),word);
+      CHECK(it!=c.end() && it-c.begin()<9);
+      CheckKey(i,L'1'+(it-c.begin()));
+      i.s.Flush();
+    }
+    i.Expect(expected);
+  }
+  const auto until=GetTickCount64()+10000;
+  while(!writer.Call(Op::Drain,x)[7]){CHECK(GetTickCount64()<until);Sleep(1);}
+  CHECK(fs::exists(root/L"SuperAssist-Windows"/L"confirmed-phrases.tsv"));
+  {
+    Input i;i.p->BindCore(&reader,y);spell(i);
+    CHECK(i.p->Candidates().front()==expected);
+    CheckKey(i,VK_SPACE);i.s.Flush();i.Expect(expected);
+  }
+  std::puts("PASS TSF split pick, accepted edit, PostLearn and second engine space commit");
+}
 } // namespace
 int main(int argc,char** argv){
   CHECK(SetEnvironmentVariableW(L"LOCALAPPDATA",L"")!=FALSE);
@@ -542,6 +593,7 @@ int main(int argc,char** argv){
   intel::Store::Get().memoryOnly=true;
   CheckKeyboardModes();
   const std::string mode=argc>1?argv[1]:"";
+  if(mode=="--shared" && argc==3){CheckShared(std::filesystem::absolute(argv[2]));return 0;}
   CheckReplacements(mode=="--pressure"?10000:128);
   if(mode=="--engine")CheckEngine();
   const std::wstring hello=L"\u4f60\u597d",people=L"\u4eba\u7c7b",emoji=L"\U0001f600",han=L"\U00020000";

@@ -5,7 +5,7 @@ $ErrorActionPreference='Stop'
 if ($Runtime) {$Runtime=(Resolve-Path -LiteralPath $Runtime).Path}
 if(!$NativeOnly){$DesktopRoot=(Resolve-Path -LiteralPath $DesktopRoot).Path}
 Set-Location -LiteralPath $PSScriptRoot
-$common=@('-std=c++17','-static','-O2','-s','-DSUPERASSIST_DESKTOP','-DSUPERASSIST_ENABLE_CONFIRMED_HABITS','-DSUPERASSIST_ENGINE_BUILD=140','-Wl,--no-insert-timestamp')
+$common=@('-std=c++17','-static','-O2','-s','-DSUPERASSIST_DESKTOP','-DSUPERASSIST_ENABLE_CONFIRMED_HABITS','-DSUPERASSIST_ENGINE_BUILD=164','-Wl,--no-insert-timestamp')
 $libs=@('-luuid','-loleaut32','-lole32','-lgdi32','-luser32','-ladvapi32','-lshell32')
 function Build-Native([string[]]$Options){& g++.exe @common @Options @libs;if($LASTEXITCODE){throw 'C++ compilation failed'}}
 # Both fast paths can reuse an internally consistent but obsolete model and header.

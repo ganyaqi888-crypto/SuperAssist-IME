@@ -864,11 +864,13 @@ struct Store {
   // Used only by the negotiated private engine. A separate writer merges
   // durable changes with other processes while this view serves hot reads.
   bool memoryOnly=false;
+  std::vector<PhraseRow> inFlight; // rank thread only, volatile exact matches
   std::shared_ptr<const ConfirmedIndex> overlay;
-  void refreshHistory(){
+  void refreshHistory(unsigned mask=7){
     std::lock_guard<std::mutex> lock(mu);
-    overlay.reset();slots.erase("confirmed");
-    personalLoaded=corrLoaded=dirtyPersonal=dirtyCorr=false;
+    if(mask&1){overlay.reset();slots.erase("confirmed");}
+    if(mask&2)personalLoaded=dirtyPersonal=false;
+    if(mask&4)corrLoaded=dirtyCorr=false;
   }
   struct Slot{ ULONGLONG nextCheck=0; uint64_t stamp=0,size=0; bool ok=false; std::shared_ptr<const void> value; };
   std::map<std::string,Slot> slots;
@@ -1025,7 +1027,7 @@ struct Store {
       out.push_back({prev,next,cnt});
     }
     std::sort(out.begin(),out.end(),[](const HistPair& x,const HistPair& y){ return x.count>y.count; });
-    if(out.size()>2000)out.resize(2000);
+    if(out.size()>4000)out.resize(4000);
     return out;
   }
   static std::vector<CorrPair> ParseCorrAll(const std::string& text){
@@ -1044,6 +1046,24 @@ struct Store {
     }
     std::sort(out.begin(),out.end(),[](const CorrPair& x,const CorrPair& y){ return x.count>y.count; });
     return out;
+  }
+  bool loadHistoryForMerge(bool personalTable){
+    // Only called on a private Store under the cross-process writer lock.
+    const auto path=RootFile(personalTable?L"personal-history.tsv":L"correction-history.tsv");
+    std::string text;
+    if(!ReadFileLimited(path,personalTable?4u<<20:2u<<20,text)){
+      if(GetLastError()!=ERROR_FILE_NOT_FOUND || GetFileAttributesW(path.c_str())!=INVALID_FILE_ATTRIBUTES ||
+         GetLastError()!=ERROR_FILE_NOT_FOUND)return false;
+      text.clear();
+    }
+    if(personalTable){
+      personal_=std::make_shared<const std::vector<HistPair>>(ParsePersonalAll(text));
+      personalLoaded=true;
+    }else{
+      corrections_=std::make_shared<const std::vector<CorrPair>>(ParseCorrAll(text));
+      corrLoaded=true;
+    }
+    return true;
   }
   void ensurePersonalLocked(){
     if(personalLoaded)return;
@@ -1068,7 +1088,7 @@ struct Store {
   static std::vector<HistPair> SerializeSet(const std::vector<HistPair>& rows){
     auto out=rows;
     std::stable_sort(out.begin(),out.end(),[](const HistPair& x,const HistPair& y){ return x.count>y.count; });
-    if(out.size()>2000)out.resize(2000);
+    if(out.size()>4000)out.resize(4000);
     return out;
   }
   void flushDueLocked(bool force){
@@ -1081,7 +1101,7 @@ struct Store {
       std::string data;
       auto rows=*personal_;
       std::stable_sort(rows.begin(),rows.end(),[](const HistPair& x,const HistPair& y){ return x.count>y.count; });
-      if(rows.size()>2000)rows.resize(2000);
+      if(rows.size()>4000)rows.resize(4000);
       for(const auto& r:rows){
         auto line=r.prev+"\t"+r.next+"\t"+std::to_string(r.count)+"\n";
         if(data.size()+line.size()>256u<<10)break;
@@ -1137,7 +1157,7 @@ struct Store {
     if(!prev.empty()&&!bump(""))rows.push_back({"",next,1});
     if(rows.size()>4000){
       std::stable_sort(rows.begin(),rows.end(),[](const HistPair& x,const HistPair& y){ return x.count>y.count; });
-      rows.resize(2000);
+      rows.resize(4000);
     }
     personal_=std::make_shared<const std::vector<HistPair>>(rows);
     dirtyPersonal=true;
